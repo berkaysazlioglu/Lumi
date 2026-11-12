@@ -56,6 +56,7 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var orchestratorLauncher: any OrchestratorLaunching = FakeOrchestratorLauncher()
     public var orchestratorControl: any OrchestratorControlServing = FakeOrchestratorControlServer()
     public var terminalTranscripts: any TerminalTranscriptReading = FakeTerminalTranscripts()
+    public var terminalChatSource: any ChatTranscriptSourcing = FakeChatTranscriptSource(events: [])
     public var terminalDigests: any TerminalDigestSummarizing = FakeTerminalDigestSummarizer()
     public var usageServices: [AgentProvider: any UsageServicing]
 

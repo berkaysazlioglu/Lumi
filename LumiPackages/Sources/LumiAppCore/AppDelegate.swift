@@ -82,16 +82,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return false }
                 return composition.remote.closeTerminalOnRemoteRoute(route: shared.navigation.activeRoute)
             },
-            // Karar 144: terminalin üstünü örten bir yüzey (FileViewer,
-            // Settings, Go to Project) açıkken ⌘F altta kalan terminalin
-            // görünmez çubuğuna odak vermesin.
             terminalSearch: { [weak self] in
                 guard let self else { return nil }
-                let context = composition.shell.context
-                let isCovered = context.fileViewer.isPresented
-                    || shared.dialogs.isSettingsOpen
-                    || shared.dialogs.isRepoSelectorOpen
-                return isCovered ? nil : context.terminalSearch
+                return isTerminalSurfaceCovered ? nil : composition.shell.context.terminalSearch
+            },
+            terminalChat: { [weak self] in
+                guard let self else { return nil }
+                return isTerminalSurfaceCovered ? nil : composition.shell.context.terminalChat
             }
         )
         // Config henüz diskten okunmadığı için menü varsayılan düzende kurulur;
@@ -111,6 +108,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Ayar değişince menü yeniden kurulur: `NSMenuItem` kısayolları ancak
     /// yeni item'larla değişir, tablo da aynı düzenden türer.
+    /// Karar 144: terminalin üstünü örten bir yüzey (FileViewer, Settings,
+    /// Go to Project) açıkken ⌘F altta kalan kartın görünmez çubuğuna odak
+    /// vermesin.
+    private var isTerminalSurfaceCovered: Bool {
+        composition.shell.context.fileViewer.isPresented
+            || shared.dialogs.isSettingsOpen
+            || shared.dialogs.isRepoSelectorOpen
+    }
+
     private func observeShortcutStyle() {
         let observer = ConfigChangeBridge { [weak self] old, new in
             guard old.indexShortcutStyle != new.indexShortcutStyle else { return }

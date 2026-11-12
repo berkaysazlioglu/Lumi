@@ -1,0 +1,147 @@
+import Foundation
+import XCTest
+import LumiKit
+import LumiTestSupport
+@testable import LumiState
+
+/// Terminal kartlarının chat görünümü (karar 152).
+@MainActor
+final class TerminalChatStoreTests: XCTestCase {
+    private var service: FakeTerminalService!
+    private var terminals: TerminalListStore!
+    private var id: TerminalID!
+
+    override func setUp() async throws {
+        service = FakeTerminalService()
+        terminals = TerminalListStore(service: service, toasts: ToastStore(autoDismissAfter: 60))
+        let meta = TerminalMeta(id: TerminalID(), name: "t", repoPath: "/repo", createdAt: Date())
+        terminals.apply(.spawned(meta))
+        id = meta.id
+    }
+
+    private func text(_ id: String, _ role: ChatRole, _ text: String) -> ChatMessage {
+        ChatMessage(id: id, role: role, blocks: [.text(text, presentation: nil)], timestampMs: nil, turnId: id)
+    }
+
+    private func makeStore(_ events: [ChatMirrorEvent]) -> (TerminalChatStore, FakeChatTranscriptSource) {
+        let source = FakeChatTranscriptSource(events: events)
+        return (TerminalChatStore(source: source, terminals: terminals), source)
+    }
+
+    /// Açık chat + takip edilmiş transkript.
+    private func followedStore(_ events: [ChatMirrorEvent]) async -> TerminalChatStore {
+        let (store, _) = makeStore(events)
+        store.toggle(id)
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        return store
+    }
+
+    func testToggleOpensAndCloses() {
+        let (store, _) = makeStore([])
+        XCTAssertFalse(store.isOpen(id))
+        store.toggle(id)
+        XCTAssertTrue(store.isOpen(id))
+        store.toggle(id)
+        XCTAssertFalse(store.isOpen(id))
+        XCTAssertEqual(service.focusCalls.last, id, "kapanınca klavye terminale döner")
+    }
+
+    func testFollowLoadsSnapshotAndAppendsWithoutDuplicates() async {
+        let (store, source) = makeStore([
+            .snapshot([text("u1", .user, "selam"), text("a1", .assistant, "merhaba")]),
+            .append([text("a1", .assistant, "merhaba"), text("u2", .user, "devam")]),
+        ])
+        store.toggle(id)
+        XCTAssertEqual(store.session(for: id)?.isLoaded, false)
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        XCTAssertEqual(source.requested.first?.sessionID, "sid")
+        XCTAssertEqual(store.session(for: id)?.isLoaded, true)
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1", "u2"])
+    }
+
+    func testFollowIgnoresEventsWhenChatIsClosed() async {
+        let (store, _) = makeStore([.snapshot([text("u1", .user, "selam")])])
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        XCTAssertNil(store.session(for: id))
+    }
+
+    func testClosingDropsMessages() async {
+        let store = await followedStore([.snapshot([text("u1", .user, "selam")])])
+        store.toggle(id)
+        XCTAssertEqual(store.session(for: id)?.entries, [])
+        XCTAssertEqual(store.session(for: id)?.isLoaded, false)
+    }
+
+    func testOnlyTheLastPageIsVisibleUntilLoadEarlier() async {
+        let count = TerminalChatStore.pageSize + 50
+        let messages = (0..<count).map { text("m\($0)", .user, "mesaj \($0)") }
+        let store = await followedStore([.snapshot(messages)])
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.count, TerminalChatStore.pageSize)
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m50")
+        XCTAssertEqual(store.session(for: id)?.hiddenCount, 50)
+        store.loadEarlier(id)
+        XCTAssertEqual(store.session(for: id)?.hiddenCount, 0)
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.count, count)
+    }
+
+    func testSearchSelectsNewestMatchAndWraps() async {
+        let store = await followedStore([.snapshot([
+            text("u1", .user, "hata var"),
+            text("a1", .assistant, "bakıyorum"),
+            text("a2", .assistant, "hata düzeldi"),
+        ])])
+        store.openSearch(id)
+        XCTAssertEqual(store.session(for: id)?.search.statusText, "0/0")
+        store.setSearchText("hata", for: id)
+        XCTAssertEqual(store.session(for: id)?.search.statusText, "2/2")
+        XCTAssertEqual(store.session(for: id)?.currentMatchID, "a2")
+        store.previousMatch(id)
+        XCTAssertEqual(store.session(for: id)?.currentMatchID, "u1")
+        store.previousMatch(id)
+        XCTAssertEqual(store.session(for: id)?.currentMatchID, "a2", "baştan sona sarar")
+        store.nextMatch(id)
+        XCTAssertEqual(store.session(for: id)?.currentMatchID, "u1", "sondan başa sarar")
+        store.setSearchText("yok", for: id)
+        XCTAssertEqual(store.session(for: id)?.search.statusText, "No results")
+        XCTAssertNil(store.session(for: id)?.currentMatchID)
+    }
+
+    func testSearchNeedsAnOpenChat() {
+        let (store, _) = makeStore([])
+        store.openSearch(id)
+        XCTAssertNil(store.session(for: id))
+    }
+
+    func testClosingSearchKeepsTheQueryAndClearsHighlights() async {
+        let store = await followedStore([.snapshot([text("u1", .user, "hata")])])
+        store.openSearch(id)
+        store.setSearchText("hata", for: id)
+        XCTAssertNotNil(store.session(for: id)?.highlightQuery)
+        store.closeSearch(id)
+        XCTAssertNil(store.session(for: id)?.highlightQuery)
+        XCTAssertNil(store.session(for: id)?.currentMatchID)
+        store.openSearch(id)
+        XCTAssertEqual(store.session(for: id)?.currentMatchID, "u1", "aynı sorguyla yeniden arar")
+    }
+
+    func testMatchBehindLoadEarlierWidensTheWindow() async {
+        var messages = [text("old", .user, "iğne")]
+        messages += (0..<TerminalChatStore.pageSize + 10).map { text("m\($0)", .assistant, "saman \($0)") }
+        let store = await followedStore([.snapshot(messages)])
+        XCTAssertNotEqual(store.session(for: id)?.visibleEntries.first?.id, "old")
+        store.openSearch(id)
+        store.setSearchText("iğne", for: id)
+        XCTAssertEqual(store.session(for: id)?.currentMatchID, "old")
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "old")
+    }
+
+    func testFocusRequestIsHandledOnce() async {
+        let store = await followedStore([.snapshot([])])
+        store.openSearch(id)
+        XCTAssertEqual(store.session(for: id)?.search.isFocusRequested, true)
+        store.didFocusSearchField(id)
+        XCTAssertEqual(store.session(for: id)?.search.isFocusRequested, false)
+        store.openSearch(id)
+        XCTAssertEqual(store.session(for: id)?.search.isFocusRequested, true, "⌘F yeniden ister")
+    }
+}

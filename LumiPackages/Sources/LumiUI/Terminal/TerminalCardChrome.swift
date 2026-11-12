@@ -185,6 +185,19 @@ struct TerminalCardHeader: View {
                 if shell.pastedImages.hasImageDirectory(meta) {
                     PastedImagesButton(meta: meta)
                 }
+                // Karar 152: terminal ⇄ chat görünümü. Oturum kimliği düşse de
+                // açık chat'ten çıkılabilsin diye açıkken hep görünür.
+                if meta.claudeSessionID != nil || isChatOpen {
+                    IconButton(
+                        systemName: isChatOpen ? "terminal" : "bubble.left.and.bubble.right",
+                        label: isChatOpen ? "Show terminal" : "Show chat",
+                        size: .caption,
+                        role: .toggle,
+                        isActive: isChatOpen
+                    ) {
+                        shell.terminalChat.toggle(meta.id)
+                    }
+                }
                 PromptQueueToggleButton(
                     count: promptQueue.count(for: meta.id),
                     isPaused: promptQueue.isPaused(meta.id),
@@ -247,6 +260,8 @@ struct TerminalCardHeader: View {
         // Başlığa çift tık zoom'u çevirir (grid → maximize, maximize → grid)
         .simultaneousGesture(TapGesture(count: 2).onEnded { if !isArranging { onZoom() } })
     }
+
+    private var isChatOpen: Bool { shell.terminalChat.isOpen(meta.id) }
 
     private var titleColor: Color {
         if needsAttention { return Theme.warning }

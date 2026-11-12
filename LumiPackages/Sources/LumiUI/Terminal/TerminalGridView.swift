@@ -224,6 +224,8 @@ struct TerminalCardView: View {
                     // Karar 144: Edit modunda karartma çubuğun da üstüne iner.
                     TerminalSearchOverlay(terminalID: meta.id)
                 }
+                // Karar 152: chat görünümü terminalin üstünü tümüyle örter.
+                .overlay { TerminalChatOverlay(meta: meta) }
                 .overlay {
                     if let arrangement {
                         ArrangeCardOverlay(position: arrangement.position)

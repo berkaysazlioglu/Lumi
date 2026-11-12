@@ -61,6 +61,7 @@ final class LiveServiceRegistry: ServiceRegistry {
     let orchestratorLauncher: any OrchestratorLaunching
     let orchestratorControl: any OrchestratorControlServing
     let terminalTranscripts: any TerminalTranscriptReading
+    let terminalChatSource: any ChatTranscriptSourcing = TranscriptChatSource()
     let terminalDigests: any TerminalDigestSummarizing
 
     private let usageServices: [AgentProvider: any UsageServicing]

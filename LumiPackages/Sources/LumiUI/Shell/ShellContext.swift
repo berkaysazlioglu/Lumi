@@ -102,6 +102,8 @@ public final class ShellContext {
     public let terminalLinks: TerminalLinkActionStore
     /// Terminal içi arama çubukları (karar 144) — ⌘F.
     public let terminalSearch: TerminalSearchStore
+    /// Terminal kartlarının chat görünümü (karar 152).
+    public let terminalChat: TerminalChatStore
     /// Alt bar store'ları (karar 43).
     public let computerAwake: ComputerAwakeStore
     public let resourceUsage: ResourceUsageStore
@@ -155,6 +157,7 @@ public final class ShellContext {
         codexAccounts: CodexAccountStore,
         terminalLinks: TerminalLinkActionStore,
         terminalSearch: TerminalSearchStore? = nil,
+        terminalChat: TerminalChatStore? = nil,
         computerAwake: ComputerAwakeStore,
         resourceUsage: ResourceUsageStore,
         appUpdate: AppUpdateStore,
@@ -194,6 +197,7 @@ public final class ShellContext {
         self.codexAccounts = codexAccounts
         self.terminalLinks = terminalLinks
         self.terminalSearch = terminalSearch ?? TerminalSearchStore(terminals: terminals)
+        self.terminalChat = terminalChat ?? TerminalChatStore(terminals: terminals)
         self.computerAwake = computerAwake
         self.resourceUsage = resourceUsage
         self.appUpdate = appUpdate

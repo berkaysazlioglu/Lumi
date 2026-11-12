@@ -67,6 +67,7 @@ struct MaximizedTerminalView: View {
                 .overlay(alignment: .topTrailing) {
                     TerminalSearchOverlay(terminalID: maximized.id)
                 }
+                .overlay { TerminalChatOverlay(meta: maximized) }
         }
     }
 }

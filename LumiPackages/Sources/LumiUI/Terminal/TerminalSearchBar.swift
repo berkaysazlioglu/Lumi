@@ -26,8 +26,6 @@ struct TerminalSearchOverlay: View {
 struct TerminalSearchBar: View {
     /// Orca: 340 px, dar kartta kart genişliğine iner.
     static var width: CGFloat { Theme.scaled(340) }
-    private static let backgroundOpacity = 0.95
-    private static let shadowOpacity = 0.35
 
     let terminalID: TerminalID
     let session: TerminalSearchStore.Session
@@ -64,16 +62,7 @@ struct TerminalSearchBar: View {
                 store.close(terminalID)
             }
         }
-        .padding(.horizontal, Theme.Spacing.sm)
-        .padding(.vertical, Theme.Spacing.xs)
-        .frame(maxWidth: Self.width)
-        .background(Theme.bgElevated.opacity(Self.backgroundOpacity))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.lg)
-                .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
-        )
-        .shadow(color: .black.opacity(Self.shadowOpacity), radius: Theme.Radius.lg, y: Theme.Spacing.xs)
+        .searchBarChrome()
         .onAppear(perform: focusFieldIfRequested)
         .onChange(of: session.focusRequest) { focusFieldIfRequested() }
     }
@@ -103,11 +92,7 @@ struct TerminalSearchBar: View {
         }
     }
 
-    private var separator: some View {
-        Rectangle()
-            .fill(Theme.border)
-            .frame(width: Theme.Stroke.hairline, height: Theme.Spacing.xl)
-    }
+    private var separator: some View { SearchBarSeparator() }
 
     /// Seçenek anahtarı store intent'ine gider; değer oturumdan okunur.
     private func binding(_ key: KeyPath<TerminalSearchQuery, Bool>, toggle: @escaping () -> Void) -> Binding<Bool> {
@@ -127,6 +112,39 @@ struct TerminalSearchBar: View {
             guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
             editor.selectAll(nil)
         }
+    }
+}
+
+/// Kart üstünde yüzen arama çubuğunun ortak çerçevesi — terminal araması
+/// (karar 144) ile chat araması (karar 152) aynı görünür.
+private struct SearchBarChrome: ViewModifier {
+    private static let backgroundOpacity = 0.95
+    private static let shadowOpacity = 0.35
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Theme.Spacing.sm)
+            .padding(.vertical, Theme.Spacing.xs)
+            .frame(maxWidth: TerminalSearchBar.width)
+            .background(Theme.bgElevated.opacity(Self.backgroundOpacity))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.lg)
+                    .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
+            )
+            .shadow(color: .black.opacity(Self.shadowOpacity), radius: Theme.Radius.lg, y: Theme.Spacing.xs)
+    }
+}
+
+extension View {
+    func searchBarChrome() -> some View { modifier(SearchBarChrome()) }
+}
+
+struct SearchBarSeparator: View {
+    var body: some View {
+        Rectangle()
+            .fill(Theme.border)
+            .frame(width: Theme.Stroke.hairline, height: Theme.Spacing.xl)
     }
 }
 

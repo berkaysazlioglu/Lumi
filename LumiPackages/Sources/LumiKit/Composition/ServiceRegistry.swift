@@ -104,6 +104,8 @@ public protocol ServiceRegistry: AnyObject {
     var orchestratorControl: any OrchestratorControlServing { get }
     /// Claude terminallerinin transkript kuyruğu (`read_terminal`).
     var terminalTranscripts: any TerminalTranscriptReading { get }
+    /// Karar 152: kart chat görünümünün canlı transkript akışı.
+    var terminalChatSource: any ChatTranscriptSourcing { get }
     /// Faz 4: uzun ajan mesajlarının haiku özeti.
     var terminalDigests: any TerminalDigestSummarizing { get }
 

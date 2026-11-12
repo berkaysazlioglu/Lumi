@@ -21,7 +21,8 @@ enum AppMenuCommands {
         spawnTerminal: @escaping (TerminalScope, _ command: String?) -> Void,
         newRemoteTerminal: @escaping () -> Bool = { false },
         closeRemoteTerminal: @escaping () -> Bool = { false },
-        terminalSearch: @escaping () -> TerminalSearchStore? = { nil }
+        terminalSearch: @escaping () -> TerminalSearchStore? = { nil },
+        terminalChat: @escaping () -> TerminalChatStore? = { nil }
     ) {
         // Karar 103/108: ⌘T aktif terminal YÜZEYİNE vurur — repo route'unda o
         // checkout, All Terminals'ta geçerli konumda serbest terminal. Konum
@@ -89,7 +90,7 @@ enum AppMenuCommands {
                   let id = shared.terminals.activeTerminalID else { return }
             shared.layout.toggleMaximize(id, in: scope)
         }
-        registerTerminalSearch(in: dispatcher, shared: shared, store: terminalSearch)
+        registerTerminalSearch(in: dispatcher, shared: shared, store: terminalSearch, chat: terminalChat)
         dispatcher.register(.toggleLeftSidebar) { shared.layout.toggleSlot(.left) }
         dispatcher.register(.toggleRightSidebar) { shared.layout.toggleSlot(.right) }
         dispatcher.register(.toggleFocusMode) { shared.layout.toggleFocusMode() }
@@ -107,8 +108,14 @@ enum AppMenuCommands {
     private static func registerTerminalSearch(
         in dispatcher: MenuActionDispatcher,
         shared: SharedStores,
-        store: @escaping () -> TerminalSearchStore?
+        store: @escaping () -> TerminalSearchStore?,
+        chat: @escaping () -> TerminalChatStore?
     ) {
+        /// Karar 152: kart chat görünümündeyse aynı tuşlar chat aramasına gider.
+        func chatTarget(_ id: TerminalID) -> TerminalChatStore? {
+            guard let chat = chat(), chat.isOpen(id) else { return nil }
+            return chat
+        }
         func target() -> TerminalID? {
             guard shared.navigation.activeRoute.terminalScope != nil,
                   let id = shared.terminals.activeTerminalID,
@@ -117,14 +124,17 @@ enum AppMenuCommands {
         }
         dispatcher.register(.findInTerminal) {
             guard let id = target() else { return }
+            if let chat = chatTarget(id) { return chat.openSearch(id) }
             store()?.open(id)
         }
         dispatcher.register(.findNextInTerminal) {
             guard let id = target() else { return }
+            if let chat = chatTarget(id) { return chat.nextMatch(id) }
             store()?.navigateFromShortcut(id, forward: true)
         }
         dispatcher.register(.findPreviousInTerminal) {
             guard let id = target() else { return }
+            if let chat = chatTarget(id) { return chat.previousMatch(id) }
             store()?.navigateFromShortcut(id, forward: false)
         }
     }

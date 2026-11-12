@@ -60,6 +60,16 @@ struct MarkdownRenderContext {
     var size: Theme.Typography.Size = .base
     var textColor: Color = Theme.textPrimary
     var listDepth = 0
+    /// Karar 152: chat aramasının metin içi vurgusu.
+    var highlight: MarkdownTextHighlight?
+    /// Karar 152: kod bloklarında kopyala butonu (chat görünümü).
+    var showsCodeCopy = false
+
+    /// Satır içi metin + (varsa) arama vurgusu.
+    func attributed(_ inlines: [MarkdownInline], style: MarkdownInlineRenderer.Style) -> AttributedString {
+        let text = MarkdownInlineRenderer.attributed(inlines, style: style)
+        return highlight?.apply(to: text) ?? text
+    }
 
     func inlineStyle(size: Theme.Typography.Size? = nil, weight: Font.Weight = .regular) -> MarkdownInlineRenderer.Style {
         MarkdownInlineRenderer.Style(size: size ?? self.size, weight: weight, color: textColor)
@@ -110,7 +120,13 @@ private struct MarkdownBlockView: View {
         case .list(let list):
             MarkdownListView(list: list, context: context)
         case .codeBlock(let language, let code):
-            MarkdownCodeBlockView(language: language, code: code, highlighter: context.highlighter, size: context.size)
+            MarkdownCodeBlockView(
+                language: language,
+                code: code,
+                highlighter: context.highlighter,
+                size: context.size,
+                showsCopy: context.showsCodeCopy
+            )
         case .table(let table):
             MarkdownTableView(table: table, context: context)
         case .thematicBreak:
@@ -128,7 +144,7 @@ private struct MarkdownBlockView: View {
     }
 
     private func prose(_ inlines: [MarkdownInline]) -> some View {
-        Text(MarkdownInlineRenderer.attributed(inlines, style: context.inlineStyle()))
+        Text(context.attributed(inlines, style: context.inlineStyle()))
             .lineSpacing(Theme.Spacing.xs)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
@@ -140,7 +156,7 @@ private struct MarkdownBlockView: View {
         if level <= 2 { style.color = Theme.accentPrimary }
         if level >= 6 { style.color = Theme.textSecondary }
         return VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            Text(MarkdownInlineRenderer.attributed(content, style: style))
+            Text(context.attributed(content, style: style))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             if level <= 2 {
@@ -226,6 +242,7 @@ private struct MarkdownCodeBlockView: View {
     let code: String
     let highlighter: any SyntaxHighlighting
     let size: Theme.Typography.Size
+    var showsCopy = false
 
     /// Vurgu hangi kod için üretildiyse onunla tutulur: Both'ta kod değişince
     /// eski vurgu yeni metnin yerine bir an bile çizilmez (karar 113).
@@ -252,13 +269,18 @@ private struct MarkdownCodeBlockView: View {
         .background(Theme.bgDeep)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
         .overlay(alignment: .topTrailing) {
-            if let language {
-                Text(language.lowercased())
-                    .font(Theme.Typography.mono(.caption, weight: .semibold))
-                    .foregroundStyle(Theme.textMuted)
-                    .padding(Theme.Spacing.sm)
-                    .allowsHitTesting(false)
+            HStack(spacing: Theme.Spacing.xs) {
+                if let language {
+                    Text(language.lowercased())
+                        .font(Theme.Typography.mono(.caption, weight: .semibold))
+                        .foregroundStyle(Theme.textMuted)
+                        .allowsHitTesting(false)
+                }
+                if showsCopy {
+                    CopyIconButton(text: code, label: "Copy code")
+                }
             }
+            .padding(Theme.Spacing.sm)
         }
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.md)
@@ -320,7 +342,7 @@ private struct MarkdownTableView: View {
         background: Color
     ) -> some View {
         let alignment = Self.alignment(table.alignments[column])
-        return Text(MarkdownInlineRenderer.attributed(inlines, style: context.inlineStyle(weight: weight)))
+        return Text(context.attributed(inlines, style: context.inlineStyle(weight: weight)))
             .multilineTextAlignment(Self.textAlignment(table.alignments[column]))
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
