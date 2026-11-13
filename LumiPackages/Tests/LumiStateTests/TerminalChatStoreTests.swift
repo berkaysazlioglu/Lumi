@@ -4,7 +4,7 @@ import LumiKit
 import LumiTestSupport
 @testable import LumiState
 
-/// Terminal kartlarının chat görünümü (karar 152).
+/// Terminal kartlarının chat görünümü (karar 153).
 @MainActor
 final class TerminalChatStoreTests: XCTestCase {
     private var service: FakeTerminalService!

@@ -102,7 +102,7 @@ public final class ShellContext {
     public let terminalLinks: TerminalLinkActionStore
     /// Terminal içi arama çubukları (karar 144) — ⌘F.
     public let terminalSearch: TerminalSearchStore
-    /// Terminal kartlarının chat görünümü (karar 152).
+    /// Terminal kartlarının chat görünümü (karar 153).
     public let terminalChat: TerminalChatStore
     /// Alt bar store'ları (karar 43).
     public let computerAwake: ComputerAwakeStore

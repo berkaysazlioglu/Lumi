@@ -116,7 +116,7 @@ struct TerminalSearchBar: View {
 }
 
 /// Kart üstünde yüzen arama çubuğunun ortak çerçevesi — terminal araması
-/// (karar 144) ile chat araması (karar 152) aynı görünür.
+/// (karar 144) ile chat araması (karar 153) aynı görünür.
 private struct SearchBarChrome: ViewModifier {
     private static let backgroundOpacity = 0.95
     private static let shadowOpacity = 0.35

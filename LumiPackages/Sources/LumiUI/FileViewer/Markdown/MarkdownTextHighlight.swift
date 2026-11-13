@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Render edilmiş markdown metninde arama vurgusu (karar 152 — chat araması).
+/// Render edilmiş markdown metninde arama vurgusu (karar 153 — chat araması).
 /// Eşleşmeler karakter ofsetiyle bulunur ve her biri taze indekslerle boyanır:
 /// `AttributedString` değişince eski indeksleri geçersiz sayar.
 struct MarkdownTextHighlight: Equatable {

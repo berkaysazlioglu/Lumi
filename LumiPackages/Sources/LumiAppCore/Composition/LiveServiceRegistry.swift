@@ -63,6 +63,9 @@ final class LiveServiceRegistry: ServiceRegistry {
     let terminalTranscripts: any TerminalTranscriptReading
     let terminalChatSource: any ChatTranscriptSourcing = TranscriptChatSource()
     let terminalDigests: any TerminalDigestSummarizing
+    let promptLibrary: any PromptLibraryPersisting
+    let promptSource: any PromptSourceReading
+    let promptTagger: any PromptTagging
 
     private let usageServices: [AgentProvider: any UsageServicing]
     /// P1 ölçüm harness'ı somut manager'a bağlıdır (debug-only araç, design/04).
@@ -158,6 +161,9 @@ final class LiveServiceRegistry: ServiceRegistry {
         orchestratorControl = LumiMCPServer(serverVersion: AppAboutInfo.current.version)
         terminalTranscripts = TranscriptChatSource()
         terminalDigests = ClaudeDigestService()
+        promptLibrary = PromptLibraryFile(directory: paths.promptsDir)
+        promptSource = ClaudePromptSourceService()
+        promptTagger = ClaudePromptTagService()
         let manager = TerminalSessionManager()
         terminalManager = manager
         terminal = manager

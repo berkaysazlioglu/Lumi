@@ -139,7 +139,7 @@ struct LumiDropdown<Value: Hashable>: View {
         let matches = matches
         let shown = matches.prefix(Self.maxVisibleOptions)
         guard !shown.isEmpty else {
-            return [.note(query.isEmpty ? (emptyNote ?? "No options") : "No branches match \"\(query)\"")]
+            return [.note(query.isEmpty ? (emptyNote ?? "No options") : "No matches for \"\(query)\"")]
         }
         var rows: [PopoverMenu.Item] = shown.map { option in
             .toggle(

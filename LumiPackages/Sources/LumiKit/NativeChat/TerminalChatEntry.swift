@@ -1,7 +1,7 @@
 import Foundation
 import LumiWire
 
-/// Terminal kartının chat görünümündeki tek balon (karar 152): kullanıcının
+/// Terminal kartının chat görünümündeki tek balon (karar 153): kullanıcının
 /// yazdığı ya da Claude'un cevapladığı METİN. Araç çağrıları, araç sonuçları
 /// ve görsel referansları bu görünümde yoktur.
 public struct TerminalChatEntry: Identifiable, Equatable, Sendable {

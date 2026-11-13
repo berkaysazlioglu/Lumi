@@ -109,6 +109,12 @@ public protocol ServiceRegistry: AnyObject {
     /// Faz 4: uzun ajan mesajlarının haiku özeti.
     var terminalDigests: any TerminalDigestSummarizing { get }
 
+    /// Karar 152: prompt kütüphanesinin diski, Claude kayıtlarından okuma ve
+    /// haiku etiketleyicisi.
+    var promptLibrary: any PromptLibraryPersisting { get }
+    var promptSource: any PromptSourceReading { get }
+    var promptTagger: any PromptTagging { get }
+
     /// Sağlayıcı başına kullanım servisi (karar 32). Sözlük yerine fonksiyon:
     /// yeni sağlayıcı eklendiğinde çağıranlar `nil` ele almak zorunda kalmaz.
     func usage(for provider: AgentProvider) -> any UsageServicing

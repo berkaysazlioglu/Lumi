@@ -243,18 +243,18 @@ final class LayoutStoreTests: XCTestCase {
         let view = CustomViewID(rawValue: "v-1")
         XCTAssertEqual(
             store.sidebarNavigationItems(views: [view]),
-            [.allTerminals, .customView(view), .section(.tasks), .section(.remote)]
+            [.allTerminals, .customView(view), .section(.tasks), .section(.remote), .section(.prompts)]
         )
         store.moveSidebarNavigationItem(.section(.remote), onto: .allTerminals, views: [view])
         try await waitForPersist()
         let written = await config.uiState()
-        XCTAssertEqual(written.sidebarNavigationOrder, ["remote", "allTerminals", "view:v-1", "tasks"])
+        XCTAssertEqual(written.sidebarNavigationOrder, ["remote", "allTerminals", "view:v-1", "tasks", "prompts"])
 
         let reloaded = LayoutStore(config: config) { _, _ in false }
         reloaded.load(state: written, openTabs: [])
         XCTAssertEqual(
             reloaded.sidebarNavigationItems(views: [view]),
-            [.section(.remote), .allTerminals, .customView(view), .section(.tasks)]
+            [.section(.remote), .allTerminals, .customView(view), .section(.tasks), .section(.prompts)]
         )
     }
 

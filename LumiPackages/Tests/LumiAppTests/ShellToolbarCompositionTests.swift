@@ -26,7 +26,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
             contributors: [
                 TasksFeatureAssembly(repo: RepoFeatureAssembly()), TerminalFeatureAssembly(), RepoFeatureAssembly(), UsageFeatureAssembly(),
                 StatusBarFeatureAssembly(), TerminalLinkActionsAssembly(), AppUpdateFeatureAssembly(),
-                RemoteFeatureAssembly(usage: UsageFeatureAssembly()),
+                RemoteFeatureAssembly(usage: UsageFeatureAssembly()), PromptsFeatureAssembly(),
             ]
         )
     }
@@ -190,6 +190,9 @@ final class ShellToolbarCompositionTests: XCTestCase {
 
         fixture.context.navigation.setRoute(.content(TasksPanelSection.remote.routeID))
         XCTAssertEqual(ids(.center), [ToolbarItemID("route.remote")], "her route yalnız kendi öğesini gösterir")
+
+        fixture.context.navigation.setRoute(.content(TasksPanelSection.prompts.routeID))
+        XCTAssertEqual(ids(.center), [ToolbarItemID("route.prompts")])
     }
 
     /// Panel satırından dönüş: bir projeye tıklamak repo route'unu geri açar.

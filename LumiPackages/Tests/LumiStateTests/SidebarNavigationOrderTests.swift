@@ -2,7 +2,7 @@ import XCTest
 import LumiKit
 @testable import LumiState
 
-/// Karar 151: sol üst bölümün (All Terminals / view'lar / Tasks / Remote) sırası.
+/// Karar 151: sol üst bölümün (All Terminals / view'lar / Tasks / Remote / Prompts) sırası.
 final class SidebarNavigationOrderTests: XCTestCase {
     private let first = CustomViewID(rawValue: "a")
     private let second = CustomViewID(rawValue: "b")
@@ -19,7 +19,7 @@ final class SidebarNavigationOrderTests: XCTestCase {
     func testUnsortedSectionUsesDefaultLayout() {
         XCTAssertEqual(
             SidebarNavigationOrder.resolve(saved: [], views: [first, second]),
-            [.allTerminals, .customView(first), .customView(second), .section(.tasks), .section(.remote)]
+            [.allTerminals, .customView(first), .customView(second), .section(.tasks), .section(.remote), .section(.prompts)]
         )
     }
 
@@ -27,27 +27,39 @@ final class SidebarNavigationOrderTests: XCTestCase {
     func testStaleAndInvalidKeysAreDropped() {
         XCTAssertEqual(
             SidebarNavigationOrder.resolve(
-                saved: ["remote", "view:gone", "junk", "remote", "allTerminals", "tasks"],
+                saved: ["remote", "view:gone", "junk", "remote", "allTerminals", "tasks", "prompts"],
                 views: []
             ),
-            [.section(.remote), .allTerminals, .section(.tasks)]
+            [.section(.remote), .allTerminals, .section(.tasks), .section(.prompts)]
         )
     }
 
     /// Yeni doğan view varsayılan düzendeki öncülünün (son view) arkasına girer.
     func testNewViewLandsNextToItsPredecessor() {
-        let saved = ["tasks", "view:a", "remote", "view:b", "allTerminals"]
+        let saved = ["tasks", "view:a", "remote", "prompts", "view:b", "allTerminals"]
         XCTAssertEqual(
             SidebarNavigationOrder.resolve(saved: saved, views: [first, second, third]),
-            [.section(.tasks), .customView(first), .section(.remote), .customView(second), .customView(third), .allTerminals]
+            [
+                .section(.tasks), .customView(first), .section(.remote), .section(.prompts),
+                .customView(second), .customView(third), .allTerminals,
+            ]
+        )
+    }
+
+    /// Karar 152: eski kayıtta olmayan yeni bölüm (Prompts) varsayılan
+    /// düzendeki öncülünün — Remote'un — hemen arkasına girer.
+    func testNewSectionLandsAfterItsDefaultPredecessor() {
+        XCTAssertEqual(
+            SidebarNavigationOrder.resolve(saved: ["remote", "allTerminals", "tasks"], views: []),
+            [.section(.remote), .section(.prompts), .allTerminals, .section(.tasks)]
         )
     }
 
     /// Öncülü kayıtta olmayan satır başa girer.
     func testItemWithoutPlacedPredecessorGoesFirst() {
         XCTAssertEqual(
-            SidebarNavigationOrder.resolve(saved: ["remote", "tasks"], views: [first]),
-            [.allTerminals, .customView(first), .section(.remote), .section(.tasks)]
+            SidebarNavigationOrder.resolve(saved: ["remote", "prompts", "tasks"], views: [first]),
+            [.allTerminals, .customView(first), .section(.remote), .section(.prompts), .section(.tasks)]
         )
     }
 

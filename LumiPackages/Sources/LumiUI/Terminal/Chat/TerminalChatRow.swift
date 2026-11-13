@@ -1,7 +1,7 @@
 import LumiKit
 import SwiftUI
 
-/// Tek chat balonu (karar 152): kullanıcı sağda dolgulu balon, Claude solda
+/// Tek chat balonu (karar 153): kullanıcı sağda dolgulu balon, Claude solda
 /// markdown. Hover'da altta saat + kopyala.
 struct TerminalChatRow: View {
     /// Kullanıcı balonunun en fazla genişliği — dar balon hızlı kaydırırken
