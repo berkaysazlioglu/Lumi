@@ -32,6 +32,8 @@ public struct LumiPaths: Sendable {
     /// Lumi terminallerindeki Claude'a yüklenen modlar (karar 142): `<id>/`
     /// başına bir Claude Code plugin klasörü.
     public var claudeModsDir: URL { configDir.appendingPathComponent("mods") }
+    /// Prompt kütüphanesi (karar 152): `prompts.jsonl` + `settings.json`.
+    public var promptsDir: URL { configDir.appendingPathComponent("prompts") }
 
     /// Config dizinini geçersiz kılan ortam değişkeni (mutlak yol, `~` açılır). Aynı Mac'te
     /// birbirine karışmayan birden çok Lumi koşturmak içindir — örn. Mac'ten Mac'e remote'u

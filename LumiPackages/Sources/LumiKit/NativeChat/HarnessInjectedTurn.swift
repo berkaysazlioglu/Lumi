@@ -35,6 +35,12 @@ public enum HarnessInjectedTurn {
         "theme", "upgrade", "usage", "vim",
     ]
 
+    /// Yerleşik komut mu (`/clear`, `model` …)? Baştaki `/` ve harf büyüklüğü önemsiz.
+    public static func isBuiltInCommand(_ name: String) -> Bool {
+        let short = name.hasPrefix("/") ? String(name.dropFirst()) : name
+        return builtInCommands.contains(short.lowercased())
+    }
+
     static let knownTagNames: Set<String> = [
         "agent-message", "bash-input", "bash-stderr", "bash-stdout",
         "command-args", "command-message", "command-name", "cross-session-message",

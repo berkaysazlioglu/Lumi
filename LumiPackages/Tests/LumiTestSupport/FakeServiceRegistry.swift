@@ -57,6 +57,9 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var orchestratorControl: any OrchestratorControlServing = FakeOrchestratorControlServer()
     public var terminalTranscripts: any TerminalTranscriptReading = FakeTerminalTranscripts()
     public var terminalDigests: any TerminalDigestSummarizing = FakeTerminalDigestSummarizer()
+    public var promptLibrary: any PromptLibraryPersisting = FakePromptLibraryFile()
+    public var promptSource: any PromptSourceReading = FakePromptSource()
+    public var promptTagger: any PromptTagging = FakePromptTagger()
     public var usageServices: [AgentProvider: any UsageServicing]
 
     /// Somut fake'lere tipli erişim (kayıt okumak için).
