@@ -11,7 +11,10 @@ struct OtherTerminalsSection: View {
     let searchText: String
 
     @Shell private var shell
-    @State private var isCollapsed = false
+
+    /// Karar 150 eki: `LayoutStore`'da — `@State`'te panel yeniden kurulunca
+    /// ve her açılışta açık dönüyordu.
+    private var isCollapsed: Bool { shell.layout.isSidebarOtherCollapsed }
 
     var body: some View {
         let groups = filteredGroups
@@ -39,7 +42,7 @@ struct OtherTerminalsSection: View {
     }
 
     private func header(count: Int) -> some View {
-        Button { isCollapsed.toggle() } label: {
+        Button { shell.layout.toggleSidebarOtherCollapsed() } label: {
             HStack(spacing: Theme.Spacing.sm) {
                 Image(systemName: "tray")
                     .foregroundStyle(Theme.textMuted)

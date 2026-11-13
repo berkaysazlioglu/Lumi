@@ -272,7 +272,8 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         customViewGridLayouts: ["v-1": GridLayout(mode: .columns, count: 2, heightMode: .fit)],
         collapsedSidebarProjects: ["/r/alpha"],
         collapsedSidebarAgentLists: ["/r/alpha/wt"],
-        sidebarNavigationOrder: ["tasks", "view:v-1", "allTerminals", "remote"]
+        sidebarNavigationOrder: ["tasks", "view:v-1", "allTerminals", "remote"],
+        sidebarOtherCollapsed: true
     )
 }
 

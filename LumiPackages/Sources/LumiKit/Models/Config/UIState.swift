@@ -94,6 +94,10 @@ public struct UIState: Sendable, Equatable {
     /// Tasks / Remote) satır sırası — `allTerminals`, `view:<id>`, `tasks`,
     /// `remote`. nil = hiç sıralanmadı (varsayılan düzen).
     public var sidebarNavigationOrder: [String]?
+    /// Karar 150 eki (additive): Projects ▸ `Other` bölümü daraltılmış mı.
+    /// nil = anahtar dosyada yok (açık); bir kez dokunulduktan sonra `false`
+    /// da yazılır (merge eski `true`'yu diskte bırakmasın).
+    public var sidebarOtherCollapsed: Bool?
 
     public static let defaults = UIState(
         openTabs: [],
@@ -132,7 +136,8 @@ public struct UIState: Sendable, Equatable {
         customViewGridLayouts: [String: GridLayout]? = nil,
         collapsedSidebarProjects: [String]? = nil,
         collapsedSidebarAgentLists: [String]? = nil,
-        sidebarNavigationOrder: [String]? = nil
+        sidebarNavigationOrder: [String]? = nil,
+        sidebarOtherCollapsed: Bool? = nil
     ) {
         self.openTabs = openTabs
         self.activeTab = activeTab
@@ -161,6 +166,7 @@ public struct UIState: Sendable, Equatable {
         self.collapsedSidebarProjects = collapsedSidebarProjects
         self.collapsedSidebarAgentLists = collapsedSidebarAgentLists
         self.sidebarNavigationOrder = sidebarNavigationOrder
+        self.sidebarOtherCollapsed = sidebarOtherCollapsed
     }
 }
 

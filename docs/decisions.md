@@ -1703,6 +1703,9 @@ Kullanıcı isteği: "left paneldeki şeylerin state'ini tutmuyor, hangi project
 - Arama sürerken ve proje arka plan işlemi varken proje yine geçici olarak açık gösterilir; kalıcı tercih değişmez.
 - **Karar 72 düzeltmesi.** `projectToolsTab` Explorer'a dönünce hiç yazılmıyordu; merge eski sekmeyi diskte bıraktığı için yeniden açılışta Explorer yerine o sekme geliyordu. Artık anahtar diskteyse (ya da bu oturumda sekme değiştiyse) Explorer da `"explorer"` olarak yazılır; hiç dokunulmamış dosyaya anahtar yine eklenmez.
 - Testler: `LayoutStoreTests.testSidebarCollapseStatePersistsAndRestores`, `testSidebarCollapseKeysAreAdditive`, `testProjectToolsTabPersistsReturnToExplorer`, `testProjectToolsTabLoadedFromDiskWritesExplorer`, `ConfigCodecIntegrityTests` (yeni alanlar).
+- **2026-11-13 eki.** Kullanıcı isteği: "lumi kapandığında da left panel state'leri tutsun". Projects ▸ `Other` (serbest terminaller, karar 108) bölümünün daraltması da view `@State`'indeydi; `LayoutStore.isSidebarOtherCollapsed` / `toggleSidebarOtherCollapsed`'a taşındı ve `ui-state.json`'a additive `sidebarOtherCollapsed` (Bool) olarak iner — hiç dokunulmadıysa yazılmaz, sonra `false` da yazılır. Böylece sol panelin bütün açık/kapalı durumu (proje, "N agents", `Other`, karar 151 sırası, yuva görünürlüğü + genişliği) yeniden açılışta korunur.
+- **Aynı ekte karar 124 düzeltmesi.** Orchestrator `MONITOR` bölmesi açılınca `orchestratorActivityCollapsed` nil yazılıyor, ham-dict merge eski `true`'yu diskte bıraktığı için bölme her açılışta daraltılmış dönüyordu. Anahtar diskteyse (ya da bu oturumda dokunulduysa) açık hâl `false` olarak yazılır; hiç dokunulmamış dosyaya anahtar eklenmez.
+- Ek testleri: `LayoutStoreTests.testSidebarOtherCollapsePersistsAndRestores`, `testOrchestratorActivityKeyIsAdditive`, `testOrchestratorActivityCollapsePersistsAndRestores` (açık hâl artık `false`).
 
 ### 151. Sol üst bölümün satırları sürükle-bırakla sıralanır (2026-11-12)
 

@@ -21,7 +21,7 @@ public struct LayoutSnapshot: Equatable, Sendable {
     public var projectToolsTab: ProjectToolsTab?
     /// Karar 103: All Terminals'ın grid yerleşimi. Hiç seçilmediyse `nil`.
     public var allTerminalsGridLayout: GridLayout?
-    /// Karar 124: Monitor bölmesi daraltılmış mı. Açık (varsayılan) iken `nil`.
+    /// Karar 124: Monitor bölmesi daraltılmış mı. Hiç dokunulmadıysa `nil`.
     public var orchestratorActivityCollapsed: Bool?
     /// Karar 135: Custom View id → grid yerleşimi.
     public var customViewGridLayouts: [String: GridLayout]
@@ -31,6 +31,8 @@ public struct LayoutSnapshot: Equatable, Sendable {
     public var collapsedSidebarAgentLists: [String]?
     /// Karar 151: sol üst bölümün satır sırası. Hiç sıralanmadıysa `nil`.
     public var sidebarNavigationOrder: [String]?
+    /// Karar 150 eki: Projects ▸ `Other` daraltılmış mı. Hiç dokunulmadıysa `nil`.
+    public var sidebarOtherCollapsed: Bool?
 
     public init(
         panelLayout: PanelLayout,
@@ -43,7 +45,8 @@ public struct LayoutSnapshot: Equatable, Sendable {
         customViewGridLayouts: [String: GridLayout] = [:],
         collapsedSidebarProjects: [String]? = nil,
         collapsedSidebarAgentLists: [String]? = nil,
-        sidebarNavigationOrder: [String]? = nil
+        sidebarNavigationOrder: [String]? = nil,
+        sidebarOtherCollapsed: Bool? = nil
     ) {
         self.panelLayout = panelLayout
         self.projectGridLayouts = projectGridLayouts
@@ -56,6 +59,7 @@ public struct LayoutSnapshot: Equatable, Sendable {
         self.collapsedSidebarProjects = collapsedSidebarProjects
         self.collapsedSidebarAgentLists = collapsedSidebarAgentLists
         self.sidebarNavigationOrder = sidebarNavigationOrder
+        self.sidebarOtherCollapsed = sidebarOtherCollapsed
     }
 
     /// Karar 9 projeksiyonu — eski bool alanı.
@@ -141,6 +145,10 @@ public final class LayoutStore {
     /// Activity) açık mı. Panel kapanınca view yok olduğu için `@State`'te
     /// tutulamaz (karar 72 ile aynı gerekçe); `ui-state`'e iner.
     public private(set) var isOrchestratorActivityExpanded = true
+    /// Anahtar diskte var mı (ya da bu oturumda dokunuldu mu): varsa açık hâl
+    /// `false` olarak yazılır — yazılmazsa merge eski `true`'yu diskte bırakır
+    /// ve bölme her açılışta daraltılmış döner.
+    @ObservationIgnored private var hasOrchestratorActivityKey = false
 
     /// Karar 150: Projects panelinde daraltılmış projeler ve "N agents"
     /// listesi daraltılmış checkout'lar (yol kümeleri). View'ın `@State`'inde
@@ -152,6 +160,10 @@ public final class LayoutStore {
     /// Anahtarlar diskte var mı (ya da bu oturumda dokunuldu mu): yoksa boş
     /// küme yazılmaz (karar 9), varsa boş hâli de yazılır.
     @ObservationIgnored private var hasSidebarCollapseState = false
+    /// Karar 150 eki: Projects ▸ `Other` (serbest terminaller) daraltılmış mı.
+    /// Aynı gerekçeyle `@State`'ten taşındı.
+    public private(set) var isSidebarOtherCollapsed = false
+    @ObservationIgnored private var hasSidebarOtherCollapsedKey = false
 
     /// Karar 151: sol üst bölümün (All Terminals / view'lar / Tasks / Remote)
     /// kayıtlı satır sırası — `SidebarNavigationItem.key` dizisi. Canlı
@@ -215,6 +227,9 @@ public final class LayoutStore {
         projectToolsTab = state.projectToolsTab.flatMap(ProjectToolsTab.init(rawValue:)) ?? .explorer
         hasProjectToolsTabKey = state.projectToolsTab != nil
         isOrchestratorActivityExpanded = state.orchestratorActivityCollapsed != true
+        hasOrchestratorActivityKey = state.orchestratorActivityCollapsed != nil
+        isSidebarOtherCollapsed = state.sidebarOtherCollapsed == true
+        hasSidebarOtherCollapsedKey = state.sidebarOtherCollapsed != nil
         collapsedSidebarProjects = Set(state.collapsedSidebarProjects ?? [])
         collapsedSidebarAgentLists = Set(state.collapsedSidebarAgentLists ?? [])
         hasSidebarCollapseState = state.collapsedSidebarProjects != nil || state.collapsedSidebarAgentLists != nil
@@ -558,14 +573,15 @@ public final class LayoutStore {
             // yazıldıktan sonra Explorer da yazılır (bayat sekme kalmasın).
             projectToolsTab: hasProjectToolsTabKey || projectToolsTab != .explorer ? projectToolsTab : nil,
             allTerminalsGridLayout: allTerminalsGridLayout,
-            // Açık (varsayılan) iken nil: aynı gerekçe.
-            orchestratorActivityCollapsed: isOrchestratorActivityExpanded ? nil : true,
+            // Hiç dokunulmadıysa nil: aynı gerekçe. Sonra açık hâl `false`.
+            orchestratorActivityCollapsed: hasOrchestratorActivityKey ? !isOrchestratorActivityExpanded : nil,
             customViewGridLayouts: Dictionary(
                 uniqueKeysWithValues: customViewGridLayouts.map { ($0.key.rawValue, $0.value) }
             ),
             collapsedSidebarProjects: hasSidebarCollapseState ? collapsedSidebarProjects.sorted() : nil,
             collapsedSidebarAgentLists: hasSidebarCollapseState ? collapsedSidebarAgentLists.sorted() : nil,
-            sidebarNavigationOrder: sidebarNavigationOrder
+            sidebarNavigationOrder: sidebarNavigationOrder,
+            sidebarOtherCollapsed: hasSidebarOtherCollapsedKey ? isSidebarOtherCollapsed : nil
         )
     }
 
@@ -601,6 +617,12 @@ public final class LayoutStore {
         persist()
     }
 
+    public func toggleSidebarOtherCollapsed() {
+        isSidebarOtherCollapsed.toggle()
+        hasSidebarOtherCollapsedKey = true
+        persist()
+    }
+
     // MARK: - Sol üst bölümün sırası (karar 151)
 
     /// Bölümün görünen satırları — kayıtlı sıra canlı view'larla birleşir.
@@ -630,6 +652,7 @@ public final class LayoutStore {
 
     public func toggleOrchestratorActivity() {
         isOrchestratorActivityExpanded.toggle()
+        hasOrchestratorActivityKey = true
         persist()
     }
 
@@ -705,6 +728,9 @@ public final class LayoutStore {
                 // Karar 151: hiç sıralanmadıysa (nil) anahtar yazılmaz.
                 if let order = snapshot.sidebarNavigationOrder {
                     state.sidebarNavigationOrder = order
+                }
+                if let collapsed = snapshot.sidebarOtherCollapsed {
+                    state.sidebarOtherCollapsed = collapsed
                 }
             }
         }
