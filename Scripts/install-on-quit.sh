@@ -128,7 +128,8 @@ done
 SRC="$ROOT/dist/Lumi.app"
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
-  "$ROOT/Scripts/make-app.sh"
+  # Applications'a gidecek build: make-app.sh'ın "dev" rozeti yalnız kurulmayan build'ler içindir.
+  "$ROOT/Scripts/make-app.sh" --no-badge
 elif [ ! -d "$SRC" ]; then
   echo "HATA: --skip-build verildi ama $SRC yok. Önce build al." >&2
   exit 1

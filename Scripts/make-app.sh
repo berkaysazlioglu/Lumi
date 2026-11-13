@@ -10,6 +10,8 @@
 #       # Aynı Mac'te birbirine ve gerçek Lumi'ye karışmayan birden çok Lumi koşturmak içindir
 #       # (örn. Mac'ten Mac'e remote'u hub + controller olarak denemek, karar 143).
 #   --open                                        # build bitince uygulamayı aç
+#   --no-badge                                    # "dev" rozetini basma (Applications'a başka
+#                                                 #  yoldan kurulacak build — install-on-quit.sh)
 #
 # Applications'a kurulmayan ve notarize edilmeyen build'lerin ikonu farklıdır (rozet:
 # slot numarası ya da "dev") — Dock'ta gerçek Lumi ile karışmasın.
@@ -32,15 +34,17 @@ set -euo pipefail
 INSTALL=0
 NOTARIZE=0
 OPEN=0
+NO_BADGE=0
 SLOT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --install) INSTALL=1 ;;
     --notarize) NOTARIZE=1 ;;
     --open) OPEN=1 ;;
+    --no-badge) NO_BADGE=1 ;;
     --slot) shift; SLOT="${1:-}" ;;
     --slot=*) SLOT="${1#--slot=}" ;;
-    *) echo "Bilinmeyen parametre: $1 (desteklenen: --install, --notarize, --slot N, --open)" >&2; exit 1 ;;
+    *) echo "Bilinmeyen parametre: $1 (desteklenen: --install, --notarize, --no-badge, --slot N, --open)" >&2; exit 1 ;;
   esac
   shift
 done
@@ -106,7 +110,7 @@ if [ -n "$SLOT" ]; then
     HUES=(250 150 60 200 320 100)
     HUE="${HUES[$(( (SLOT - ${#VARIANTS[@]} - 1) % ${#HUES[@]} + 1 ))]}"
   fi
-elif [ "$INSTALL" -eq 0 ] && [ "$NOTARIZE" -eq 0 ]; then
+elif [ "$INSTALL" -eq 0 ] && [ "$NOTARIZE" -eq 0 ] && [ "$NO_BADGE" -eq 0 ]; then
   BADGE="dev"
   HUE=100
 fi
