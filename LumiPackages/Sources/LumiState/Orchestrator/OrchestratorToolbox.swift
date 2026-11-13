@@ -198,23 +198,12 @@ public final class OrchestratorToolbox: OrchestratorToolHandling {
     }
 
     private func resolveAnyTerminal(_ raw: String) -> Resolution {
-        let needle = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let all = terminals.terminals
-        if let exact = all.first(where: { $0.id.description.lowercased() == needle }) {
-            return .found(exact)
-        }
-        guard needle.count >= Self.minimumPrefix else {
-            return .failure("Unknown terminal id \"\(raw)\". Use an id from list_terminals.")
-        }
-        let matches = all.filter { $0.id.description.lowercased().hasPrefix(needle) }
-        switch matches.count {
-        case 1: return .found(matches[0])
-        case 0: return .failure("Unknown terminal id \"\(raw)\". Use an id from list_terminals.")
-        default: return .failure("Terminal id prefix \"\(raw)\" is ambiguous; use the full id.")
+        do {
+            return .found(try LumiToolSupport.resolveTerminal(raw, in: terminals.terminals))
+        } catch {
+            return .failure((error as? LumiToolFailure)?.message ?? "Unknown terminal id \"\(raw)\".")
         }
     }
-
-    static let minimumPrefix = 6
 
     static func isClaude(_ meta: TerminalMeta) -> Bool { meta.provider == .claude }
 

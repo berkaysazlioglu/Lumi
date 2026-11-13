@@ -1,0 +1,173 @@
+import Foundation
+import LumiKit
+import LumiTestSupport
+import XCTest
+@testable import LumiState
+
+/// Karar 155: bu Mac'in terminal araçları — her sağlayıcıyla çalışır; açma,
+/// gönderme, kesme ve kapatma çağrıldığı an uygulanır.
+@MainActor
+final class LumiTerminalToolboxTests: XCTestCase {
+    private var service: FakeTerminalService!
+    private var terminals: TerminalListStore!
+    private var promptQueue: PromptQueueStore!
+    private var trust: FakeClaudeWorkspaceTrust!
+    private var transcripts: FakeTerminalTranscripts!
+    private var screens: [TerminalID: String] = [:]
+    private var deepSeek: String?
+    private var toolbox: LumiTerminalToolbox!
+
+    private let api = Repo(name: "api", path: "/p/api", isGitRepo: true, source: .standalone)
+
+    override func setUp() async throws {
+        let toasts = ToastStore(autoDismissAfter: 60)
+        service = FakeTerminalService()
+        terminals = TerminalListStore(service: service, toasts: toasts)
+        promptQueue = PromptQueueStore(service: service, toasts: toasts)
+        let repos = RepoStore(service: FakeRepoService(repos: [api]))
+        await repos.reload()
+        let workspaces = ProjectWorkspaceStore(
+            service: FakeWorkspaceService(), config: FakeConfigService(), repos: repos, toasts: toasts
+        )
+        workspaces.updateSidebarProjects([api.path])
+        trust = FakeClaudeWorkspaceTrust()
+        transcripts = FakeTerminalTranscripts()
+        screens = [:]
+        deepSeek = nil
+        toolbox = LumiTerminalToolbox(
+            terminals: terminals, workspaces: workspaces, repos: repos, transcripts: transcripts,
+            screenText: { [unowned self] id in self.screens[id] ?? "" },
+            promptQueue: promptQueue, trust: trust,
+            deepSeekCommand: { [unowned self] in self.deepSeek },
+            directoryExists: { $0 != "/nope" }
+        )
+    }
+
+    @discardableResult
+    private func terminal(
+        _ name: String, path: String = "/p/api", provider: AgentProvider? = .claude,
+        status: TerminalStatus = .idle, sessionID: String? = nil
+    ) -> TerminalMeta {
+        let meta = TerminalMeta(id: TerminalID(), name: name, repoPath: path, createdAt: Date(),
+                                status: status, claudeSessionID: sessionID, provider: provider)
+        terminals.apply(.spawned(meta))
+        return meta
+    }
+
+    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> OrchestratorToolResult {
+        await toolbox.call(name: tool, arguments: try! JSONSerialization.data(withJSONObject: args))
+    }
+
+    private func rows(_ result: OrchestratorToolResult) throws -> [[String: Any]] {
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any], result.text)
+        return try XCTUnwrap(object["terminals"] as? [[String: Any]])
+    }
+
+    // MARK: - list / read
+
+    func testListCoversEveryAgentKindAndFilters() async throws {
+        terminal("login", provider: .claude, status: .working)
+        terminal("build", provider: .codex)
+        terminal("zsh", path: "/tmp/scratch", provider: nil)
+
+        let all = try rows(await run(LumiTerminalTools.listTerminals))
+        XCTAssertEqual(Set(all.compactMap { $0["agent"] as? String }), ["claude", "codex", "shell"])
+        XCTAssertEqual(all.first { $0["title"] as? String == "login" }?["status"] as? String, "working")
+        XCTAssertEqual(all.first { $0["title"] as? String == "zsh" }?["loose"] as? Bool, true)
+        XCTAssertEqual(all.first { $0["title"] as? String == "build" }?["project"] as? String, "api")
+
+        let filtered = try rows(await run(LumiTerminalTools.listTerminals, ["query": "SCRATCH"]))
+        XCTAssertEqual(filtered.map { $0["title"] as? String }, ["zsh"])
+        let none = await run(LumiTerminalTools.listTerminals, ["query": "nothing-like-this"])
+        XCTAssertTrue(none.text.contains("No terminal matches"))
+    }
+
+    func testReadReturnsTranscriptForClaudeAndScreenOtherwise() async {
+        let claude = terminal("login", sessionID: "s1")
+        transcripts.stub(sessionID: "s1", cwd: "/p/api", messages: [
+            ChatMessage(id: "1", role: .user, blocks: [.text("selam", presentation: nil)], timestampMs: nil, turnId: "1"),
+            ChatMessage(id: "2", role: .assistant, blocks: [.text("merhaba", presentation: nil)], timestampMs: nil, turnId: "2"),
+        ])
+        let shell = terminal("zsh", provider: nil)
+        screens[shell.id] = "one\ntwo\nthree\n\n"
+
+        let conversation = await run(LumiTerminalTools.readTerminal, ["terminal_id": String(claude.id.description.prefix(8))])
+        XCTAssertTrue(conversation.text.contains("[assistant] merhaba"), conversation.text)
+        let screen = await run(LumiTerminalTools.readTerminal, ["terminal_id": shell.id.description, "limit": 2])
+        XCTAssertTrue(screen.text.hasSuffix("Last screen lines:\ntwo\nthree"), screen.text)
+        let unknown = await run(LumiTerminalTools.readTerminal, ["terminal_id": "abcdef12"])
+        XCTAssertTrue(unknown.isError)
+    }
+
+    // MARK: - start
+
+    func testStartOpensEachKindWithItsCommand() async {
+        deepSeek = "source \"/h/deepseek.env\" && claude"
+        let claude = await run(LumiTerminalTools.startTerminal, ["path": "/p/api/", "model": "opus", "prompt": "it's time"])
+        let codex = await run(LumiTerminalTools.startTerminal, ["path": "/p/api", "kind": "codex"])
+        let seek = await run(LumiTerminalTools.startTerminal, ["path": "/p/api", "kind": "deepseek"])
+        let shell = await run(LumiTerminalTools.startTerminal, ["path": "~", "kind": "shell"])
+
+        for result in [claude, codex, seek, shell] { XCTAssertFalse(result.isError, result.text) }
+        XCTAssertEqual(service.spawnCalls.map(\.2), [
+            "claude --model opus " + shellQuoted("it's time"), "codex", "source \"/h/deepseek.env\" && claude", nil,
+        ])
+        XCTAssertEqual(service.spawnCalls.map(\.1), [nil, nil, "DeepSeek", "Bash"])
+        XCTAssertEqual(service.spawnCalls.map(\.0), ["/p/api", "/p/api", "/p/api", NSHomeDirectory()])
+        XCTAssertEqual(trust.trusted, ["/p/api", "/p/api"], "güven yalnız claude tabanlı terminalde işaretlenir")
+        XCTAssertTrue(claude.text.contains(service.spawnedMetas[0].id.description))
+    }
+
+    func testStartRefusesBadArgumentsWithoutSpawning() async {
+        let cases: [[String: Any]] = [
+            ["path": "/nope"],
+            ["path": "/p/api", "kind": "fish"],
+            ["path": "/p/api", "kind": "codex", "model": "opus"],
+            ["path": "/p/api", "model": "gpt"],
+            ["path": "/p/api", "kind": "shell", "prompt": "ls"],
+            ["path": "/p/api", "kind": "deepseek"],
+            [:],
+        ]
+        for args in cases {
+            let result = await run(LumiTerminalTools.startTerminal, args)
+            XCTAssertTrue(result.isError, "\(args)")
+        }
+        XCTAssertEqual(service.spawnAttempts, 0)
+    }
+
+    // MARK: - send / interrupt / close
+
+    func testSendSubmitsPastesOrQueues() async {
+        let idle = terminal("login", status: .waitingSeen)
+        let busy = terminal("build", status: .working)
+        let shell = terminal("zsh", provider: nil, status: .working)
+
+        let sent = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": idle.id.description, "text": "devam et"])
+        let pasted = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": idle.id.description, "text": "taslak", "submit": false])
+        let queued = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": busy.id.description, "text": "sonra"])
+        let command = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": shell.id.description, "text": "ls"])
+
+        for result in [sent, pasted, queued, command] { XCTAssertFalse(result.isError, result.text) }
+        XCTAssertEqual(service.writtenTexts.map(\.text), [
+            PromptInjection.encode("devam et"), PromptInjection.encodePaste("taslak"), PromptInjection.encode("ls"),
+        ])
+        XCTAssertTrue(queued.text.contains("queued at position 1"))
+        XCTAssertEqual(promptQueue.prompts(for: busy.id).map(\.text), ["sonra"])
+        let empty = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": idle.id.description, "text": " "])
+        XCTAssertTrue(empty.isError)
+    }
+
+    func testInterruptPressesEscAndCloseKills() async {
+        let meta = terminal("login", status: .working)
+
+        let interrupted = await run(LumiTerminalTools.interruptTerminal, ["terminal_id": meta.id.description])
+        XCTAssertFalse(interrupted.isError, interrupted.text)
+        XCTAssertEqual(service.writtenTexts.map(\.text), ["\u{1B}"])
+
+        let closed = await run(LumiTerminalTools.closeTerminal, ["terminal_id": meta.id.description])
+        XCTAssertFalse(closed.isError, closed.text)
+        XCTAssertEqual(service.killedIDs, [meta.id])
+        let missing = await run(LumiTerminalTools.closeTerminal, [:])
+        XCTAssertTrue(missing.isError)
+    }
+}

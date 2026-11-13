@@ -161,6 +161,16 @@ public final class TerminalListStore: StoreLifecycle {
         }
     }
 
+    /// Esc basar: ajanın turn'ünü keser ya da açık prompt'unu kapatır (karar 155).
+    @discardableResult
+    public func interrupt(_ id: TerminalID) -> Bool {
+        toasts.reporting {
+            try self.service.write(id: id, text: Self.escapeKey)
+        }
+    }
+
+    static let escapeKey = "\u{1B}"
+
     public func isMinimized(_ id: TerminalID) -> Bool {
         minimizedIDs.contains(id)
     }

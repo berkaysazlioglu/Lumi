@@ -8,18 +8,6 @@ import LumiKit
 extension OrchestratorToolbox {
     // MARK: - send_to_terminal
 
-    /// Ajan hemen mi alır, yoksa turn bitince mi (prompt kuyruğu)?
-    enum Delivery: Equatable {
-        case now
-        case queued
-    }
-
-    func delivery(for meta: TerminalMeta) -> Delivery {
-        let isAwaiting = terminals.awaitingDecisionIDs.contains(meta.id)
-        guard !isAwaiting, meta.status.isWaiting || meta.status == .idle else { return .queued }
-        return .now
-    }
-
     func sendToTerminal(_ args: [String: Any]) -> OrchestratorToolResult {
         guard let rawID = args["terminal_id"] as? String, !rawID.isEmpty else {
             return .failure("terminal_id is required.")
@@ -32,7 +20,7 @@ extension OrchestratorToolbox {
         case .failure(let text): return .failure(text)
         }
         flights?.launch(.outbound, [.terminal(meta.id)])
-        switch delivery(for: meta) {
+        switch LumiToolSupport.delivery(for: meta, in: terminals) {
         case .now:
             guard terminals.submit(message, to: meta.id) else {
                 return .failure("Writing to \"\(meta.displayTitle)\" failed.")

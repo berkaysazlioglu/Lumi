@@ -13,18 +13,26 @@ public struct ClaudeModService: ClaudeModServicing {
 
     public let directory: String
     private let bundled: [BundledClaudeMod]
+    private let retired: [String]
 
     public init(directory: URL) {
-        self.init(directory: directory, bundled: BundledClaudeMods.all)
+        self.init(directory: directory, bundled: BundledClaudeMods.all, retired: BundledClaudeMods.retiredIDs)
     }
 
-    init(directory: URL, bundled: [BundledClaudeMod]) {
+    init(directory: URL, bundled: [BundledClaudeMod], retired: [String] = []) {
         self.directory = directory.path
         self.bundled = bundled
+        self.retired = retired
     }
 
     public func installBundled() async throws {
         let root = URL(fileURLWithPath: directory)
+        // Kaldırılan mod: yalnız Lumi'nin yazdığı (işaretli) klasör silinir.
+        for id in retired {
+            let folder = root.appendingPathComponent(id)
+            guard Self.isMarked(folder) else { continue }
+            try? FileManager.default.removeItem(at: folder)
+        }
         for mod in bundled {
             let destination = root.appendingPathComponent(mod.id)
             switch Self.installState(of: destination, for: mod) {

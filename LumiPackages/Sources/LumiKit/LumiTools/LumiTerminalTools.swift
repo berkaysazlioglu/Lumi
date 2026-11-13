@@ -1,0 +1,71 @@
+import Foundation
+
+/// Bu Mac'teki terminallerin araçları (karar 155): listeleme, okuma, açma,
+/// mesaj gönderme, kesme ve kapatma. Orchestrator'ınkilerden (`OrchestratorTools`)
+/// farkı: her sağlayıcıyla çalışır ve izleme listesine dokunmaz.
+public enum LumiTerminalTools {
+    public static let listTerminals = "list_terminals"
+    public static let readTerminal = "read_terminal"
+    public static let startTerminal = "start_terminal"
+    public static let sendToTerminal = "send_to_terminal"
+    public static let interruptTerminal = "interrupt_terminal"
+    public static let closeTerminal = "close_terminal"
+
+    public static let defaultMessageLimit = 10
+    public static let defaultScreenLines = 80
+    public static let maxLimit = 200
+
+    private static let terminalSchema = #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #"},"required":["terminal_id"],"additionalProperties":false}"#
+
+    public static let specs: [OrchestratorToolSpec] = [
+        OrchestratorToolSpec(
+            name: listTerminals,
+            description: """
+            List the terminals open in Lumi on this Mac: id, title, agent (claude / codex / shell), \
+            project, checkout/branch, path, status and last activity. Status is one of: working, \
+            needs-attention (finished a turn the user has not seen), waiting (finished, seen), \
+            awaiting-decision (blocked on a permission/question prompt), idle, error. Optionally filter \
+            by a case-insensitive substring of the title, project, checkout, branch or path.
+            """,
+            inputSchema: #"{"type":"object","properties":{"query":{"type":"string","description":"Optional case-insensitive filter."}},"additionalProperties":false}"#
+        ),
+        OrchestratorToolSpec(
+            name: readTerminal,
+            description: """
+            Read a terminal once. A Claude terminal returns the last messages of its conversation \
+            (prompts, replies, tool calls); other terminals return the last lines of the screen.
+            """,
+            inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #","limit":{"type":"integer","minimum":1,"maximum":200,"description":"Messages (Claude) or screen lines to return. Default 10 / 80."}},"required":["terminal_id"],"additionalProperties":false}"#
+        ),
+        OrchestratorToolSpec(
+            name: startTerminal,
+            description: """
+            Open a new terminal in a folder: a checkout path from list_projects, or any existing folder \
+            (then it is a loose terminal under `other`). `kind` is "claude" (default), "codex", \
+            "deepseek" (Claude Code on the user's DeepSeek key) or "shell". For an agent, `prompt` \
+            becomes its first message; `model` (fable / opus / sonnet / haiku) applies to claude only. \
+            Returns the new terminal id.
+            """,
+            inputSchema: #"{"type":"object","properties":{"path":{"type":"string","description":"Absolute folder path (~ is expanded)."},"kind":{"type":"string","enum":["claude","codex","deepseek","shell"]},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]}},"required":["path"],"additionalProperties":false}"#
+        ),
+        OrchestratorToolSpec(
+            name: sendToTerminal,
+            description: """
+            Type text into a terminal. With `submit` (default true) Enter is pressed too — for an agent \
+            this sends a prompt, for a shell it runs a command. A busy agent gets the prompt queued and \
+            delivered when it finishes its current turn. With `submit` false the text is only pasted.
+            """,
+            inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #","text":{"type":"string"},"submit":{"type":"boolean"}},"required":["terminal_id","text"],"additionalProperties":false}"#
+        ),
+        OrchestratorToolSpec(
+            name: interruptTerminal,
+            description: "Press Esc in a terminal — interrupts an agent's current turn or dismisses its prompt.",
+            inputSchema: terminalSchema
+        ),
+        OrchestratorToolSpec(
+            name: closeTerminal,
+            description: "Close (kill) a terminal on this Mac. Only when the user asked for it.",
+            inputSchema: terminalSchema
+        ),
+    ]
+}

@@ -16,31 +16,36 @@ struct BundledClaudeMod: Sendable {
 }
 
 enum BundledClaudeMods {
-    static let all: [BundledClaudeMod] = [imagePreview, lumiRemote]
+    static let all: [BundledClaudeMod] = [imagePreview, lumi]
 
-    /// Mac'ten Mac'e remote araçları (karar 143, Faz 5): Lumi'nin loopback MCP
-    /// sunucusunu tanıtır. Adres ve token terminalin ortamından açılır
-    /// (`RemoteMCPEndpoint.environment`); yoksa varsayılan kapalı porta düşer ve
-    /// Claude Code sunucuyu yalnız "bağlanamadı" gösterir.
-    static let lumiRemote = BundledClaudeMod(
-        id: "lumi-remote",
+    /// Lumi'nin kendisinin kaldırdığı modlar: işaretli (`.lumi-bundled`) klasörleri
+    /// kurulumda silinir. `lumi-remote` (karar 143) karar 155'te `lumi`'ye katıldı.
+    static let retiredIDs: [String] = ["lumi-remote"]
+
+    /// Lumi araçları (karar 155): Lumi'nin loopback MCP sunucusunu tanıtır —
+    /// projeler, terminaller, ayarlar, task'ler ve Mac'ten Mac'e remote. Adres ve
+    /// token terminalin ortamından açılır (`LumiToolsEndpoint.environment`); yoksa
+    /// (Lumi dışında açılan claude) varsayılan kapalı porta düşer ve Claude Code
+    /// sunucuyu yalnız "bağlanamadı" gösterir.
+    static let lumi = BundledClaudeMod(
+        id: "lumi",
         version: "1.0.0",
         files: [
             ".claude-plugin/plugin.json": #"""
             {
-              "name": "lumi-remote",
+              "name": "lumi",
               "version": "1.0.0",
-              "description": "Drive terminals on your other Macs (Lumi hubs): list, read, send prompts, open and close terminals."
+              "description": "Drive Lumi from Claude: projects, terminals, settings, tasks and your other Macs (Lumi hubs)."
             }
 
             """#,
             ".mcp.json": #"""
             {
               "mcpServers": {
-                "lumi-remote": {
+                "lumi": {
                   "type": "http",
-                  "url": "${LUMI_REMOTE_MCP_URL:-http://127.0.0.1:9/mcp}",
-                  "headers": { "Authorization": "Bearer ${LUMI_REMOTE_MCP_TOKEN:-unset}" }
+                  "url": "${LUMI_MCP_URL:-http://127.0.0.1:9/mcp}",
+                  "headers": { "Authorization": "Bearer ${LUMI_MCP_TOKEN:-unset}" }
                 }
               }
             }

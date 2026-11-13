@@ -4,15 +4,15 @@ import XCTest
 
 @testable import LumiServices
 
-/// Claude terminallerinin remote araç sunucusu (karar 143, Faz 5): gerçek loopback dinleyici.
-final class RemoteMCPServerTests: XCTestCase {
+/// Claude terminallerinin Lumi araç sunucusu (karar 155): gerçek loopback dinleyici.
+final class LumiToolsServerTests: XCTestCase {
     private struct EchoHandler: OrchestratorToolHandling {
         func call(name: String, arguments: Data) async -> OrchestratorToolResult {
             OrchestratorToolResult(text: "called \(name)")
         }
     }
 
-    private func post(_ endpoint: RemoteMCPEndpoint, token: String, _ body: [String: Any]) async throws -> (Int, [String: Any]?) {
+    private func post(_ endpoint: LumiToolsEndpoint, token: String, _ body: [String: Any]) async throws -> (Int, [String: Any]?) {
         var request = URLRequest(url: URL(string: endpoint.url)!)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -23,16 +23,17 @@ final class RemoteMCPServerTests: XCTestCase {
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, json)
     }
 
-    func testListsRemoteToolsAndRoutesCallsOnlyWithTheToken() async throws {
-        let server = RemoteMCPServer()
+    func testListsEveryToolAndRoutesCallsOnlyWithTheToken() async throws {
+        let server = LumiToolsServer()
         let endpoint = try await server.start(handler: EchoHandler())
         defer { Task { await server.stop() } }
-        XCTAssertEqual(endpoint.environment[RemoteMCPEndpoint.urlVariable], endpoint.url)
+        XCTAssertEqual(endpoint.environment[LumiToolsEndpoint.urlVariable], endpoint.url)
 
         let (status, list) = try await post(endpoint, token: endpoint.token, ["jsonrpc": "2.0", "id": 1, "method": "tools/list"])
         XCTAssertEqual(status, 200)
         let names = ((list?["result"] as? [String: Any])?["tools"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
-        XCTAssertEqual(names, RemoteMCPTools.specs.map(\.name))
+        XCTAssertEqual(names, LumiTools.specs.map(\.name))
+        XCTAssertEqual(Set(names ?? []).count, names?.count, "araç adları tekil")
 
         let (_, call) = try await post(endpoint, token: endpoint.token, [
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -48,20 +49,20 @@ final class RemoteMCPServerTests: XCTestCase {
     }
 
     func testEverySchemaIsValidJSON() throws {
-        for spec in RemoteMCPTools.specs {
+        for spec in LumiTools.specs {
             XCTAssertNoThrow(try JSONSerialization.jsonObject(with: Data(spec.inputSchema.utf8)), spec.name)
         }
     }
 
-    /// Gömülü `lumi-remote` modunun `.mcp.json`'ı Lumi'nin yazdığı değişkenleri açar.
+    /// Gömülü `lumi` modunun `.mcp.json`'ı Lumi'nin yazdığı değişkenleri açar.
     func testBundledModPointsAtTheInjectedEnvironment() throws {
-        let mod = try XCTUnwrap(BundledClaudeMods.all.first { $0.id == "lumi-remote" })
+        let mod = try XCTUnwrap(BundledClaudeMods.all.first { $0.id == LumiTools.serverName })
         let text = try XCTUnwrap(mod.files[".mcp.json"])
         let config = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
-        let server = try XCTUnwrap((config["mcpServers"] as? [String: Any])?[RemoteMCPTools.serverName] as? [String: Any])
-        XCTAssertTrue((server["url"] as? String)?.contains("${\(RemoteMCPEndpoint.urlVariable):-") == true)
+        let server = try XCTUnwrap((config["mcpServers"] as? [String: Any])?[LumiTools.serverName] as? [String: Any])
+        XCTAssertTrue((server["url"] as? String)?.contains("${\(LumiToolsEndpoint.urlVariable):-") == true)
         let auth = (server["headers"] as? [String: String])?["Authorization"]
-        XCTAssertTrue(auth?.contains("${\(RemoteMCPEndpoint.tokenVariable):-") == true)
+        XCTAssertTrue(auth?.contains("${\(LumiToolsEndpoint.tokenVariable):-") == true)
         XCTAssertNotNil(mod.files[".claude-plugin/plugin.json"])
     }
 }

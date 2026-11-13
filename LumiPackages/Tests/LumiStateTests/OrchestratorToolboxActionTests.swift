@@ -81,9 +81,9 @@ final class OrchestratorToolboxActionTests: XCTestCase {
     func testAwaitingDecisionCountsAsBusy() async {
         let meta = agent("login", status: .working)
         terminals.apply(.awaitingDecisionChanged(meta.id, true))
-        XCTAssertEqual(toolbox.delivery(for: meta), .queued)
+        XCTAssertEqual(LumiToolSupport.delivery(for: meta, in: terminals), .queued)
         let idle = agent("fresh", status: .idle)
-        XCTAssertEqual(toolbox.delivery(for: idle), .now)
+        XCTAssertEqual(LumiToolSupport.delivery(for: idle, in: terminals), .now)
     }
 
     func testNonClaudeTerminalsAndBadArgumentsAreRefused() async {

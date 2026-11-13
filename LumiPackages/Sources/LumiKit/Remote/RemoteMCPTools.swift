@@ -1,10 +1,9 @@
 import Foundation
 
 /// Claude terminallerinin Mac'ten Mac'e remote araçları (karar 143, Faz 5).
-/// Lumi'nin `lumi-remote` modu (karar 142) bu sunucuyu her Lumi Claude
-/// terminaline tanıtır; araçlar controller'ın hub bağlantılarını kullanır.
+/// Karar 155'ten beri Lumi'nin tek araç sunucusunun (`LumiTools`) bir grubudur;
+/// araçlar controller'ın hub bağlantılarını kullanır.
 public enum RemoteMCPTools {
-    public static let serverName = "lumi-remote"
 
     public static let listHubs = "remote_list_hubs"
     public static let connectHub = "remote_connect_hub"
@@ -74,31 +73,4 @@ public enum RemoteMCPTools {
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + #"},"required":["hub","terminal_id"],"additionalProperties":false}"#
         ),
     ]
-}
-
-/// Remote araç sunucusunun uç noktası — Claude terminallerinin ortamına yazılır.
-public struct RemoteMCPEndpoint: Sendable, Equatable {
-    public static let urlVariable = "LUMI_REMOTE_MCP_URL"
-    public static let tokenVariable = "LUMI_REMOTE_MCP_TOKEN"
-
-    public let port: UInt16
-    public let token: String
-
-    public init(port: UInt16, token: String) {
-        self.port = port
-        self.token = token
-    }
-
-    public var url: String { "http://127.0.0.1:\(port)/mcp" }
-
-    /// `lumi-remote` modunun `.mcp.json`'ının açtığı değişkenler.
-    public var environment: [String: String] {
-        [Self.urlVariable: url, Self.tokenVariable: token]
-    }
-}
-
-public protocol RemoteMCPServing: Sendable {
-    /// Sunucuyu başlatır (idempotent — çalışıyorsa aynı uç döner).
-    func start(handler: any OrchestratorToolHandling) async throws -> RemoteMCPEndpoint
-    func stop() async
 }

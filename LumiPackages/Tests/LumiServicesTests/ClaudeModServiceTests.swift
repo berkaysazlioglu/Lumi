@@ -134,6 +134,17 @@ final class ClaudeModServiceTests: XCTestCase {
         XCTAssertEqual(mods.first?.isBundled, false)
     }
 
+    /// Karar 155: kaldırılan modun yalnız Lumi'nin yazdığı klasörü silinir.
+    func testRetiredModIsRemovedOnlyWhenLumiWroteIt() async throws {
+        try await ClaudeModService(directory: root, bundled: [bundled(version: "1.0.0")]).installBundled()
+        try writeFolder("mine", manifest: #"{ "name": "mine" }"#)
+
+        try await ClaudeModService(directory: root, bundled: [], retired: ["demo", "mine"]).installBundled()
+
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertEqual(names, ["mine"], "işaretsiz klasör kullanıcınındır")
+    }
+
     func testRealBundledModsCarryManifestMatchingTheirVersion() throws {
         for mod in BundledClaudeMods.all {
             let data = try XCTUnwrap(mod.files[".claude-plugin/plugin.json"]?.data(using: .utf8))
@@ -142,7 +153,7 @@ final class ClaudeModServiceTests: XCTestCase {
             // Sürüm farkı kurulumda üzerine yazmanın tek tetiğidir.
             XCTAssertEqual(manifest["version"] as? String, mod.version)
             XCTAssertFalse(mod.legacyVersions.contains(mod.version))
-            // Her mod en az bir yetenek taşır: hook (image-preview) ya da MCP sunucusu (lumi-remote, karar 143).
+            // Her mod en az bir yetenek taşır: hook (image-preview) ya da MCP sunucusu (lumi, karar 155).
             XCTAssertTrue(mod.files["hooks/hooks.json"] != nil || mod.files[".mcp.json"] != nil, mod.id)
         }
     }

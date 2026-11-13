@@ -54,11 +54,6 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
     }
 
     func start() async {
-        // Claude terminallerinin remote araçları (karar 143, Faz 5): sunucu terminaller
-        // açılmadan önce kalkar ki adres + token ilk spawn'ların ortamına girsin.
-        if let endpoint = try? await services.remoteMCP.start(handler: RemoteMCPToolbox(controller: controllerService)) {
-            services.terminal.setLaunchEnvironment(endpoint.environment, for: .claude)
-        }
         // store event köprüsü (senkron); servis bağlantısı ayrı Task'ta (bloke etmez).
         // config.enabled=false ise start() içi no-op.
         remoteStore.start()
@@ -106,6 +101,10 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
         ))
     }
 
+    /// Claude terminallerinin `remote_*` araçları (karar 143 Faz 5; sunucu karar 155'te
+    /// `LumiToolsFeatureAssembly`'ye taşındı) controller servisini buradan alır.
+    var controller: any RemoteControllerServicing { controllerService }
+
     /// Telefondaki Tasks köprüsü (karar 137 mobil ek) buradan bağlanır.
     var service: RemoteService { remoteService }
 
@@ -124,7 +123,6 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
     }
 
     func shutdown() async {
-        await services.remoteMCP.stop()
         usageBridge.stop()
         configTask?.cancel()
         controllerStore.stop()
