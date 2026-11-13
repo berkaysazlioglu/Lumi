@@ -3,7 +3,7 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Chat görünümünün arama çubuğu (karar 153) — terminal aramasıyla (karar
+/// Chat görünümünün arama çubuğu (karar 154) — terminal aramasıyla (karar
 /// 144) aynı çerçeve ve tuşlar: yazdıkça arar, Enter sonraki, ⇧Enter önceki,
 /// Esc kapatır. Eşleşme birimi balondur; metin içi tüm geçişler vurgulanır.
 struct TerminalChatSearchBar: View {

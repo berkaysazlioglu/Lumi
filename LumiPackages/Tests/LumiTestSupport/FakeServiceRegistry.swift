@@ -61,6 +61,7 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var promptLibrary: any PromptLibraryPersisting = FakePromptLibraryFile()
     public var promptSource: any PromptSourceReading = FakePromptSource()
     public var promptTagger: any PromptTagging = FakePromptTagger()
+    public var promptChats: any PromptChatManaging = FakePromptChats()
     public var usageServices: [AgentProvider: any UsageServicing]
 
     /// Somut fake'lere tipli erişim (kayıt okumak için).

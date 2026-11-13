@@ -140,3 +140,38 @@ public final class FakePromptTagger: PromptTagging, @unchecked Sendable {
         return try handler(prompts, tags)
     }
 }
+
+/// Sahte sohbet servisi (karar 153): listeyi döner, silmeleri kaydeder.
+public final class FakePromptChats: PromptChatManaging, @unchecked Sendable {
+    private let lock = NSLock()
+    private var chats: [PromptChat] = []
+    private var deleteError: LumiError?
+    private var _deleted: [String] = []
+    private var _listCount = 0
+
+    public init(chats: [PromptChat] = []) {
+        self.chats = chats
+    }
+
+    public func stub(_ chats: [PromptChat]) { lock.withLock { self.chats = chats } }
+    /// Sonraki silmeler bu hatayı fırlatır (`nil` = başarılı).
+    public func failDeletes(with error: LumiError?) { lock.withLock { deleteError = error } }
+
+    public var deleted: [String] { lock.withLock { _deleted } }
+    public var listCount: Int { lock.withLock { _listCount } }
+
+    public func listChats(roots: [PromptProjectRoot]) async -> [PromptChat] {
+        lock.withLock {
+            _listCount += 1
+            return chats
+        }
+    }
+
+    public func deleteChat(_ chat: PromptChat) async throws {
+        try lock.withLock {
+            if let deleteError { throw deleteError }
+            _deleted.append(chat.id)
+            chats.removeAll { $0.id == chat.id }
+        }
+    }
+}

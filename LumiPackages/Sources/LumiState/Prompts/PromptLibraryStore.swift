@@ -100,6 +100,15 @@ public final class PromptLibraryStore {
         await loadTask?.value
     }
 
+    // MARK: - Sekme
+
+    /// Ekranın seçili sekmesi; kalıcıdır (karar 153).
+    public func selectTab(_ tab: PromptLibraryTab) {
+        guard settings.selectedTab != tab else { return }
+        settings.selectedTab = tab
+        persistSettings()
+    }
+
     // MARK: - Yakalama
 
     public func setCaptureEnabled(_ enabled: Bool) {
@@ -269,6 +278,18 @@ public final class PromptLibraryStore {
         case .all:
             deleteEverything()
         }
+    }
+
+    /// Bir oturumun kütüphanedeki prompt sayısı.
+    public func promptCount(inSession sessionID: String) -> Int {
+        records.lazy.filter { $0.sessionID == sessionID }.count
+    }
+
+    /// Silinen sohbetin prompt'larını kütüphaneden de kaldırır (karar 153).
+    public func removeSession(_ sessionID: String) {
+        let ids = Set(records.lazy.filter { $0.sessionID == sessionID }.map(\.id))
+        guard !ids.isEmpty else { return }
+        remove(ids)
     }
 
     private func remove(_ ids: Set<String>) {

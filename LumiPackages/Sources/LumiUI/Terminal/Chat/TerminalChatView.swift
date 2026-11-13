@@ -3,7 +3,7 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Kart içeriğinin üstüne binen chat görünümü (karar 153). Terminal view'ı
+/// Kart içeriğinin üstüne binen chat görünümü (karar 154). Terminal view'ı
 /// altta yerinde kalır ve PTY akmaya devam eder; düğmeyle dönüş anlıktır.
 struct TerminalChatOverlay: View {
     let meta: TerminalMeta

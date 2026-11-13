@@ -66,6 +66,7 @@ final class LiveServiceRegistry: ServiceRegistry {
     let promptLibrary: any PromptLibraryPersisting
     let promptSource: any PromptSourceReading
     let promptTagger: any PromptTagging
+    let promptChats: any PromptChatManaging
 
     private let usageServices: [AgentProvider: any UsageServicing]
     /// P1 ölçüm harness'ı somut manager'a bağlıdır (debug-only araç, design/04).
@@ -162,7 +163,10 @@ final class LiveServiceRegistry: ServiceRegistry {
         terminalTranscripts = TranscriptChatSource()
         terminalDigests = ClaudeDigestService()
         promptLibrary = PromptLibraryFile(directory: paths.promptsDir)
-        promptSource = ClaudePromptSourceService()
+        // Aynı actor iki yüzü taşır: tarama önbellekleri ve sohbet silme tek yerde.
+        let promptSourceService = ClaudePromptSourceService()
+        promptSource = promptSourceService
+        promptChats = promptSourceService
         promptTagger = ClaudePromptTagService()
         let manager = TerminalSessionManager()
         terminalManager = manager

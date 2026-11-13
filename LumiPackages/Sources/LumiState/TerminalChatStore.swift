@@ -2,7 +2,7 @@ import Foundation
 import LumiKit
 import Observation
 
-/// Terminal kartlarının chat görünümü (karar 153): kart header'ındaki düğme
+/// Terminal kartlarının chat görünümü (karar 154): kart header'ındaki düğme
 /// terminalin üstüne, o Claude oturumunun transkriptinden okunan balonları
 /// getirir — kullanıcının yazdıkları sağda, Claude'un cevapları solda.
 ///

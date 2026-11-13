@@ -24,10 +24,16 @@ enum ClaudePromptTranscriptScanner {
         /// bir prompt varsa onun satırına, yoksa son tam satırın sonuna bakar —
         /// böylece cevap yazılınca aynı prompt modeliyle yeniden okunur.
         var resumeOffset: Int
+        /// `/rename` ile verilen ad (son kayıt geçerli) ve Claude'un ürettiği
+        /// başlık — sohbet listesi için (karar 153).
+        var customTitle: String?
+        var aiTitle: String?
     }
 
     private static let userMarker = Array(#""type":"user""#.utf8)
     private static let assistantMarker = Array(#""type":"assistant""#.utf8)
+    private static let customTitleMarker = Array(#""type":"custom-title""#.utf8)
+    private static let aiTitleMarker = Array(#""type":"ai-title""#.utf8)
     /// Araç sonucu bloğunun anahtarı. Kullanıcının yazdığı metinde geçse bile
     /// JSON'da kaçışlı (`\"tool_use_id\":`) durur, bu bayt dizisiyle eşleşmez.
     private static let toolResultMarker = Array(#""tool_use_id":"#.utf8)
@@ -42,6 +48,8 @@ enum ClaudePromptTranscriptScanner {
         var entries: [Entry] = []
         var awaitingModel: [Int] = []
         var awaitingModelStart: Int?
+        var customTitle: String?
+        var aiTitle: String?
         var consumed = min(max(offset, 0), data.count)
 
         data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
@@ -63,12 +71,26 @@ enum ClaudePromptTranscriptScanner {
                     for index in awaitingModel { entries[index].model = model }
                     awaitingModel.removeAll(keepingCapacity: true)
                     awaitingModelStart = nil
+                } else if contains(line, customTitleMarker) {
+                    customTitle = title(object(line), type: "custom-title", key: "customTitle") ?? customTitle
+                } else if contains(line, aiTitleMarker) {
+                    aiTitle = title(object(line), type: "ai-title", key: "aiTitle") ?? aiTitle
                 }
                 lineStart = lineEnd + 1
                 consumed = lineStart
             }
         }
-        return Result(entries: entries, resumeOffset: awaitingModelStart ?? consumed)
+        return Result(
+            entries: entries, resumeOffset: awaitingModelStart ?? consumed,
+            customTitle: customTitle, aiTitle: aiTitle
+        )
+    }
+
+    private static func title(_ object: [String: Any]?, type: String, key: String) -> String? {
+        guard let object, object["type"] as? String == type,
+              let title = (object[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty else { return nil }
+        return title
     }
 
     // MARK: - Satır → kayıt

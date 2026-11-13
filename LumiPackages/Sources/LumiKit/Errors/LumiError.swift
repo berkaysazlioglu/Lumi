@@ -15,6 +15,8 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
     case digestFailed(detail: String)
     /// Karar 152: prompt etiketleme / etiket önerisi (haiku) başarısız.
     case promptTaggingFailed(detail: String)
+    /// Karar 153: Claude sohbeti silinemedi (çalışıyor, kök dışı yol, dosya hatası).
+    case chatDeletionFailed(detail: String)
     /// Karar 123: orchestrator Codex'ine mesaj kuyruklanamadı (`codex queue`).
     case orchestratorQueueFailed(detail: String)
     /// Hızlı komut üretimi (`claude -p`, karar 92) başarısız ya da script'siz yanıt.
@@ -56,6 +58,8 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
             return "Could not summarize agent message: \(detail)"
         case .promptTaggingFailed(let detail):
             return "Could not tag prompts: \(detail)"
+        case .chatDeletionFailed(let detail):
+            return "Could not delete chat: \(detail)"
         case .orchestratorQueueFailed(let detail):
             return "Could not deliver the update to the orchestrator: \(detail)"
         case .quickCommandGenerationFailed(let detail):

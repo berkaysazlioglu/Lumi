@@ -172,6 +172,7 @@ enum PromptLibraryCodec {
     static func encode(_ settings: PromptLibrarySettings) throws -> Data {
         let object: [String: Any] = [
             "captureEnabled": settings.captureEnabled,
+            "selectedTab": settings.selectedTab.rawValue,
             "tags": settings.tags.map { ["id": $0.id, "name": $0.name, "description": $0.detail] },
         ]
         return try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
@@ -189,7 +190,8 @@ enum PromptLibraryCodec {
         }
         return PromptLibrarySettings(
             captureEnabled: object["captureEnabled"] as? Bool ?? false,
-            tags: PromptTagRules.sanitized(tags)
+            tags: PromptTagRules.sanitized(tags),
+            selectedTab: (object["selectedTab"] as? String).flatMap(PromptLibraryTab.init(rawValue:)) ?? .prompts
         )
     }
 }

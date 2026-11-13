@@ -154,4 +154,13 @@ final class PromptLibraryFileTests: XCTestCase {
         let lines = try String(contentsOf: recordsFile, encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(lines.count, 10)
     }
+
+    /// Karar 153: son seçilen sekme ayarlarla birlikte saklanır; anahtar yoksa
+    /// (karar 152 dosyası) ya da tanınmıyorsa Prompts açılır.
+    func testSelectedTabRoundTripsAndDefaultsToPrompts() throws {
+        let saved = try PromptLibraryCodec.encode(PromptLibrarySettings(selectedTab: .chats))
+        XCTAssertEqual(PromptLibraryCodec.decodeSettings(saved)?.selectedTab, .chats)
+        XCTAssertEqual(PromptLibraryCodec.decodeSettings(Data(#"{"captureEnabled":true}"#.utf8))?.selectedTab, .prompts)
+        XCTAssertEqual(PromptLibraryCodec.decodeSettings(Data(#"{"selectedTab":"nope"}"#.utf8))?.selectedTab, .prompts)
+    }
 }
