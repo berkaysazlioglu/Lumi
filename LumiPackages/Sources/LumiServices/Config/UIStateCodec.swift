@@ -115,6 +115,14 @@ enum UIStateCodec {
         if let raw = dict["sidebarNavigationOrder"] as? [Any] {
             state.sidebarNavigationOrder = raw.compactMap { $0 as? String }
         }
+        // Karar 150 eki (additive): Projects ▸ `Other` daraltması. Yoksa nil → açık.
+        if let collapsed = JSONValue.bool(dict["sidebarOtherCollapsed"]) {
+            state.sidebarOtherCollapsed = collapsed
+        }
+        // Tasks durum kataloğu (additive): Board kolon daraltmaları.
+        if let raw = dict["taskCollapsedColumns"] as? [String: Any] {
+            state.taskCollapsedColumns = raw.compactMapValues(JSONValue.bool)
+        }
         return state
     }
 
@@ -172,7 +180,8 @@ enum UIStateCodec {
         if let threadID = state.orchestratorCodexThreadID {
             overlay["orchestratorCodexThreadID"] = threadID
         }
-        // Karar 124 (additive): yalnız daraltılmışken yazılır (karar 9).
+        // Karar 124 (additive): hiç dokunulmadıysa yazılmaz (karar 9); bir kez
+        // yazıldıktan sonra açık hâli `false` olarak yazılır.
         if let collapsed = state.orchestratorActivityCollapsed {
             overlay["orchestratorActivityCollapsed"] = collapsed
         }
@@ -214,6 +223,14 @@ enum UIStateCodec {
         // Karar 151 (additive): hiç sıralanmadıysa anahtar yazılmaz.
         if let order = state.sidebarNavigationOrder {
             overlay["sidebarNavigationOrder"] = order
+        }
+        // Karar 150 eki (additive): hiç dokunulmadıysa yazılmaz; sonra
+        // `false` da yazılır.
+        if let collapsed = state.sidebarOtherCollapsed {
+            overlay["sidebarOtherCollapsed"] = collapsed
+        }
+        if let columns = state.taskCollapsedColumns {
+            overlay["taskCollapsedColumns"] = columns
         }
         // legacyGridColumns YAZILMAZ: yalnız okuma yönlü migration girdisi;
         // ham `gridColumns` anahtarı merge'le diskte aynen kalır.

@@ -61,8 +61,8 @@ struct TaskListView: View {
         return HoverReader { isHovering in
             HStack(spacing: Theme.Spacing.lg) {
                 HStack(spacing: Theme.Spacing.sm) {
-                    TaskStatusIcon(status: item.status)
-                    Text(item.status.title)
+                    TaskStatusIcon(store.placement(of: entry))
+                    Text(store.statusName(of: entry))
                         .font(Theme.Typography.labelMono)
                         .foregroundStyle(Theme.textSecondary)
                 }

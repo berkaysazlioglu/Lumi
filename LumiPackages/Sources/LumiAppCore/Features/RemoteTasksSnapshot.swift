@@ -6,7 +6,8 @@ import LumiState
 ///
 /// Gövde (`body`) ve görsel adresleri girmez: boyut. Telefon detayı
 /// `task_detail` ile ister. Görüntü relay'in frame sınırına karşı
-/// `budget` baytına oturtulur: sığmazsa en eski Done'lar kırpılır.
+/// `budget` baytına oturtulur: sığmazsa kapalı türlerdeki (done, canceled,
+/// archived) en eski task'ler kırpılır.
 @MainActor
 enum RemoteTasksSnapshot {
     /// Relay'in 1 MB frame sınırının altında güvenli pay (karar 130 ile aynı).
@@ -17,11 +18,11 @@ enum RemoteTasksSnapshot {
         var tasks = store.entries.map { task($0, store: store) }
         var truncated = 0
         var object: [String: Any] = ["sources": sources, "tasks": tasks, "generatedAt": milliseconds(now), "truncatedDone": 0]
-        // En eski Done'dan başlayarak bütçeye sığdır.
-        let oldestDoneFirst = store.entries.enumerated()
-            .filter { $0.element.item.status == .done }
-            .sorted { $0.element.item.updatedAt < $1.element.item.updatedAt }
-            .map { $0.element.key }
+        // En eski kapalı task'ten başlayarak bütçeye sığdır.
+        let oldestDoneFirst = store.entries
+            .filter { store.statusKind(of: $0).isClosed }
+            .sorted { $0.item.updatedAt < $1.item.updatedAt }
+            .map(\.key)
         var removable = oldestDoneFirst[...]
         while size(of: object) > budget, let next = removable.popFirst() {
             tasks.removeAll { ($0["source"] as? String) == next.source.rawValue && ($0["id"] as? String) == next.id }
@@ -53,6 +54,8 @@ enum RemoteTasksSnapshot {
             entry["fields"] = info.fields.mapValues(\.rawValue).reduce(into: [String: String]()) { $0[$1.key.rawValue] = $1.value }
             entry["canAssign"] = info.canAssign
             if let me = info.me { entry["me"] = user(me) }
+            // Additive: kaynağın durum kataloğu (legacy kaynakta dört varsayılan).
+            entry["statuses"] = info.statuses.statuses.map(status)
         }
         return entry
     }
@@ -94,6 +97,12 @@ enum RemoteTasksSnapshot {
         if let terminal = link.terminalID { agent["terminalId"] = terminal.description }
         if case .submitted(let summary) = link.state { agent["summary"] = summary }
         return agent
+    }
+
+    private static func status(_ definition: TaskStatusDefinition) -> [String: Any] {
+        var status: [String: Any] = ["id": definition.id.rawValue, "name": definition.name, "kind": definition.kind.rawValue]
+        if let color = definition.color { status["color"] = color.rawValue }
+        return status
     }
 
     private static func user(_ user: TaskUser) -> [String: Any] {

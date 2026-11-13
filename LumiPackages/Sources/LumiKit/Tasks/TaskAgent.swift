@@ -49,10 +49,14 @@ public struct TaskAgentRequest: Sendable, Hashable {
     /// Task'in görsellerinin indirildiği klasör — claude'a `--add-dir` ile
     /// verilir ki dosyaları izin sormadan okuyabilsin.
     public let attachmentDirectory: String?
+    /// Teslimin taşıyacağı durumun adı (kaynağın ilk `in_review` durumu); kaynakta
+    /// yoksa nil — teslim durumu değiştirmez. Store `start`'ta doldurur.
+    public var reviewStatus: String?
 
     public init(
         task: TaskKey, taskTitle: String, checkout: TaskCheckoutChoice, agent: TaskAgentChoice,
-        prompt: String, details: String = "", attachmentDirectory: String? = nil
+        prompt: String, details: String = "", attachmentDirectory: String? = nil,
+        reviewStatus: String? = TaskStatusKind.inReview.title
     ) {
         self.task = task
         self.taskTitle = taskTitle
@@ -61,6 +65,15 @@ public struct TaskAgentRequest: Sendable, Hashable {
         self.prompt = prompt
         self.details = details
         self.attachmentDirectory = attachmentDirectory
+        self.reviewStatus = reviewStatus
+    }
+
+    /// `submit_for_review`'un ajana cevabı.
+    public var submitReply: String {
+        guard let reviewStatus else {
+            return "Done — your summary is shown to the user. The task source has no review status, so the task's status was not changed. You can stop here."
+        }
+        return "Done — the task is now \(reviewStatus) and your summary is shown to the user. You can stop here."
     }
 
     /// Görseller eklenmiş kopya: dosya listesi teslim talimatından önce girer.
@@ -69,7 +82,7 @@ public struct TaskAgentRequest: Sendable, Hashable {
         return TaskAgentRequest(
             task: task, taskTitle: taskTitle, checkout: checkout, agent: agent,
             prompt: TaskAgentPrompt.inserting(attachments: files, into: prompt),
-            details: details, attachmentDirectory: directory.path
+            details: details, attachmentDirectory: directory.path, reviewStatus: reviewStatus
         )
     }
 }
@@ -175,8 +188,16 @@ public enum TaskAgentPrompt {
 
     /// Ajan prompt'u: task + teslim talimatı, kaynağın şablonuyla sarılmış.
     /// Son ek teslim talimatından ÖNCE gelir — talimat her zaman son sözdür.
-    public static func make(task: TaskItem, includeBody: Bool, template: TaskPromptTemplate = TaskPromptTemplate()) -> String {
-        let submit = "When the work is complete and verified (builds, tests), call the `\(submitTool)` tool from the lumi MCP server with a short summary of what you changed. That moves the task to In Review. Never mark it done yourself."
+    /// - Parameter reviewStatus: kaynağın ilk `in_review` durumunun adı; kaynakta
+    ///   yoksa nil (teslim durumu değiştirmez, yalnız özet gösterilir).
+    public static func make(
+        task: TaskItem,
+        includeBody: Bool,
+        template: TaskPromptTemplate = TaskPromptTemplate(),
+        reviewStatus: String? = TaskStatusKind.inReview.title
+    ) -> String {
+        let effect = reviewStatus.map { "That moves the task to \($0)." } ?? "Lumi shows your summary to the user."
+        let submit = "When the work is complete and verified (builds, tests), call the `\(submitTool)` tool from the lumi MCP server with a short summary of what you changed. \(effect) Never mark it done yourself."
         return [template.wrap(core(task: task, includeBody: includeBody)), submit].joined(separator: "\n\n")
     }
 
@@ -207,8 +228,9 @@ public enum TaskAgentPrompt {
     }
 
     /// `get_task`'in metni.
-    public static func details(for task: TaskItem, includeBody: Bool) -> String {
-        var lines = ["\(task.id): \(task.title)", "Status: \(task.status.title)"]
+    /// - Parameter statusName: durumun kaynaktaki adı (katalog dışıysa ham değer).
+    public static func details(for task: TaskItem, statusName: String, includeBody: Bool) -> String {
+        var lines = ["\(task.id): \(task.title)", "Status: \(statusName)"]
         if let project = task.project { lines.append("Project: \(project.displayName)") }
         if includeBody, let body = task.body?.trimmingCharacters(in: .whitespacesAndNewlines), !body.isEmpty {
             lines += ["", body]

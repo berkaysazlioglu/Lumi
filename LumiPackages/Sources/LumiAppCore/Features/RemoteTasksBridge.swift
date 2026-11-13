@@ -97,7 +97,7 @@ final class RemoteTasksBridge: RemoteTasksHandling {
     private func handle(_ action: String, key: TaskKey, payload: [String: Any]) async -> RemoteTaskCommandOutcome {
         switch action {
         case "task_move":
-            guard let status = (payload["status"] as? String).flatMap(TaskStatus.init(rawValue:)) else {
+            guard let status = (payload["status"] as? String).flatMap(store.catalog(of: key.source).resolving) else {
                 return .failure("invalid_status")
             }
             store.move(key, to: status)
@@ -138,7 +138,8 @@ final class RemoteTasksBridge: RemoteTasksHandling {
         guard let source = (payload["sourceId"] as? String).map({ TaskSourceID($0) }),
               let title = (payload["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty
         else { return .failure("missing_title") }
-        let status = (payload["status"] as? String).flatMap(TaskStatus.init(rawValue:)) ?? .todo
+        let catalog = store.catalog(of: source)
+        let status = (payload["status"] as? String).flatMap(catalog.resolving) ?? catalog.defaultStatus.id
         switch await store.createTask(TaskDraft(title: title, status: status), in: source) {
         case .success(let key): return RemoteTaskCommandOutcome(ok: true, data: ["taskId": key.id])
         case .failure(let failure): return .failure(failure.summary)

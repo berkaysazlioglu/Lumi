@@ -69,19 +69,28 @@ public struct TaskSourceInfo: Sendable, Hashable {
     public var fields: [TaskField: TaskFieldAccess]
     /// Token'ın sahibi — atama seçicisinde `You`.
     public let me: TaskUser?
+    /// Kaynağın durumları (discovery `statuses`); yayınlamayan kaynakta legacy.
+    public let statuses: TaskStatusCatalog
+    /// Kataloğu çözerken atılan kayıtlar (bilinmeyen tür, boş kimlik…) —
+    /// Verify bunları uyarı olarak gösterir.
+    public let statusIssues: [String]
 
     public init(
         name: String? = nil,
         version: Int = TaskSourceInfo.supportedVersion,
         capabilities: Set<TaskCapability> = [],
         fields: [TaskField: TaskFieldAccess] = [:],
-        me: TaskUser? = nil
+        me: TaskUser? = nil,
+        statuses: TaskStatusCatalog = .legacy,
+        statusIssues: [String] = []
     ) {
         self.name = name
         self.version = version
         self.capabilities = capabilities
         self.fields = fields
         self.me = me
+        self.statuses = statuses
+        self.statusIssues = statusIssues
     }
 
     public func supports(_ capability: TaskCapability) -> Bool {

@@ -55,6 +55,21 @@ extension AppModel {
         tasksSnapshot?.source(id)
     }
 
+    /// The source's catalog (the four defaults when the source is unknown).
+    public func taskStatuses(of source: String) -> [RemoteTaskStatusDefinition] {
+        taskSource(source)?.statuses ?? RemoteTaskStatusDefinition.legacy
+    }
+
+    /// Where the task sits in its source's catalog (default status when missing).
+    public func statusDefinition(of task: RemoteTask) -> RemoteTaskStatusDefinition {
+        (taskSource(task.source) ?? TaskSourceSummary(id: task.source, name: "")).placement(of: task.status)
+    }
+
+    /// The status name shown for a task — the raw value when it's not in the catalog.
+    public func statusName(of task: RemoteTask) -> String {
+        (taskSource(task.source) ?? TaskSourceSummary(id: task.source, name: "")).statusName(of: task.status)
+    }
+
     // MARK: - Visibility lease
 
     /// The Tasks screen appeared/disappeared.
@@ -121,9 +136,11 @@ extension AppModel {
         taskStartState = .idle
     }
 
-    public func createTask(source: String, title: String, status: RemoteTaskStatus = .todo) {
+    /// `status` nil → the source's default (first `todo`-kind status).
+    public func createTask(source: String, title: String, status: RemoteTaskStatus? = nil) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        let status = status ?? taskSource(source)?.defaultStatus.id ?? .todo
         sendTaskCommand(.taskCreate(source: source, title: trimmed, status: status), kind: .create)
     }
 

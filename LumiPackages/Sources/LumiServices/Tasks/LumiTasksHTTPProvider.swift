@@ -134,6 +134,8 @@ public struct LumiTasksHTTPProvider: TaskProviding {
         var request = URLRequest(url: url, timeoutInterval: Self.timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Kataloğu anlayan istemci: sunucu durumlarını katlamadan gönderebilir.
+        request.setValue(TaskStatusCatalog.requestHeaderValue, forHTTPHeaderField: TaskStatusCatalog.requestHeader)
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

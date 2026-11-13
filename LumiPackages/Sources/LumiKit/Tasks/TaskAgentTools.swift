@@ -23,7 +23,7 @@ public enum TaskAgentTools {
             name: submitForReview,
             description: """
             Call this once the task is complete and verified (it builds, tests pass). Lumi moves the task \
-            to In Review and shows your summary to the user. Do not call it for partial work; never mark \
+            to its review status and shows your summary to the user. Do not call it for partial work; never mark \
             the task done yourself.
             """,
             inputSchema: #"{"type":"object","properties":{"summary":{"type":"string","description":"2–5 sentences: what you changed, how you verified it, anything the reviewer should look at."}},"required":["summary"],"additionalProperties":false}"#

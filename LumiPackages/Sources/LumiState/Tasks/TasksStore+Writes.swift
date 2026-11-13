@@ -161,7 +161,7 @@ extension TasksStore {
 
     func replace(_ key: TaskKey, with item: TaskItem) {
         guard let index = entries.firstIndex(where: { $0.key == key }) else { return }
-        entries[index].item = item
+        entries[index].item = flagged(item, from: key.source)
     }
 
     @discardableResult

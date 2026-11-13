@@ -10,6 +10,7 @@ public struct TaskVerificationStep: Sendable, Hashable, Identifiable {
     public enum Kind: String, CaseIterable, Sendable, Hashable {
         case discovery
         case version
+        case statusCatalog
         case listTasks
         case listUsers
         case listProjects
@@ -46,6 +47,7 @@ public struct TaskVerificationStep: Sendable, Hashable, Identifiable {
         switch kind {
         case .discovery: "Connect and authenticate"
         case .version: "Protocol version"
+        case .statusCatalog: "Status catalog"
         case .listTasks: "List tasks"
         case .listUsers: "List users"
         case .listProjects: "List projects"
@@ -130,19 +132,20 @@ public enum TaskSourceVerifier {
 
         guard info.isVersionSupported else {
             await step(.version, .failed(TaskProviderError.unsupportedVersion(info.version).errorDescription ?? ""))
-            await skipRest(from: .listTasks, reason: "Unsupported protocol version")
+            await skipRest(from: .statusCatalog, reason: "Unsupported protocol version")
             report.isFinished = true
             await onUpdate(report)
             return report
         }
         await step(.version, .passed("v\(info.version)"))
+        await step(.statusCatalog, catalogOutcome(info))
 
         await step(.listTasks, .running)
         do {
-            let tasks = try await provider.listTasks()
+            let tasks = info.statuses.flaggingUnknownStatuses(try await provider.listTasks())
             let flagged = tasks.filter(\.needsAttention).count
             if flagged > 0 {
-                await step(.listTasks, .warning("\(flagged) task(s) have an invalid status or missing required field"))
+                await step(.listTasks, .warning("\(flagged) task(s) have a status missing from the catalog or a missing required field"))
             } else {
                 await step(.listTasks, .passed("\(tasks.count) task(s)"))
             }
@@ -161,6 +164,25 @@ public enum TaskSourceVerifier {
         report.isFinished = true
         await onUpdate(report)
         return report
+    }
+
+    public static func catalogOutcome(_ info: TaskSourceInfo) -> TaskVerificationStep.Outcome {
+        let catalog = info.statuses
+        let issues = info.statusIssues.joined(separator: "; ")
+        if catalog.isLegacy {
+            // Sorun varsa katalog yayınlanmış ama kullanılamamıştır.
+            return issues.isEmpty ? .passed("No `statuses` published — the four default statuses") : .failed(issues)
+        }
+        let summary = "\(catalog.statuses.count) statuses"
+        return issues.isEmpty ? .passed(summary) : .warning("\(summary); \(issues)")
+    }
+
+    /// Durum testinin hedefi: ilk `in_review` durumu, yoksa test task'inin
+    /// durumundan farklı ilk açık durum.
+    public static func statusTarget(_ catalog: TaskStatusCatalog, from current: TaskStatus) -> TaskStatus? {
+        if let review = catalog.first(of: .inReview), review.id != current { return review.id }
+        return (catalog.statuses.first { !$0.kind.isClosed && $0.id != current }
+            ?? catalog.statuses.first { $0.id != current })?.id
     }
 
     private static func optionalList(
@@ -205,7 +227,7 @@ public enum TaskSourceVerifier {
         await onUpdate(report)
         let created: TaskItem
         do {
-            created = try await provider.create(TaskDraft(title: testTaskTitle))
+            created = try await provider.create(TaskDraft(title: testTaskTitle, status: info.statuses.defaultStatus.id))
             report.set(.create, .passed(nil))
         } catch {
             report.set(.create, .failed(message(error)))
@@ -219,10 +241,13 @@ public enum TaskSourceVerifier {
         report.set(.updateStatus, .running)
         await onUpdate(report)
         do {
-            let updated = try await provider.update(taskID: created.id, patch: TaskPatch(status: .inReview))
-            report.set(.updateStatus, updated.status == .inReview
+            guard let target = statusTarget(info.statuses, from: created.status) else {
+                throw TaskProviderError.invalidResponse("the catalog has a single status")
+            }
+            let updated = try await provider.update(taskID: created.id, patch: TaskPatch(status: target))
+            report.set(.updateStatus, updated.status == target
                 ? .passed(nil)
-                : .failed("PATCH returned status \"\(updated.status.rawValue)\", expected \"in_review\""))
+                : .failed("PATCH returned status \"\(updated.status.rawValue)\", expected \"\(target.rawValue)\""))
         } catch {
             report.set(.updateStatus, .failed(message(error)))
         }

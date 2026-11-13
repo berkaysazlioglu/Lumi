@@ -30,14 +30,17 @@ public struct TaskPromptTemplateOverlay: View {
     /// Önizlemenin task'i: kaynağın ilk açık task'i, yoksa örnek.
     private var sampleTask: TaskItem {
         let entries = store.entries.filter { $0.source == source?.id }
-        return (entries.first { $0.item.status != .done } ?? entries.first)?.item
+        return (entries.first { !store.isClosed($0.key) } ?? entries.first)?.item
             ?? TaskItem(id: "TASK-1", title: "Example task", status: .todo, updatedAt: Date(), body: "Task description.")
     }
 
     private var preview: String {
         let includeBody = source?.info?.canRead(.body) == true
         return showsAgentPreview
-            ? TaskAgentPrompt.make(task: sampleTask, includeBody: includeBody, template: template)
+            ? TaskAgentPrompt.make(
+                task: sampleTask, includeBody: includeBody, template: template,
+                reviewStatus: source.flatMap { store.reviewStatus(for: $0.id)?.name }
+            )
             : TaskAgentPrompt.copyText(task: sampleTask, includeBody: includeBody, template: template)
     }
 

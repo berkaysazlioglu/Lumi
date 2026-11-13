@@ -93,6 +93,30 @@ final class RemoteTasksBridgeTests: XCTestCase {
         bridge.stop()
     }
 
+    func testSnapshotPublishesCatalogAndOldPhonesStillMove() async {
+        let catalog = TaskStatusCatalog(statuses: [
+            TaskStatusDefinition(id: TaskStatus("new"), name: "New", kind: .todo),
+            TaskStatusDefinition(id: TaskStatus("doing"), name: "Doing", kind: .inProgress),
+            TaskStatusDefinition(id: TaskStatus("built"), name: "Built", kind: .inReview, color: .teal),
+            TaskStatusDefinition(id: TaskStatus("shelved"), name: "Shelved", kind: .archived),
+        ])!
+        let (store, _) = await connected([.fake(id: "1", status: TaskStatus("new"))], info: .fakeFull(me: me, statuses: catalog))
+        let statuses = (RemoteTasksSnapshot.payload(store)["sources"] as? [[String: Any]])?.first?["statuses"] as? [[String: Any]]
+        XCTAssertEqual(statuses?.map { $0["id"] as? String }, ["new", "doing", "built", "shelved"])
+        XCTAssertEqual(statuses?[2]["kind"] as? String, "in_review")
+        XCTAssertEqual(statuses?[2]["color"] as? String, "teal")
+
+        let bridge = bridge(store)
+        let legacy = await bridge.handleTaskCommand(action: "task_move", payload: payload(store, ["taskId": "1", "status": "in_review"]))
+        XCTAssertTrue(legacy.ok, "kataloğu bilmeyen telefonun dört değeri türün ilk durumuna çevrilir")
+        XCTAssertEqual(store.entries[0].item.status, TaskStatus("built"))
+        let native = await bridge.handleTaskCommand(action: "task_move", payload: payload(store, ["taskId": "1", "status": "shelved"]))
+        XCTAssertTrue(native.ok)
+        XCTAssertEqual(store.entries[0].item.status, TaskStatus("shelved"))
+        let missing = await bridge.handleTaskCommand(action: "task_move", payload: payload(store, ["taskId": "1", "status": "done"]))
+        XCTAssertEqual(missing.error, "invalid_status", "kaynakta done türü yok")
+    }
+
     // MARK: - Komutlar
 
     func testMoveAssignDetailAndSubscribe() async {

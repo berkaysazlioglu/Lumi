@@ -19,19 +19,22 @@ Protokolün **tek kaynağı** `LumiKit/Tasks/TaskSetupPrompt.swift`'teki metindi
 | `GET /lumi/v1/users` → `{ users }` | `users` |
 | `GET /lumi/v1/projects` → `{ projects }` | `projects` |
 
-Task: zorunlu `id`, `title`, `status` (`todo | in_progress | in_review | done`), `updatedAt`; opsiyonel `createdAt`, `body`, `project {key,name,repo}`, `priority`, `labels`, `assignee {id,name,email}`, `dueDate`, `url`, `images [{url,thumbnailUrl,name,width,height}]`, `lumi` (opak). Hata zarfı `{ "error": { "code", "message" } }`; token `Authorization: Bearer`, sunucuda `LUMI_TASKS_TOKEN`.
+Discovery ayrıca isteğe bağlı `statuses` durum kataloğunu taşır (§3a); yoksa dört varsayılan durum. Lumi her istekte `Lumi-Tasks-Statuses: catalog` başlığını gönderir.
+
+Task: zorunlu `id`, `title`, `status` (kataloğun bir `id`'si; katalogsuz kaynakta `todo | in_progress | in_review | done`), `updatedAt`; opsiyonel `createdAt`, `body`, `project {key,name,repo}`, `priority`, `labels`, `assignee {id,name,email}`, `dueDate`, `url`, `images [{url,thumbnailUrl,name,width,height}]`, `lumi` (opak). Hata zarfı `{ "error": { "code", "message" } }`; token `Authorization: Bearer`, sunucuda `LUMI_TASKS_TOKEN`.
 
 ## 2. Katmanlar
 
 ```
-LumiKit     TaskItem/TaskPatch/TaskDraft · TaskSourceInfo (capabilities + fields + me)
+LumiKit     TaskItem/TaskPatch/TaskDraft · TaskSourceInfo (capabilities + fields + me + statuses)
+            TaskStatusCatalog (TaskStatus · TaskStatusKind · TaskStatusDefinition)
             TaskProviding · TaskProviderMaking · TaskCredentialStoring · HTTPTransporting
             TaskSourceVerifier · TaskBoard/TaskFilter · TaskRequestFailure · TaskSetupPrompt
             TaskAgent* (Start sheet modeli, TaskAgentRunning dikişi, TaskAgentTools) · TaskEndpoint
 LumiServices LumiTasksHTTPProvider + LumiTasksWire (custom) · DemoTaskProvider (demo)
             LiveTaskProviderFactory · URLSessionTransport · KeychainTaskCredentialStore
             TaskImageCache · TaskAgentMCPServer · Config/TaskSourceCodec + TaskLinkCodec
-LumiState   TasksStore (+Writes, +Failures, +Agents, +Sheets, +Sources) · LiveTaskAgentRunner
+LumiState   TasksStore (+Writes, +Failures, +Agents, +Sheets, +Sources, +Statuses) · LiveTaskAgentRunner
 LumiUI      TasksScreen · TasksHeaderBar · TaskBoardView · TaskListView · TaskDetailPanel
             TaskConnectOverlay · NewTaskOverlay · StartTaskOverlay · TaskFailureLogOverlay
 LumiAppCore TasksFeatureAssembly (store'u kurar, route + 4 sheet'i descriptor'la kaydeder)
@@ -44,9 +47,28 @@ LumiAppCore TasksFeatureAssembly (store'u kurar, route + 4 sheet'i descriptor'la
 
 Görünümler alan/yetenek sorusunu yalnız `TaskSourceInfo`'ya sorar (`canRead`, `canWrite`, `supports`, `canAssign`). Beyan edilmeyen alanın chip'i, filtresi, kolonu, menüsü çizilmez; `r` alan menüsüz durur; `PATCH`'e yalnız `rw` alanlar girer. Bozuk task atılmaz, `needsAttention` ile Todo'da durur. Tam tablo planda.
 
+## 3a. Durum kataloğu (karar 156)
+
+Kaynak kendi durumlarını yayınlar, Lumi yalnız **türlerini** bilir: `statuses: [{ id, name, kind, color? }]`, sıra kolon sırası, `kind` sabit sekiz türden biri (`backlog · todo · in_progress · in_review · qa · done · canceled · archived` — `TaskStatusKind`). Kararın ilkesi: **görüntü kaynağın adını ve sırasını, davranış türü kullanır.**
+
+| Soru | Cevabı veren |
+|---|---|
+| Kolon başlığı / sırası | kaynağın `name` / liste sırası (tek kaynak); birden çok kaynakta türün adı / `TaskStatusKind` sırası |
+| Start nereye taşır | ilk `in_progress` durumu; yoksa taşımaz |
+| `submit_for_review` / `Move to …` | ilk `in_review` durumu; yoksa durum değişmez, araç ajana söyler |
+| Bitti mi (son 20, telefonda kırpma, Start yok) | `done`, `canceled`, `archived` türleri |
+| Start sunulur mu | `backlog`, `todo`, `in_progress` türleri |
+| Yeni task / katalog dışı task'in kolonu | ilk `todo`, yoksa ilk açık durum (`defaultStatus`) |
+| Varsayılan daraltılmış kolon | `archived` türü |
+
+- **Saf model** `TaskStatusCatalog` (LumiKit): `first(of:)`, `placement(of:)`, `next(after:)`, `resolving(_:)` (eski telefonun dört değerini türün ilk durumuna çevirir), `flaggingUnknownStatuses`. Tel katmanı durumu ham string olarak okur; katalog dışılığı store işaretler (tel katmanı kataloğu bilmeden çözer).
+- **Board** `TaskBoard.ColumnKey`: tek kaynakta `.status(id)`, birleşik görünümde `.kind(tür)`; bırakma `TaskBoard.status(for:in:)` ile kaynağın durumuna çözülür, çözülemezse reddedilir.
+- **Geriye uyum iki yönlü:** katalogsuz sunucu legacy kataloğu alır; başlığı görmeyen sunucu eski Lumi'ler için katlamayı sürdürebilir. Telefon snapshot'ı katalogu `sources[].statuses` olarak taşır; eski telefonun dört değeri Mac'te çevrilir.
+- **Verify:** `Status catalog` adımı (legacy → bilgi, bozuk kayıt → uyarı, kullanılamayan katalog → hata); durum yazma testi kaynağın ilk `in_review` durumunu (yoksa farklı bir açık durumu) yazar.
+
 ## 4. Okuma hoşgörülü, hata ayrıntılı
 
-- `LumiTasksWire` sayı kimliği string'e çevirir, bilinmeyen alanı yok sayar, `{ "error": "msg" }` sapmasını da okur, kesirli/kesirsiz ISO 8601 kabul eder.
+- `LumiTasksWire` durum kataloğundaki bozuk kayıtları atıp `statusIssues` olarak bildirir, sayı kimliği string'e çevirir, bilinmeyen alanı yok sayar, `{ "error": "msg" }` sapmasını da okur, kesirli/kesirsiz ISO 8601 kabul eder.
 - `LumiTasksHTTPProvider` her hatayı `TaskRequestFailure` olarak fırlatır: istek satırı, HTTP durumu, sunucu kodu/mesajı, yanıt gövdesinin başı (600 karakter), task kimliği. Ağ hataları insan diliyle (`Nothing is listening at this address`, uyuyan dyno için zaman aşımı notu). 401/403 → `unauthorized`, 404 → `notFound`, 409 → `conflict`, 405/501 → `unsupported`, diğerleri → `invalidResponse`; 429'da `Retry-After` mesaja eklenir.
 - Token yalnız `Authorization` başlığında gider; hata kaydına, rapora, config'e girmez. Görsellere yalnız kaynağın kendi origin'inde eklenir (`authorization(for:)`).
 - Zaman aşımı 20 sn; sayfalama `limit=200`, en çok 50 sayfa, tekrar eden imleçte durur.

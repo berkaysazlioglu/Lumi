@@ -59,6 +59,7 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
                 row["writableFields"] = TaskField.allCases.filter(info.canWrite).map(\.rawValue)
                 if let me = info.me { row["me"] = me.name }
             }
+            row["statuses"] = tasks.catalog(of: state.id).statuses.map { ["id": $0.id.rawValue, "name": $0.name, "kind": $0.kind.rawValue] }
             return row
         }
         return OrchestratorToolResult(text: OrchestratorToolFormat.json(["sources": rows]))
@@ -87,14 +88,17 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
     private func listTasks(_ args: [String: Any]) async throws -> OrchestratorToolResult {
         guard tasks.hasSources else { throw LumiToolFailure("No task source is connected. Connect one with add_task_source.") }
         let scope = try LumiToolSupport.string(args, "source").map(source)
-        let status = try self.status(args)
+        let status = LumiToolSupport.string(args, "status")
+        if let status, !tasks.sources.contains(where: { (scope == nil || $0.id == scope?.id) && tasks.catalog(of: $0.id).resolving(status) != nil }) {
+            throw LumiToolFailure("Unknown status \(status); use a status id from list_task_sources.")
+        }
         // Tazeleme yalnız Tasks ekranı açıkken koşar (karar 137); araç her çağrıda tazeler.
         await tasks.refreshAll()
         let query = LumiToolSupport.string(args, "query")?.lowercased()
         let assignee = LumiToolSupport.string(args, "assignee")?.lowercased()
         let matches = tasks.entries.filter { entry in
             if let scope, entry.source != scope.id { return false }
-            if let status, entry.item.status != status { return false }
+            if let status, tasks.catalog(of: entry.source).resolving(status) != entry.item.status { return false }
             if let query, !Self.haystack(entry.item).contains(query) { return false }
             if let assignee, !matchesAssignee(entry, assignee) { return false }
             return true
@@ -126,7 +130,7 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         let key = entry.key
         let info = tasks.info(of: key.source)
         var changed: [String] = []
-        if let status = try status(args) {
+        if let status = try status(args, in: key.source) {
             tasks.move(key, to: status)
             changed.append("status")
         }
@@ -169,7 +173,7 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         let draft = TaskDraft(
             title: title,
             body: info.canWrite(.body) ? body : nil,
-            status: try status(args) ?? .todo,
+            status: try status(args, in: state.id) ?? tasks.catalog(of: state.id).defaultStatus.id,
             priority: info.canWrite(.priority) && priority != TaskPriority.none ? priority : nil
         )
         switch await tasks.createTask(draft, in: state.id) {
@@ -234,10 +238,13 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         return match
     }
 
-    private func status(_ args: [String: Any]) throws -> TaskStatus? {
+    /// Kaynağın kataloğundaki durum (karar 156); legacy dört değer o türün ilk durumuna çözülür.
+    private func status(_ args: [String: Any], in source: TaskSourceID) throws -> TaskStatus? {
         guard let raw = LumiToolSupport.string(args, "status") else { return nil }
-        guard let status = TaskStatus(rawValue: raw) else {
-            throw LumiToolFailure("Unknown status \(raw); use todo, in_progress, in_review or done.")
+        let catalog = tasks.catalog(of: source)
+        guard let status = catalog.resolving(raw) else {
+            let ids = catalog.statuses.map(\.id.rawValue).joined(separator: ", ")
+            throw LumiToolFailure("Unknown status \(raw); this source has: \(ids).")
         }
         return status
     }
@@ -268,6 +275,7 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
             "id": item.id,
             "title": item.title,
             "status": item.status.rawValue,
+            "statusName": tasks.statusName(of: entry),
             "updatedAt": Self.date(item.updatedAt),
         ]
         if tasks.sources.count > 1, let name = tasks.state(of: entry.source)?.source.name { row["source"] = name }

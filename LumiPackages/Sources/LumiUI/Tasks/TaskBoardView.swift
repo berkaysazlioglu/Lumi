@@ -2,21 +2,111 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Dört kolonlu Board (Tasks planı, kullanıcı kararı 1). Kart kolonlar arası
-/// sürüklenince durum iyimser olarak değişir.
+/// Board: kolonlar kaynağın durum kataloğudur (tek kaynakta birebir, birden
+/// çok kaynakta türe göre birleşik). Kart kolonlar arası sürüklenince durum
+/// iyimser olarak değişir. Kolonlar alana sığdıkça genişler, sığmazsa yatay
+/// kayar; kolon başlığından daraltılır (arşiv türü varsayılan daraltılmış).
 struct TaskBoardView: View {
     let store: TasksStore
 
-    private static var columnMinWidth: CGFloat { Theme.scaled(220) }
+    static var columnMinWidth: CGFloat { Theme.scaled(220) }
+    static var columnMaxWidth: CGFloat { Theme.scaled(380) }
+    static var collapsedWidth: CGFloat { Theme.scaled(40) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.lg) {
-            ForEach(store.columns) { column in
-                TaskBoardColumn(store: store, column: column)
-                    .frame(minWidth: Self.columnMinWidth, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        GeometryReader { proxy in
+            let columns = store.columns
+            let collapsed = Set(columns.filter(store.isCollapsed).map(\.key))
+            let width = Self.expandedWidth(
+                available: proxy.size.width - Theme.Spacing.xl * 2,
+                expanded: columns.count - collapsed.count, collapsed: collapsed.count
+            )
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: Theme.Spacing.lg) {
+                    ForEach(columns) { column in
+                        if collapsed.contains(column.key) {
+                            TaskBoardCollapsedColumn(store: store, column: column)
+                                .frame(width: Self.collapsedWidth)
+                        } else {
+                            TaskBoardColumn(store: store, column: column)
+                                .frame(width: width, alignment: .top)
+                        }
+                    }
+                }
+                .frame(height: max(0, proxy.size.height - Theme.Spacing.xl * 2), alignment: .top)
+                .padding(Theme.Spacing.xl)
             }
+            .scrollIndicators(.automatic, axes: .horizontal)
         }
-        .padding(Theme.Spacing.xl)
+    }
+
+    /// Açık kolonların genişliği: alanı eşit paylaşır, [min, max] aralığında
+    /// kalır — sığmayan Board yatay kayar.
+    static func expandedWidth(available: CGFloat, expanded: Int, collapsed: Int) -> CGFloat {
+        guard expanded > 0 else { return columnMinWidth }
+        let gaps = CGFloat(expanded + collapsed - 1) * Theme.Spacing.lg
+        let share = (available - gaps - CGFloat(collapsed) * collapsedWidth) / CGFloat(expanded)
+        return min(columnMaxWidth, max(columnMinWidth, share))
+    }
+}
+
+/// Kolonun sürükle-bırak hedefi: kart kolonun durumuna (birleşik görünümde
+/// kaynağın o türdeki ilk durumuna) taşınır; kaynakta o tür yoksa reddedilir.
+private struct TaskColumnDrop: ViewModifier {
+    let store: TasksStore
+    let column: TaskBoard.Column
+    @Binding var isTargeted: Bool
+
+    func body(content: Content) -> some View {
+        content.dropDestination(for: String.self) { payloads, _ in
+            let keys = payloads.compactMap(TaskKey.init(transferValue:))
+            var moved = false
+            for key in keys where store.move(key, toColumn: column.key) {
+                moved = true
+            }
+            return moved
+        } isTargeted: { isTargeted = $0 }
+    }
+}
+
+/// Daraltılmış kolon: ikon + sayı şeridi; tıklayınca açılır, bırakma hedefi kalır.
+private struct TaskBoardCollapsedColumn: View {
+    let store: TasksStore
+    let column: TaskBoard.Column
+
+    @State private var isTargeted = false
+
+    var body: some View {
+        Button { store.setCollapsed(column, false) } label: {
+            VStack(spacing: Theme.Spacing.md) {
+                Image(systemName: "chevron.right.2")
+                    .font(Theme.Typography.ui(.micro, weight: .bold))
+                    .foregroundStyle(Theme.textMuted)
+                TaskStatusIcon(kind: column.kind, color: column.color, name: column.title)
+                Text("\(column.totalCount)")
+                    .font(Theme.Typography.mono(.label))
+                    .foregroundStyle(Theme.textMuted)
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, Theme.Spacing.md)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(isTargeted ? Theme.bgElevated : Theme.bgSurface)
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.lg)
+                .stroke(
+                    isTargeted ? TaskPresentation.color(column.kind, custom: column.color) : Theme.border,
+                    lineWidth: Theme.Stroke.hairline
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
+        .modifier(TaskColumnDrop(store: store, column: column, isTargeted: $isTargeted))
+        .help("\(column.title) — \(column.totalCount) tasks. Click to expand.")
+        .accessibilityLabel("\(column.title), \(column.totalCount) tasks, collapsed")
+        .accessibilityHint("Expands the column")
     }
 }
 
@@ -55,41 +145,46 @@ private struct TaskBoardColumn: View {
         .background(isTargeted ? Theme.bgElevated : Theme.bgSurface)
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.lg)
-                .stroke(isTargeted ? TaskPresentation.color(column.status) : Theme.border, lineWidth: Theme.Stroke.hairline)
+                .stroke(
+                    isTargeted ? TaskPresentation.color(column.kind, custom: column.color) : Theme.border,
+                    lineWidth: Theme.Stroke.hairline
+                )
         )
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
-        .dropDestination(for: String.self) { payloads, _ in
-            let keys = payloads.compactMap(TaskKey.init(transferValue:))
-            guard !keys.isEmpty else { return false }
-            for key in keys {
-                store.move(key, to: column.status)
-            }
-            return true
-        } isTargeted: { isTargeted = $0 }
+        .modifier(TaskColumnDrop(store: store, column: column, isTargeted: $isTargeted))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(column.status.title), \(column.totalCount) tasks")
+        .accessibilityLabel("\(column.title), \(column.totalCount) tasks")
+    }
+
+    /// Kolonun `+`'ı: bu kolona task açabilen bir kaynak varsa.
+    private var canCreateHere: Bool {
+        store.creatableSources.contains { TaskBoard.status(for: column.key, in: store.catalog(of: $0.id)) != nil }
     }
 
     private var header: some View {
         HStack(spacing: Theme.Spacing.sm) {
-            TaskStatusIcon(status: column.status)
-            Text(column.status.title)
+            TaskStatusIcon(kind: column.kind, color: column.color, name: column.title)
+            Text(column.title)
                 .font(Theme.Typography.mono(.body, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
             Text("\(column.totalCount)")
                 .font(Theme.Typography.mono(.label))
                 .foregroundStyle(Theme.textMuted)
                 .monospacedDigit()
             Spacer(minLength: 0)
-            if column.status == .done, store.showAllDone, column.totalCount > TaskBoard.doneLimit {
+            if column.kind.isClosed, store.showAllDone, column.totalCount > TaskBoard.doneLimit {
                 Button("Show recent") { store.showAllDone = false }
                     .buttonStyle(HoverButtonStyle(foreground: Theme.textMuted))
                     .font(Theme.Typography.captionMono)
             }
-            if store.creatableSources.isEmpty == false {
-                IconButton(systemName: "plus", label: "New task in \(column.status.title)") {
-                    store.beginNewTask(status: column.status)
+            if canCreateHere {
+                IconButton(systemName: "plus", label: "New task in \(column.title)") {
+                    store.beginNewTask(in: column.key)
                 }
+            }
+            IconButton(systemName: "chevron.left.2", label: "Collapse \(column.title)") {
+                store.setCollapsed(column, true)
             }
         }
         .padding(.horizontal, Theme.Spacing.xs)
@@ -105,6 +200,10 @@ struct TaskCardView: View {
     private var info: TaskSourceInfo? { store.info(of: entry.source) }
     private var isSelected: Bool { store.selectedTask == entry.key }
     private var showsSource: Bool { store.filter.source == nil && store.sources.count > 1 }
+    /// Birleşik (türe göre) görünümde kaynağın kendi durum adı kolon adından farklıysa.
+    private var showsSourceStatus: Bool {
+        store.singleVisibleSource == nil && store.statusName(of: entry) != store.statusKind(of: entry).title
+    }
 
     var body: some View {
         HoverReader { isHovering in
@@ -140,7 +239,7 @@ struct TaskCardView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
             .overlay(alignment: .topTrailing) {
-                if isHovering, store.agentLink(for: entry.key)?.state.isActive != true, item.status != .done {
+                if isHovering, store.agentLink(for: entry.key)?.state.isActive != true, store.canStartAgent(on: entry.key) {
                     IconButton(systemName: "play.fill", label: "Start with Claude", side: Theme.scaled(22)) {
                         store.beginStart(entry.key)
                     }
@@ -180,6 +279,13 @@ struct TaskCardView: View {
         HStack(spacing: Theme.Spacing.sm) {
             if info?.canRead(.project) == true, let project = item.project {
                 TaskProjectChip(project: project)
+            }
+            if showsSourceStatus {
+                Text(store.statusName(of: entry))
+                    .font(Theme.Typography.mono(.caption))
+                    .foregroundStyle(Theme.textMuted)
+                    .lineLimit(1)
+                    .help("Status in \(store.state(of: entry.source)?.source.name ?? "the source")")
             }
             if showsSource, let source = store.state(of: entry.source) {
                 Text(source.source.name)

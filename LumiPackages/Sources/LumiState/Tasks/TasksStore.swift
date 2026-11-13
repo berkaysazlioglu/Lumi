@@ -81,7 +81,10 @@ public final class TasksStore {
     public internal(set) var entries: [TaskEntry] = []
     public var filter = TaskFilter()
     public var layout: Layout = .board
+    /// Kapalı türdeki kolonların hepsini göster (varsayılan son 20).
     public var showAllDone = false
+    /// Elle daraltılan/açılan kolonlar (bkz. `TasksStore+Statuses`); kalıcı.
+    public internal(set) var collapsedColumns: [String: Bool] = [:]
     public var selectedTask: TaskKey?
     public internal(set) var isRefreshing = false
 
@@ -181,11 +184,19 @@ public final class TasksStore {
     }
 
     public var columns: [TaskBoard.Column] {
-        TaskBoard.columns(entries, filter: filter, me: { [weak self] in self?.info(of: $0)?.me }, showAllDone: showAllDone)
+        TaskBoard.columns(
+            entries, filter: filter, sources: visibleSources.map(\.id),
+            catalog: { [weak self] in self?.catalog(of: $0) ?? .legacy },
+            me: { [weak self] in self?.info(of: $0)?.me }, showAllDone: showAllDone
+        )
     }
 
     public var rows: [TaskEntry] {
-        TaskBoard.rows(entries, filter: filter, me: { [weak self] in self?.info(of: $0)?.me })
+        TaskBoard.rows(
+            entries, filter: filter, sources: visibleSources.map(\.id),
+            catalog: { [weak self] in self?.catalog(of: $0) ?? .legacy },
+            me: { [weak self] in self?.info(of: $0)?.me }
+        )
     }
 
     /// Görünen kaynaklardan biri bir alanı okuyabiliyorsa o alanın filtresi/
@@ -330,7 +341,7 @@ public final class TasksStore {
                 listing = try await provider.listTasks(since: nil)
                 items = listing.tasks
             }
-            let keptLocalCopies = merge(items ?? [], from: id, sequenceAtStart: sequenceAtStart)
+            let keptLocalCopies = merge(flagged(items ?? [], from: id), from: id, sequenceAtStart: sequenceAtStart)
             update(id) {
                 $0.phase = .ready
                 $0.lastUpdated = now()

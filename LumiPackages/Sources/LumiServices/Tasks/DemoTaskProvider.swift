@@ -53,8 +53,32 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
                 .body: .readWrite, .project: .readWrite, .priority: .readWrite, .labels: .read,
                 .assignee: .readWrite, .dueDate: .read, .url: .read, .images: .read,
             ],
-            me: me
+            me: me,
+            statuses: Self.catalog
         )
+    }
+
+    /// Sekiz türün hepsini kullanan katalog; iki durum aynı türü paylaşır
+    /// (Start/teslim türün ilkini seçer).
+    static let catalog = TaskStatusCatalog(statuses: [
+        TaskStatusDefinition(id: Status.backlog, name: "Backlog", kind: .backlog),
+        TaskStatusDefinition(id: .todo, name: "Todo", kind: .todo),
+        TaskStatusDefinition(id: .inProgress, name: "In Progress", kind: .inProgress),
+        TaskStatusDefinition(id: Status.codeReview, name: "Code Review", kind: .inReview),
+        TaskStatusDefinition(id: Status.designReview, name: "Design Review", kind: .inReview, color: .pink),
+        TaskStatusDefinition(id: Status.qa, name: "QA", kind: .qa),
+        TaskStatusDefinition(id: .done, name: "Done", kind: .done),
+        TaskStatusDefinition(id: Status.wontDo, name: "Won't Do", kind: .canceled),
+        TaskStatusDefinition(id: Status.archived, name: "Archived", kind: .archived),
+    ]) ?? .legacy
+
+    private enum Status {
+        static let backlog = TaskStatus("backlog")
+        static let codeReview = TaskStatus("code_review")
+        static let designReview = TaskStatus("design_review")
+        static let qa = TaskStatus("qa")
+        static let wontDo = TaskStatus("wont_do")
+        static let archived = TaskStatus("archived")
     }
 
     public func listTasks(since syncToken: String?) async throws -> TaskListing {
@@ -119,8 +143,8 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
             throw TaskRequestFailure(
                 kind: .invalidResponse("validation failed"), operation: operation, request: request,
                 httpStatus: 422, serverCode: "validation_failed",
-                serverMessage: "status must be one of todo, in_progress, in_review, done",
-                responseExcerpt: #"{"error":{"code":"validation_failed","message":"status must be one of todo, in_progress, in_review, done"}}"#,
+                serverMessage: "status must be one of the published statuses",
+                responseExcerpt: #"{"error":{"code":"validation_failed","message":"status must be one of the published statuses"}}"#,
                 taskID: taskID
             )
         case .serverErrorOnList:
@@ -158,7 +182,7 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
             TaskItem(
                 id: "DEMO-1", title: "Board drag & drop between columns", status: .inProgress,
                 updatedAt: ago(1), body: """
-                Cards move between **Todo / In Progress / In Review / Done** by dragging.
+                Cards move between the source's columns by dragging.
 
                 - Optimistic update, reverted on failure
                 - Keep the card's position stable while the request is in flight
@@ -177,12 +201,12 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
                 project: api, priority: .medium, labels: ["auth"]
             ),
             TaskItem(
-                id: "DEMO-4", title: "Pricing page copy review", status: .inReview, updatedAt: ago(3),
+                id: "DEMO-4", title: "Pricing page copy review", status: Status.designReview, updatedAt: ago(3),
                 project: web, priority: .low, labels: ["copy"], assignee: grace,
                 url: URL(string: "https://example.com/tasks/DEMO-4"), images: Array(images.prefix(1))
             ),
             TaskItem(
-                id: "DEMO-5", title: "Paginate GET /tasks", status: .inReview, updatedAt: ago(7),
+                id: "DEMO-5", title: "Paginate GET /tasks", status: Status.codeReview, updatedAt: ago(7),
                 body: "Cursor based: `?cursor=&limit=` → `{ tasks, nextCursor }`.",
                 project: api, priority: .high, labels: ["protocol"], assignee: me
             ),
@@ -196,9 +220,26 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
                 project: lumi, priority: .medium, labels: ["ci"], assignee: ada
             ),
             TaskItem(
-                id: "DEMO-8", title: "Status came back as \"blocked\"", status: .todo, updatedAt: ago(9),
-                body: "The server sent a status Lumi doesn't know, so this task is flagged.",
-                project: lumi, needsAttention: true
+                id: "DEMO-8", title: "Status came back as \"blocked\"", status: TaskStatus("blocked"), updatedAt: ago(9),
+                body: "The server sent a status that isn't in its own catalog, so this task is flagged.",
+                project: lumi
+            ),
+            TaskItem(
+                id: "DEMO-9", title: "Dark mode for the docs site", status: Status.backlog, updatedAt: ago(70),
+                project: web, priority: .low, labels: ["ui"]
+            ),
+            TaskItem(
+                id: "DEMO-10", title: "Retry failed webhook deliveries", status: Status.qa, updatedAt: ago(4),
+                body: "Exponential backoff, five attempts. Needs a run against the staging queue.",
+                project: api, priority: .medium, labels: ["reliability"], assignee: grace
+            ),
+            TaskItem(
+                id: "DEMO-11", title: "SOAP export", status: Status.wontDo, updatedAt: ago(50),
+                project: api, priority: TaskPriority.none
+            ),
+            TaskItem(
+                id: "DEMO-12", title: "Old landing page experiment", status: Status.archived, updatedAt: ago(400),
+                project: web
             ),
         ]
         let doneTitles = [

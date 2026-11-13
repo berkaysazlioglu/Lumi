@@ -18,7 +18,8 @@ public enum LumiTaskTools {
 
     private static let sourceArgument = #""source":{"type":"string","description":"Source name or id from list_task_sources. Optional when only one source is connected."}"#
     private static let taskArgument = #""task_id":{"type":"string","description":"Task id from list_tasks."}"#
-    private static let statusEnum = #"{"type":"string","enum":["todo","in_progress","in_review","done"]}"#
+    /// Durumlar kaynağın kataloğudur (karar 156); todo / in_progress / in_review / done her kaynakta o türün ilk durumuna çözülür.
+    private static let statusArgument = #"{"type":"string","description":"A status id from list_task_sources. todo, in_progress, in_review and done also work: they pick the source's first status of that kind."}"#
     private static let priorityEnum = #"{"type":"string","enum":["none","low","medium","high","urgent"]}"#
 
     public static let specs: [OrchestratorToolSpec] = [
@@ -26,7 +27,8 @@ public enum LumiTaskTools {
             name: listTaskSources,
             description: """
             List the task sources connected in Lumi ▸ Tasks: id, name, address, connection state, task \
-            count and what each source allows (create, assign, the fields it accepts).
+            count, its statuses (id, name, kind) and what each source allows (create, assign, the fields \
+            it accepts).
             """,
             inputSchema: LumiTools.emptySchema
         ),
@@ -55,7 +57,7 @@ public enum LumiTaskTools {
             labels and whether an agent is working on it. Filter by source, status, a text query (title, \
             id, label, project) or assignee ("me", a name or id, or "unassigned").
             """,
-            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","status":"# + statusEnum + #","query":{"type":"string"},"assignee":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200,"description":"Default 50."}},"additionalProperties":false}"#
+            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","status":"# + statusArgument + #","query":{"type":"string"},"assignee":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200,"description":"Default 50."}},"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
             name: getTask,
@@ -69,12 +71,12 @@ public enum LumiTaskTools {
             "me", or "" to unassign). Only fields the source accepts can change. Moving a task to done \
             is the user's call — do it only when they asked.
             """,
-            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + "," + taskArgument + #","status":"# + statusEnum + #","title":{"type":"string"},"priority":"# + priorityEnum + #","assignee":{"type":"string"}},"required":["task_id"],"additionalProperties":false}"#
+            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + "," + taskArgument + #","status":"# + statusArgument + #","title":{"type":"string"},"priority":"# + priorityEnum + #","assignee":{"type":"string"}},"required":["task_id"],"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
             name: createTask,
             description: "Create a task in a source that allows it. Returns the new task id.",
-            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","title":{"type":"string"},"body":{"type":"string"},"status":"# + statusEnum + #","priority":"# + priorityEnum + #"},"required":["title"],"additionalProperties":false}"#
+            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","title":{"type":"string"},"body":{"type":"string"},"status":"# + statusArgument + #","priority":"# + priorityEnum + #"},"required":["title"],"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
             name: startTaskAgent,

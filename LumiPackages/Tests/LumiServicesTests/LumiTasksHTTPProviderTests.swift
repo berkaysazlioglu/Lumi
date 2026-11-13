@@ -32,9 +32,45 @@ final class LumiTasksHTTPProviderTests: XCTestCase {
         XCTAssertEqual(info.capabilities, [.create, .users])
         XCTAssertEqual(info.fields, [.body: .readWrite, .priority: .read])
         XCTAssertEqual(info.me, TaskUser(id: "7", name: "Ada"))
+        XCTAssertEqual(info.statuses, .legacy, "statuses yoksa dört varsayılan")
         let request = transport.requests[0]
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+        XCTAssertEqual(request.value(forHTTPHeaderField: TaskStatusCatalog.requestHeader), TaskStatusCatalog.requestHeaderValue)
         XCTAssertEqual(request.url?.absoluteString, "https://tasks.example.com/lumi/v1")
+    }
+
+    func testDiscoveryParsesStatusCatalogAndReportsBrokenEntries() async throws {
+        var json = discovery
+        json["statuses"] = [
+            ["id": "new", "name": "New", "kind": "todo"],
+            ["id": "doing", "kind": "in_progress", "color": "teal"],
+            ["id": "blocked", "name": "Blocked", "kind": "stuck"],
+            ["id": "new", "name": "Again", "kind": "done"],
+            ["name": "No id", "kind": "done"],
+            ["id": "shipped", "name": "Shipped", "kind": "done", "color": "chartreuse"],
+        ]
+        let transport = FakeHTTPTransport()
+        transport.respond("GET", "/lumi/v1", status: 200, json: json)
+        let info = try await make(transport).discover()
+
+        XCTAssertFalse(info.statuses.isLegacy)
+        XCTAssertEqual(info.statuses.statuses.map(\.id.rawValue), ["new", "doing", "shipped"])
+        XCTAssertEqual(info.statuses.statuses[1].name, "doing", "ad yoksa kimlik")
+        XCTAssertEqual(info.statuses.statuses[1].color, .teal)
+        XCTAssertNil(info.statuses.statuses[2].color)
+        XCTAssertEqual(info.statusIssues.count, 4)
+    }
+
+    func testCatalogWithoutOpenStatusFallsBackToLegacy() async throws {
+        var json = discovery
+        json["statuses"] = [["id": "shipped", "name": "Shipped", "kind": "done"]]
+        let transport = FakeHTTPTransport()
+        transport.respond("GET", "/lumi/v1", status: 200, json: json)
+        let info = try await make(transport).discover()
+
+        XCTAssertTrue(info.statuses.isLegacy)
+        XCTAssertEqual(info.statusIssues.count, 1)
+        XCTAssertTrue(TaskSourceVerifier.catalogOutcome(info).isFailure, "Verify yayınlanıp kullanılamayan kataloğu hata sayar")
     }
 
     func testWrongProtocolExplainsWhatWasExpected() async {
@@ -99,7 +135,7 @@ final class LumiTasksHTTPProviderTests: XCTestCase {
 
     func testBrokenTasksAreFlaggedNotDropped() {
         let flagged = LumiTasksWire.task(["id": "1", "status": "blocked"])
-        XCTAssertEqual(flagged?.status, .todo)
+        XCTAssertEqual(flagged?.status, TaskStatus("blocked"), "ham değer tutulur; katalog dışılığı store işaretler")
         XCTAssertEqual(flagged?.title, "(untitled)")
         XCTAssertEqual(flagged?.needsAttention, true)
         XCTAssertNil(LumiTasksWire.task(["title": "no id"]), "kimliksiz task gösterilemez")
@@ -283,7 +319,11 @@ final class TaskSourceCodecTests: XCTestCase {
         for endpoint in ["GET /lumi/v1`", "GET /lumi/v1/tasks`", "PATCH /lumi/v1/tasks/{id}", "POST /lumi/v1/tasks", "DELETE /lumi/v1/tasks/{id}", "GET /lumi/v1/users", "GET /lumi/v1/projects"] {
             XCTAssertTrue(text.contains(endpoint), endpoint)
         }
-        for status in TaskStatus.allCases { XCTAssertTrue(text.contains("`\(status.rawValue)`"), status.rawValue) }
+        for status in TaskStatusCatalog.legacy.statuses { XCTAssertTrue(text.contains("`\(status.id.rawValue)`"), status.id.rawValue) }
+        for kind in TaskStatusKind.allCases { XCTAssertTrue(text.contains("`\(kind.rawValue)`"), kind.rawValue) }
+        for color in TaskStatusColor.allCases { XCTAssertTrue(text.contains("`\(color.rawValue)`"), color.rawValue) }
+        XCTAssertTrue(text.contains("\"statuses\""))
+        XCTAssertTrue(text.contains(TaskStatusCatalog.requestHeader))
         for priority in TaskPriority.allCases { XCTAssertTrue(text.contains("`\(priority.rawValue)`"), priority.rawValue) }
         for capability in TaskCapability.allCases { XCTAssertTrue(text.contains("`\(capability.rawValue)`"), capability.rawValue) }
         for field in TaskField.allCases { XCTAssertTrue(text.contains("\"\(field.rawValue)\""), field.rawValue) }

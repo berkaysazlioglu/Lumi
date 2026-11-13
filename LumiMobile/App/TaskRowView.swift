@@ -6,18 +6,20 @@ import LumiMobileKit
 /// its state (Projects' glyph language).
 struct TaskRowView: View {
     let task: RemoteTask
+    /// The task's place in its source's catalog.
+    let status: RemoteTaskStatusDefinition
     let me: TaskUserRef?
     var showsSource = false
     var sourceName: String?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            TaskStatusGlyph(status: task.status)
+            TaskStatusGlyph(status)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(task.title)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(task.status == .done ? .secondary : .primary)
+                        .foregroundStyle(status.kind.isClosed ? .secondary : .primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -96,18 +98,21 @@ enum TaskDates {
 
 /// `● In Progress` on a tinted capsule — the detail's header.
 struct TaskStatusPill: View {
-    let status: RemoteTaskStatus
+    let status: RemoteTaskStatusDefinition
+    /// The task's own status name (the raw value when it's missing from the catalog).
+    let name: String
 
     var body: some View {
+        let color = TaskStatusGlyph.color(status)
         HStack(spacing: 5) {
-            Image(systemName: TaskStatusGlyph.icon(status))
-            Text(status.title)
+            Image(systemName: TaskStatusGlyph.icon(status.kind))
+            Text(name)
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(TaskStatusGlyph.color(status))
+        .foregroundStyle(color)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(TaskStatusGlyph.color(status).opacity(0.14), in: Capsule())
+        .background(color.opacity(0.14), in: Capsule())
     }
 }
 
@@ -129,30 +134,69 @@ struct TaskPriorityPill: View {
 }
 
 struct TaskStatusGlyph: View {
-    let status: RemoteTaskStatus
+    let kind: RemoteTaskStatusKind
+    let color: Color
+    let name: String
 
-    var body: some View {
-        Image(systemName: Self.icon(status))
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Self.color(status))
-            .accessibilityLabel(status.title)
+    init(_ status: RemoteTaskStatusDefinition) {
+        kind = status.kind
+        color = Self.color(status)
+        name = status.name
     }
 
-    static func icon(_ status: RemoteTaskStatus) -> String {
-        switch status {
+    init(kind: RemoteTaskStatusKind) {
+        self.kind = kind
+        color = Self.color(kind)
+        name = kind.title
+    }
+
+    var body: some View {
+        Image(systemName: Self.icon(kind))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(color)
+            .accessibilityLabel(name)
+    }
+
+    static func icon(_ kind: RemoteTaskStatusKind) -> String {
+        switch kind {
+        case .backlog: "circle.dashed"
         case .todo: "circle"
         case .inProgress: "circle.lefthalf.filled"
         case .inReview: "eye.circle"
+        case .qa: "checkmark.seal"
         case .done: "checkmark.circle.fill"
+        case .canceled: "xmark.circle"
+        case .archived: "archivebox"
         }
     }
 
-    static func color(_ status: RemoteTaskStatus) -> Color {
-        switch status {
+    /// The source's palette colour when it set one, else the kind's colour (Mac parity).
+    static func color(_ status: RemoteTaskStatusDefinition) -> Color {
+        palette(status.color) ?? color(status.kind)
+    }
+
+    static func color(_ kind: RemoteTaskStatusKind) -> Color {
+        switch kind {
+        case .backlog, .canceled, .archived: .gray
         case .todo: .secondary
         case .inProgress: .orange
         case .inReview: LumiPalette.accent
+        case .qa: .cyan
         case .done: .green
+        }
+    }
+
+    private static func palette(_ name: String?) -> Color? {
+        switch name {
+        case "blue": .blue
+        case "teal": .teal
+        case "pink": .pink
+        case "orange": .orange
+        case "lime": .green
+        case "purple": .purple
+        case "red": .red
+        case "gray": .gray
+        default: nil
         }
     }
 }

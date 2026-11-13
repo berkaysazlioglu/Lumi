@@ -106,14 +106,15 @@ public struct NewTaskOverlay: View {
     }
 
     private var statusMenu: some View {
-        let status = form?.status ?? .todo
+        let catalog = form.map { store.catalog(of: $0.source) } ?? .legacy
+        let status = catalog.placement(of: form?.status ?? catalog.defaultStatus.id)
         return TaskMenuButton(items: {
-            TaskStatus.allCases.map { option in
-                .toggle(option.title, isOn: option == status) { store.newTaskForm?.status = option }
+            catalog.statuses.map { option in
+                .toggle(option.name, isOn: option.id == status.id) { store.newTaskForm?.status = option.id }
             }
         }) {
-            TaskStatusIcon(status: status)
-            Text(status.title).font(Theme.Typography.labelMono)
+            TaskStatusIcon(status)
+            Text(status.name).font(Theme.Typography.labelMono)
         }
     }
 

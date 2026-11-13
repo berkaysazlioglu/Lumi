@@ -306,7 +306,9 @@ final class LayoutStoreTests: XCTestCase {
         XCTAssertEqual(written.collapsedSidebarProjects, [])
     }
 
-    /// Karar 124: Monitor bölmesi yalnız daraltılmışken diske iner ve geri yüklenir.
+    /// Karar 124: Monitor bölmesi diske iner ve geri yüklenir; açılınca `false`
+    /// yazılır — nil yazılırsa ham-dict merge'i eski `true`'yu diskte bırakıyor
+    /// ve bölme her açılışta daraltılmış dönüyordu.
     func testOrchestratorActivityCollapsePersistsAndRestores() async throws {
         XCTAssertTrue(store.isOrchestratorActivityExpanded, "varsayılan açık")
         store.toggleOrchestratorActivity()
@@ -320,7 +322,35 @@ final class LayoutStoreTests: XCTestCase {
         store.toggleOrchestratorActivity()
         try await waitForPersist(minimumCount: 2)
         written = await config.uiState()
-        XCTAssertNil(written.orchestratorActivityCollapsed, "açıkken anahtar yazılmamalı")
+        XCTAssertEqual(written.orchestratorActivityCollapsed, false, "açık hâl yazılmalı")
+    }
+
+    /// Hiç dokunulmamış Monitor bölmesi anahtar üretmez (karar 9).
+    func testOrchestratorActivityKeyIsAdditive() async throws {
+        store.setProjectToolsTab(.agentHistory)
+        try await waitForPersist()
+        let written = await config.uiState()
+        XCTAssertNil(written.orchestratorActivityCollapsed)
+        XCTAssertNil(written.sidebarOtherCollapsed)
+    }
+
+    /// Karar 150 eki: Projects ▸ `Other` daraltması diske iner, geri yüklenir
+    /// ve açılınca `false` yazılır.
+    func testSidebarOtherCollapsePersistsAndRestores() async throws {
+        XCTAssertFalse(store.isSidebarOtherCollapsed, "varsayılan açık")
+        store.toggleSidebarOtherCollapsed()
+        try await waitForPersist()
+        var written = await config.uiState()
+        XCTAssertEqual(written.sidebarOtherCollapsed, true)
+
+        let reloaded = LayoutStore(config: config) { _, _ in false }
+        reloaded.load(state: written, openTabs: [])
+        XCTAssertTrue(reloaded.isSidebarOtherCollapsed)
+
+        reloaded.toggleSidebarOtherCollapsed()
+        try await waitForPersist(minimumCount: 2)
+        written = await config.uiState()
+        XCTAssertEqual(written.sidebarOtherCollapsed, false)
     }
 
     // MARK: - Yükleme / migration

@@ -33,13 +33,54 @@ enum LumiTasksWire {
                   let access = (value as? String).flatMap(TaskFieldAccess.init(rawValue:)) else { continue }
             fields[field] = access
         }
+        let (statuses, issues) = statusCatalog(object["statuses"])
         return TaskSourceInfo(
             name: object["name"] as? String,
             version: version,
             capabilities: capabilities,
             fields: fields,
-            me: user(object["me"])
+            me: user(object["me"]),
+            statuses: statuses,
+            statusIssues: issues
         )
+    }
+
+    /// `statuses: [{ id, name, kind, color? }]` — yoksa legacy katalog.
+    /// Bozuk kayıt atılır ve sorun olarak döner; geriye açık türde durum
+    /// kalmazsa katalog yok sayılır (legacy + sorun).
+    static func statusCatalog(_ json: Any?) -> (TaskStatusCatalog, [String]) {
+        guard let json else { return (.legacy, []) }
+        guard let list = json as? [Any] else { return (.legacy, ["`statuses` is not an array; using the four default statuses"]) }
+        var issues: [String] = []
+        var definitions: [TaskStatusDefinition] = []
+        var seen: Set<String> = []
+        for (index, element) in list.enumerated() {
+            guard let object = element as? [String: Any], let id = string(object["id"]), !id.isEmpty else {
+                issues.append("statuses[\(index)] has no `id`; ignored")
+                continue
+            }
+            let kindValue = object["kind"] as? String
+            guard let kind = kindValue.flatMap(TaskStatusKind.init(rawValue:)) else {
+                issues.append("Status \"\(id)\" has unknown kind \"\(kindValue ?? "")\"; ignored")
+                continue
+            }
+            guard seen.insert(id).inserted else {
+                issues.append("Status \"\(id)\" is listed twice; the first one is used")
+                continue
+            }
+            let colorValue = object["color"] as? String
+            let color = colorValue.flatMap(TaskStatusColor.init(rawValue:))
+            if let colorValue, color == nil {
+                issues.append("Status \"\(id)\" has unknown color \"\(colorValue)\"; the kind's color is used")
+            }
+            let name = (object["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id
+            definitions.append(TaskStatusDefinition(id: TaskStatus(id), name: name, kind: kind, color: color))
+        }
+        guard let catalog = TaskStatusCatalog(statuses: definitions) else {
+            issues.append("`statuses` has no open status (backlog, todo, in_progress, in_review, qa); using the four default statuses")
+            return (.legacy, issues)
+        }
+        return (catalog, issues)
     }
 
     // MARK: - Task
@@ -54,11 +95,13 @@ enum LumiTasksWire {
             title = "(untitled)"
             needsAttention = true
         }
+        // Kataloğa göre geçerlilik burada bilinmez: ham değer tutulur, katalog
+        // dışı değer store'da işaretlenir (`flaggingUnknownStatuses`).
         let status: TaskStatus
-        if let value = (object["status"] as? String).flatMap(TaskStatus.init(rawValue:)) {
-            status = value
+        if let value = string(object["status"]), !value.isEmpty {
+            status = TaskStatus(value)
         } else {
-            status = .todo
+            status = TaskStatus("")
             needsAttention = true
         }
         let updatedAt: Date

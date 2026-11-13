@@ -22,18 +22,14 @@ struct TasksView: View {
     @State private var creating = false
     @State private var newTitle = ""
 
-    private var statuses: Set<RemoteTaskStatus> {
-        showDone ? Set(RemoteTaskStatus.allCases) : [.todo, .inProgress, .inReview]
-    }
-
     private var activeSource: String? {
         model.taskSources.contains { $0.id == sourceFilter } ? sourceFilter : nil
     }
 
     private var sections: [TaskList.Section] {
-        TaskList.sections(model.displayedTasks, source: activeSource, statuses: statuses, mineOnly: mineOnly) {
-            model.taskSource($0)?.me?.id
-        }
+        TaskList.sections(
+            model.displayedTasks, sources: model.taskSources, source: activeSource, showClosed: showDone, mineOnly: mineOnly
+        ) { model.taskSource($0)?.me?.id }
     }
 
     private var creatableSource: TaskSourceSummary? {
@@ -53,11 +49,11 @@ struct TasksView: View {
                         row(task)
                     }
                 } header: {
-                    TaskSectionHeader(status: section.status, count: section.tasks.count)
+                    TaskSectionHeader(section: section)
                 }
             }
             if showDone, let truncated = model.tasksSnapshot?.truncatedDone, truncated > 0 {
-                Text("\(truncated) older Done tasks are only on your Mac.")
+                Text("\(truncated) older closed tasks are only on your Mac.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -161,7 +157,7 @@ struct TasksView: View {
         let source = model.taskSource(task.source)
         return Button { selected = task.key } label: {
             HStack(spacing: 8) {
-                TaskRowView(task: task, me: source?.me, showsSource: activeSource == nil && model.taskSources.count > 1,
+                TaskRowView(task: task, status: model.statusDefinition(of: task), me: source?.me, showsSource: activeSource == nil && model.taskSources.count > 1,
                             sourceName: source?.name)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -170,9 +166,9 @@ struct TasksView: View {
         }
         .buttonStyle(.plain)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if let next = task.status.next {
-                Button { model.moveTask(task.key, to: next) } label: {
-                    Label(next.title, systemImage: TaskStatusGlyph.icon(next))
+            if let next = source?.next(after: task.status) {
+                Button { model.moveTask(task.key, to: next.id) } label: {
+                    Label(next.name, systemImage: TaskStatusGlyph.icon(next.kind))
                 }
                 .tint(TaskStatusGlyph.color(next))
             }
@@ -181,7 +177,7 @@ struct TasksView: View {
             if let terminal = task.agent?.terminalId, task.agent?.state.isActive == true {
                 Button { openSession(terminal) } label: { Label("Chat", systemImage: "bubble.left.and.text.bubble.right") }
                     .tint(LumiPalette.accent)
-            } else if task.status != .done {
+            } else if model.statusDefinition(of: task).kind.canStartAgent {
                 Button { starting = TaskSheetItem(ref: task.key) } label: { Label("Start", systemImage: "play.fill") }
                     .tint(LumiPalette.accent)
             }
@@ -192,11 +188,11 @@ struct TasksView: View {
     @ViewBuilder
     private func menu(_ task: RemoteTask, source: TaskSourceSummary?) -> some View {
         Menu("Move to") {
-            ForEach(RemoteTaskStatus.allCases, id: \.self) { status in
-                Button { model.moveTask(task.key, to: status) } label: {
-                    Label(status.title, systemImage: TaskStatusGlyph.icon(status))
+            ForEach(model.taskStatuses(of: task.source)) { status in
+                Button { model.moveTask(task.key, to: status.id) } label: {
+                    Label(status.name, systemImage: TaskStatusGlyph.icon(status.kind))
                 }
-                .disabled(status == task.status)
+                .disabled(status.id == task.status)
             }
         }
         if let source, source.canAssign, let me = source.me, task.assignee?.id != me.id {
@@ -205,7 +201,7 @@ struct TasksView: View {
         if let terminal = task.agent?.terminalId {
             Button { openSession(terminal) } label: { Label("Open Chat", systemImage: "bubble.left.and.text.bubble.right") }
         }
-        if task.agent?.state.isActive != true, task.status != .done {
+        if task.agent?.state.isActive != true, model.statusDefinition(of: task).kind.canStartAgent {
             Button { starting = TaskSheetItem(ref: task.key) } label: { Label("Start with Claude", systemImage: "play.fill") }
         }
     }
@@ -229,21 +225,25 @@ struct TasksView: View {
 
 /// `● In Progress  3` over a status's tasks.
 private struct TaskSectionHeader: View {
-    let status: RemoteTaskStatus
-    let count: Int
+    let section: TaskList.Section
+
+    private var definition: RemoteTaskStatusDefinition {
+        RemoteTaskStatusDefinition(id: RemoteTaskStatus(section.id), name: section.title, kind: section.kind, color: section.color)
+    }
 
     var body: some View {
+        let color = TaskStatusGlyph.color(definition)
         HStack(spacing: 6) {
-            TaskStatusGlyph(status: status)
-            Text(status.title)
+            TaskStatusGlyph(definition)
+            Text(section.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
-            Text("\(count)")
+            Text("\(section.tasks.count)")
                 .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(TaskStatusGlyph.color(status))
+                .foregroundStyle(color)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1)
-                .background(TaskStatusGlyph.color(status).opacity(0.14), in: Capsule())
+                .background(color.opacity(0.14), in: Capsule())
         }
         .textCase(nil)
     }

@@ -18,6 +18,10 @@ struct TaskDetailView: View {
 
     private var task: RemoteTask? { model.task(ref) }
     private var source: TaskSourceSummary? { model.taskSource(ref.source) }
+    /// The source's first review status (Mac's `submit_for_review` target).
+    private var reviewName: String {
+        model.taskStatuses(of: ref.source).first { $0.kind == .inReview }?.name ?? "review"
+    }
 
     var body: some View {
         Group {
@@ -76,7 +80,7 @@ struct TaskDetailView: View {
     private func header(_ task: RemoteTask) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TaskStatusPill(status: task.status)
+                TaskStatusPill(status: model.statusDefinition(of: task), name: model.statusName(of: task))
                 if let priority = task.priority, priority != "none" {
                     TaskPriorityPill(priority: priority)
                 }
@@ -89,7 +93,7 @@ struct TaskDetailView: View {
                 .font(.title2.weight(.semibold))
                 .textSelection(.enabled)
             if task.needsAttention {
-                Label("The server sent an unknown status or a broken field.", systemImage: "exclamationmark.triangle.fill")
+                Label("The server sent a status missing from its catalog or a broken field.", systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote).foregroundStyle(.orange)
             }
             if !task.labels.isEmpty {
@@ -105,12 +109,12 @@ struct TaskDetailView: View {
         TaskPropertyRow("Status", icon: "circle.dashed") {
             Menu {
                 Picker("Status", selection: Binding(get: { task.status }, set: { model.moveTask(ref, to: $0) })) {
-                    ForEach(RemoteTaskStatus.allCases, id: \.self) { status in
-                        Label(status.title, systemImage: TaskStatusGlyph.icon(status)).tag(status)
+                    ForEach(model.taskStatuses(of: task.source)) { status in
+                        Label(status.name, systemImage: TaskStatusGlyph.icon(status.kind)).tag(status.id)
                     }
                 }
             } label: {
-                TaskMenuLabel { TaskStatusGlyph(status: task.status); Text(task.status.title) }
+                TaskMenuLabel { TaskStatusGlyph(model.statusDefinition(of: task)); Text(model.statusName(of: task)) }
             }
         }
         Divider()
@@ -178,13 +182,13 @@ struct TaskDetailView: View {
                     Text(summary).font(.callout).foregroundStyle(.secondary)
                 }
                 if agent.reattached, agent.state.isActive {
-                    Text("Reconnected after Lumi restarted — submit with Move to In Review when it's done.")
+                    Text("Reconnected after Lumi restarted — move it to \(reviewName) yourself when it's done.")
                         .font(.footnote).foregroundStyle(.orange)
                 }
                 if let terminal = agent.terminalId {
                     primaryButton("Open Chat", icon: "bubble.left.and.text.bubble.right") { chat = terminal }
                 }
-                if !agent.state.isActive, task.status != .done {
+                if !agent.state.isActive, model.statusDefinition(of: task).kind.canStartAgent {
                     Button { starting = true } label: {
                         Label("Start Again with Claude", systemImage: "play.fill").frame(maxWidth: .infinity)
                     }
@@ -192,8 +196,8 @@ struct TaskDetailView: View {
                     .controlSize(.large)
                     .disabled(!model.macOnline)
                 }
-            } else if task.status != .done {
-                Text("Claude works on it in its own workspace and moves it to In Review when it's done.")
+            } else if model.statusDefinition(of: task).kind.canStartAgent {
+                Text("Claude works on it in its own workspace and moves it to \(reviewName) when it's done.")
                     .font(.footnote).foregroundStyle(.secondary)
                 primaryButton("Start with Claude", icon: "play.fill") { starting = true }
                     .disabled(!model.macOnline)
@@ -234,11 +238,11 @@ struct TaskDetailView: View {
     private func moreMenu(_ task: RemoteTask) -> some View {
         Menu {
             Menu("Move to") {
-                ForEach(RemoteTaskStatus.allCases, id: \.self) { status in
-                    Button { model.moveTask(ref, to: status) } label: {
-                        Label(status.title, systemImage: TaskStatusGlyph.icon(status))
+                ForEach(model.taskStatuses(of: task.source)) { status in
+                    Button { model.moveTask(ref, to: status.id) } label: {
+                        Label(status.name, systemImage: TaskStatusGlyph.icon(status.kind))
                     }
-                    .disabled(status == task.status)
+                    .disabled(status.id == task.status)
                 }
             }
             if let source, source.canAssign, let me = source.me, task.assignee?.id != me.id {

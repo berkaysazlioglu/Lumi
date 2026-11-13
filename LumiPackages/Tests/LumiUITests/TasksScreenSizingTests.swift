@@ -18,7 +18,8 @@ final class TasksScreenSizingTests: XCTestCase {
     private static let maxAllowedMinHeight: CGFloat = 400
 
     private func connectedStore(layout: TasksStore.Layout) async -> TasksStore {
-        let tasks = (1...30).map { TaskItem.fake(id: "\($0)", status: TaskStatus.allCases[$0 % 4]) }
+        let statuses = TaskStatusCatalog.legacy.statuses.map(\.id)
+        let tasks = (1...30).map { TaskItem.fake(id: "\($0)", status: statuses[$0 % statuses.count]) }
         let provider = FakeTaskProvider(tasks: tasks)
         let store = TasksStore(
             factory: FakeTaskProviderFactory(providers: [.demo: provider]),
