@@ -135,7 +135,7 @@ final class LumiTerminalToolboxTests: XCTestCase {
         XCTAssertEqual(service.spawnAttempts, 0)
     }
 
-    // MARK: - send / interrupt / close
+    // MARK: - send / press key / close
 
     func testSendSubmitsPastesOrQueues() async {
         let idle = terminal("login", status: .waitingSeen)
@@ -157,12 +157,17 @@ final class LumiTerminalToolboxTests: XCTestCase {
         XCTAssertTrue(empty.isError)
     }
 
-    func testInterruptPressesEscAndCloseKills() async {
+    func testPressKeyWritesTheKeySequenceAndCloseKills() async {
         let meta = terminal("login", status: .working)
 
-        let interrupted = await run(LumiTerminalTools.interruptTerminal, ["terminal_id": meta.id.description])
-        XCTAssertFalse(interrupted.isError, interrupted.text)
-        XCTAssertEqual(service.writtenTexts.map(\.text), ["\u{1B}"])
+        for key in ["esc", "2", "enter", "ctrl_c"] {
+            let pressed = await run(LumiTerminalTools.pressKey, ["terminal_id": meta.id.description, "key": key])
+            XCTAssertFalse(pressed.isError, pressed.text)
+        }
+        XCTAssertEqual(service.writtenTexts.map(\.text), ["\u{1B}", "2", "\r", "\u{03}"])
+        let unknown = await run(LumiTerminalTools.pressKey, ["terminal_id": meta.id.description, "key": "f5"])
+        XCTAssertTrue(unknown.isError)
+        XCTAssertEqual(service.writtenTexts.count, 4)
 
         let closed = await run(LumiTerminalTools.closeTerminal, ["terminal_id": meta.id.description])
         XCTAssertFalse(closed.isError, closed.text)

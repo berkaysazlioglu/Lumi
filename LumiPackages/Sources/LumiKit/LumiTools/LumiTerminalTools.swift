@@ -1,14 +1,14 @@
 import Foundation
 
 /// Bu Mac'teki terminallerin araçları (karar 155): listeleme, okuma, açma,
-/// mesaj gönderme, kesme ve kapatma. Orchestrator'ınkilerden (`OrchestratorTools`)
+/// mesaj gönderme, tuş basma ve kapatma. Orchestrator'ınkilerden (`OrchestratorTools`)
 /// farkı: her sağlayıcıyla çalışır ve izleme listesine dokunmaz.
 public enum LumiTerminalTools {
     public static let listTerminals = "list_terminals"
     public static let readTerminal = "read_terminal"
     public static let startTerminal = "start_terminal"
     public static let sendToTerminal = "send_to_terminal"
-    public static let interruptTerminal = "interrupt_terminal"
+    public static let pressKey = "press_key"
     public static let closeTerminal = "close_terminal"
 
     public static let defaultMessageLimit = 10
@@ -58,9 +58,13 @@ public enum LumiTerminalTools {
             inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #","text":{"type":"string"},"submit":{"type":"boolean"}},"required":["terminal_id","text"],"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
-            name: interruptTerminal,
-            description: "Press Esc in a terminal — interrupts an agent's current turn or dismisses its prompt.",
-            inputSchema: terminalSchema
+            name: pressKey,
+            description: """
+            Press one key in a terminal: interrupt an agent (esc), answer its permission or question \
+            menu (1 / 2 / 3, up / down, enter) or stop a shell command (ctrl_c). Read the terminal \
+            first so you know what the key will do.
+            """,
+            inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + "," + TerminalKey.argument + #"},"required":["terminal_id","key"],"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
             name: closeTerminal,

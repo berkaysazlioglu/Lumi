@@ -161,15 +161,14 @@ public final class TerminalListStore: StoreLifecycle {
         }
     }
 
-    /// Esc basar: ajanın turn'ünü keser ya da açık prompt'unu kapatır (karar 155).
+    /// Tek tuş basar (karar 155 `press_key`): Esc turn'ü keser, `1`–`3` / oklar /
+    /// Enter izin ya da soru menüsünü cevaplar.
     @discardableResult
-    public func interrupt(_ id: TerminalID) -> Bool {
+    public func press(_ key: TerminalKey, in id: TerminalID) -> Bool {
         toasts.reporting {
-            try self.service.write(id: id, text: Self.escapeKey)
+            try self.service.write(id: id, text: key.sequence)
         }
     }
-
-    static let escapeKey = "\u{1B}"
 
     public func isMinimized(_ id: TerminalID) -> Bool {
         minimizedIDs.contains(id)

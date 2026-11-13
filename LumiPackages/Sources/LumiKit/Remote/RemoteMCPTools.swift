@@ -12,6 +12,8 @@ public enum RemoteMCPTools {
     public static let sendToTerminal = "remote_send_to_terminal"
     public static let startTerminal = "remote_start_terminal"
     public static let closeTerminal = "remote_close_terminal"
+    public static let pressKey = "remote_press_key"
+    public static let disconnectHub = "remote_disconnect_hub"
 
     private static let hubArgument = #""hub":{"type":"string","description":"Hub name or id from remote_list_hubs."}"#
     private static let terminalArgument = #""terminal_id":{"type":"string","description":"Terminal id from remote_list_terminals (a unique prefix of 6+ characters is enough)."}"#
@@ -68,9 +70,23 @@ public enum RemoteMCPTools {
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + #","checkout_path":{"type":"string"},"kind":{"type":"string","enum":["claude","shell"]},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]}},"required":["hub","checkout_path"],"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
+            name: pressKey,
+            description: """
+            Press one key in a terminal on a hub: interrupt an agent (esc), answer its permission or \
+            question menu (1 / 2 / 3, up / down, enter) or stop a shell command (ctrl_c). Read the \
+            terminal first so you know what the key will do.
+            """,
+            inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + "," + TerminalKey.argument + #"},"required":["hub","terminal_id","key"],"additionalProperties":false}"#
+        ),
+        OrchestratorToolSpec(
             name: closeTerminal,
             description: "Close (kill) a terminal on a hub. Only when the user asked for it.",
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + #"},"required":["hub","terminal_id"],"additionalProperties":false}"#
+        ),
+        OrchestratorToolSpec(
+            name: disconnectHub,
+            description: "Disconnect this Mac from a hub. Its terminals keep running there.",
+            inputSchema: #"{"type":"object","properties":{"# + hubArgument + #"},"required":["hub"],"additionalProperties":false}"#
         ),
     ]
 }

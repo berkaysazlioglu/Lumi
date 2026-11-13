@@ -29,6 +29,8 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
             case RemoteMCPTools.sendToTerminal: return try await sendToTerminal(args)
             case RemoteMCPTools.startTerminal: return try await startTerminal(args)
             case RemoteMCPTools.closeTerminal: return try await closeTerminal(args)
+            case RemoteMCPTools.pressKey: return try pressKey(args)
+            case RemoteMCPTools.disconnectHub: return try disconnectHub(args)
             default: return .failure("Unknown tool \(name).")
             }
         } catch let failure as ToolFailure {
@@ -148,6 +150,26 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
         let session = try resolveTerminal(args, hub: hub)
         try await controller.closeSession(hubId: hub.id, sessionId: session.id)
         return OrchestratorToolResult(text: "Closed \(Self.title(session)) on \(hub.name).")
+    }
+
+    /// Tek tuş (karar 155): aynanın klavye yoluyla ham bayt olarak gider.
+    private func pressKey(_ args: [String: Any]) throws -> OrchestratorToolResult {
+        let hub = try connectedHub(args)
+        let session = try resolveTerminal(args, hub: hub)
+        guard let key = (args["key"] as? String).flatMap(TerminalKey.init(rawValue:)) else {
+            throw ToolFailure("key must be one of: \(TerminalKey.allCases.map(\.rawValue).joined(separator: ", ")).")
+        }
+        controller.sendInput(hubId: hub.id, sessionId: session.id, data: Data(key.sequence.utf8))
+        return OrchestratorToolResult(text: "Pressed \(key.rawValue) in \(Self.title(session)) on \(hub.name).")
+    }
+
+    private func disconnectHub(_ args: [String: Any]) throws -> OrchestratorToolResult {
+        let hub = try resolveHub(args)
+        guard controller.linkState(hub.id) != .disconnected else {
+            return OrchestratorToolResult(text: "Not connected to \(hub.name).")
+        }
+        controller.disconnect(hubId: hub.id)
+        return OrchestratorToolResult(text: "Disconnected from \(hub.name). Its terminals keep running there.")
     }
 
     // MARK: - Çözümleme

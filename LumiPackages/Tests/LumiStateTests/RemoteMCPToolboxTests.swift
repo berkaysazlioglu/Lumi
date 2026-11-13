@@ -27,16 +27,21 @@ private final class ScriptedController: RemoteControllerServicing {
     var connectResult: RemoteHubLinkState = .connected
     private(set) var sent: [(String, String, Bool)] = []
     private(set) var started: [(String, RemoteSessionKind, String)] = []
+    private(set) var inputs: [(String, Data)] = []
+    private(set) var disconnected: [String] = []
 
     func linkState(_ hubId: String) -> RemoteHubLinkState { links[hubId] ?? .disconnected }
     func snapshot(_ hubId: String) -> RemoteHubSnapshot? { snapshots[hubId] }
     func configure(endpoint: RelayEndpoint?, identity: RemoteControllerIdentity) {}
     func stop() {}
     func connect(hubId: String, password: String?, remember: Bool) async { links[hubId] = connectResult }
-    func disconnect(hubId: String) {}
+    func disconnect(hubId: String) {
+        disconnected.append(hubId)
+        links[hubId] = .disconnected
+    }
     func hasRememberedPassword(hubId: String) async -> Bool { false }
     func terminalOutput(hubId: String, sessionId: String) -> AsyncStream<RemoteTerminalChunk> { AsyncStream { $0.finish() } }
-    func sendInput(hubId: String, sessionId: String, data: Data) {}
+    func sendInput(hubId: String, sessionId: String, data: Data) { inputs.append((sessionId, data)) }
     func startSession(hubId: String, checkoutPath: String, kind: RemoteSessionKind, prompt: String) async throws -> String? {
         started.append((checkoutPath, kind, prompt))
         return "cccccccc-3333"
@@ -140,5 +145,32 @@ struct RemoteMCPToolboxTests {
         let shell = await call(toolbox, RemoteMCPTools.startTerminal, ["hub": "Build Mac", "checkout_path": "/w/game", "kind": "shell", "prompt": "ignored"])
         #expect(!shell.isError)
         #expect(controller.started.last?.1 == .shell && controller.started.last?.2 == "")
+    }
+
+    // Karar 155, Faz 4: tek tuş ve bağlantıyı kesme.
+
+    @Test func pressKeySendsTheKeyBytesToTheTerminal() async {
+        let controller = ScriptedController()
+        let toolbox = RemoteMCPToolbox(controller: controller)
+        let esc = await call(toolbox, RemoteMCPTools.pressKey, ["hub": "Build Mac", "terminal_id": "aaaaaaaa", "key": "esc"])
+        let two = await call(toolbox, RemoteMCPTools.pressKey, ["hub": "Build Mac", "terminal_id": "aaaaaaaa", "key": "2"])
+        #expect(!esc.isError && !two.isError)
+        #expect(controller.inputs.map(\.0) == ["aaaaaaaa-1111", "aaaaaaaa-1111"])
+        #expect(controller.inputs.map(\.1) == [Data([0x1B]), Data("2".utf8)])
+        let unknown = await call(toolbox, RemoteMCPTools.pressKey, ["hub": "Build Mac", "terminal_id": "aaaaaaaa", "key": "f5"])
+        #expect(unknown.isError)
+        let offline = await call(toolbox, RemoteMCPTools.pressKey, ["hub": "Office", "terminal_id": "aaaaaaaa", "key": "esc"])
+        #expect(offline.isError)
+        #expect(controller.inputs.count == 2)
+    }
+
+    @Test func disconnectDropsTheHubLinkOnce() async {
+        let controller = ScriptedController()
+        let toolbox = RemoteMCPToolbox(controller: controller)
+        let done = await call(toolbox, RemoteMCPTools.disconnectHub, ["hub": "build mac"])
+        #expect(!done.isError && done.text.contains("Disconnected from Build Mac"))
+        let again = await call(toolbox, RemoteMCPTools.disconnectHub, ["hub": "Build Mac"])
+        #expect(again.text.contains("Not connected"))
+        #expect(controller.disconnected == ["hub-build"])
     }
 }

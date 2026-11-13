@@ -2,7 +2,7 @@ import Foundation
 import LumiKit
 
 /// `LumiTerminalTools`'un yürütücüsü (karar 155): bu Mac'teki terminalleri
-/// listeler, okur, açar, mesaj gönderir, keser ve kapatır. Orchestrator'ın
+/// listeler, okur, açar, mesaj gönderir, tuş basar ve kapatır. Orchestrator'ın
 /// toolbox'ından farkı her sağlayıcıyla çalışması ve izleme listesine
 /// dokunmamasıdır; onay kapısı Claude Code'un kendi araç izni sorusudur.
 @MainActor
@@ -51,7 +51,7 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
             case LumiTerminalTools.readTerminal: return try await readTerminal(args)
             case LumiTerminalTools.startTerminal: return try startTerminal(args)
             case LumiTerminalTools.sendToTerminal: return try sendToTerminal(args)
-            case LumiTerminalTools.interruptTerminal: return try interruptTerminal(args)
+            case LumiTerminalTools.pressKey: return try pressKey(args)
             case LumiTerminalTools.closeTerminal: return try closeTerminal(args)
             default: return .failure("Unknown tool \(name).")
             }
@@ -160,7 +160,7 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
         }
     }
 
-    // MARK: - send_to_terminal / interrupt_terminal / close_terminal
+    // MARK: - send_to_terminal / press_key / close_terminal
 
     private func sendToTerminal(_ args: [String: Any]) throws -> OrchestratorToolResult {
         let meta = try terminal(args)
@@ -184,10 +184,13 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
         )
     }
 
-    private func interruptTerminal(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func pressKey(_ args: [String: Any]) throws -> OrchestratorToolResult {
         let meta = try terminal(args)
-        guard terminals.interrupt(meta.id) else { throw LumiToolFailure("Writing to \"\(meta.displayTitle)\" failed.") }
-        return OrchestratorToolResult(text: "Pressed Esc in \"\(meta.displayTitle)\".")
+        guard let key = LumiToolSupport.string(args, "key").flatMap(TerminalKey.init(rawValue:)) else {
+            throw LumiToolFailure("key must be one of: \(TerminalKey.allCases.map(\.rawValue).joined(separator: ", ")).")
+        }
+        guard terminals.press(key, in: meta.id) else { throw LumiToolFailure("Writing to \"\(meta.displayTitle)\" failed.") }
+        return OrchestratorToolResult(text: "Pressed \(key.rawValue) in \"\(meta.displayTitle)\".")
     }
 
     private func closeTerminal(_ args: [String: Any]) throws -> OrchestratorToolResult {
