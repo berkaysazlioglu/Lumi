@@ -5,8 +5,9 @@ import LumiState
 import LumiUI
 import SwiftUI
 
-/// Prompt kütüphanesi (karar 152): sol paneldeki Prompts satırının route'u,
-/// etiket düzenleyicisi + silme onayı overlay'leri ve canlı yakalama.
+/// Prompt kütüphanesi (karar 152) ve Chats sekmesi (karar 153): sol paneldeki
+/// Prompts satırının iki sekmeli route'u, etiket düzenleyicisi + silme onayı
+/// overlay'leri ve canlı yakalama.
 ///
 /// Yakalama hook olaylarını dinler ama prompt'u hook gövdesinden ALMAZ: olay
 /// yalnız "bu oturumda yeni bir tur var" sinyalidir, store prompt'u oturumun
@@ -19,16 +20,25 @@ final class PromptsFeatureAssembly: FeatureAssembly, ShellContributing {
     /// `build`'den önce nil — kabuk kaydı testlerde `build` olmadan da kurulur,
     /// bu yüzden descriptor'lar store'u çağrı anında ve zayıf okur.
     private(set) var prompts: PromptLibraryStore?
+    /// Karar 153: Chats sekmesi — prompt'ların okunduğu Claude sohbetleri.
+    private(set) var chats: PromptChatStore?
     private var services: (any ServiceRegistry)?
     private let hookConsumer = EventConsumer(label: "prompts.hooks")
 
     func build(services: any ServiceRegistry, shared: SharedStores) {
         self.services = services
         let config = services.config
-        prompts = PromptLibraryStore(
+        let library = PromptLibraryStore(
             persistence: services.promptLibrary,
             source: services.promptSource,
             tagger: services.promptTagger,
+            toasts: shared.toasts,
+            roots: { Self.projectRoots(in: await config.config()) }
+        )
+        prompts = library
+        chats = PromptChatStore(
+            service: services.promptChats,
+            library: library,
             toasts: shared.toasts,
             roots: { Self.projectRoots(in: await config.config()) }
         )
@@ -53,8 +63,10 @@ final class PromptsFeatureAssembly: FeatureAssembly, ShellContributing {
             title: section.title,
             icon: section.icon,
             makeView: { [weak self] _ in
-                guard let store = self?.prompts else { return AnyView(TasksRouteView(section: section)) }
-                return AnyView(PromptsScreen(store: store))
+                guard let store = self?.prompts, let chats = self?.chats else {
+                    return AnyView(TasksRouteView(section: section))
+                }
+                return AnyView(PromptsScreen(store: store, chats: chats))
             }
         ))
         registries.toolbar.register(ToolbarItemDescriptor(
@@ -70,6 +82,14 @@ final class PromptsFeatureAssembly: FeatureAssembly, ShellContributing {
         registerOverlay(.promptDeletion, into: registries, isPresented: { $0.pendingDeletion != nil }) {
             AnyView(PromptDeletionDialog(store: $0))
         }
+        registries.overlays.register(OverlayDescriptor(
+            id: .promptChatDeletion,
+            isPresented: { [weak self] _ in self?.chats?.pendingDeletion != nil },
+            makeView: { [weak self] in
+                guard let chats = self?.chats else { return AnyView(EmptyView()) }
+                return AnyView(PromptChatDeletionDialog(store: chats))
+            }
+        ))
     }
 
     private func registerOverlay(

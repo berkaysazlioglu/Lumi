@@ -112,6 +112,8 @@ public protocol ServiceRegistry: AnyObject {
     var promptLibrary: any PromptLibraryPersisting { get }
     var promptSource: any PromptSourceReading { get }
     var promptTagger: any PromptTagging { get }
+    /// Karar 153: Claude sohbetlerinin (transcript dosyaları) listesi ve silinmesi.
+    var promptChats: any PromptChatManaging { get }
 
     /// Sağlayıcı başına kullanım servisi (karar 32). Sözlük yerine fonksiyon:
     /// yeni sağlayıcı eklendiğinde çağıranlar `nil` ele almak zorunda kalmaz.

@@ -12,28 +12,42 @@ public actor ClaudePromptSourceService: PromptSourceReading {
     private let home: URL
     private let environment: [String: String]
     private let managedWorkspaceRoot: String
-    private let fileManager = FileManager.default
+    let fileManager = FileManager.default
+    /// Claude Code'un oturum başına geçici dizinlerinin kökü
+    /// (`/private/tmp/claude-<uid>/<proje>/<oturum>/` — scratchpad, görevler).
+    let temporaryRoot: URL
+    /// `true`: silinen sohbet dosyaları çöp kutusuna taşınır; testler kalıcı siler.
+    let usesTrash: Bool
+    let isProcessAlive: @Sendable (Int32) -> Bool
     /// Oturum başına son taramanın kaldığı bayt (canlı yakalama artımlıdır).
-    private var resumeOffsets: [String: Int] = [:]
+    var resumeOffsets: [String: Int] = [:]
     /// Oturum kimliği → transcript yolu (bir kez bulunur).
-    private var transcriptPaths: [String: URL] = [:]
+    var transcriptPaths: [String: URL] = [:]
+    /// Sohbet listesi önbelleği: transcript değişmediyse yeniden taranmaz.
+    var chatSummaries: [String: ChatSummary] = [:]
 
-    private static let transcriptExtension = "jsonl"
-    private static let historyFileName = "history.jsonl"
+    static let transcriptExtension = "jsonl"
+    static let historyFileName = "history.jsonl"
     private static let pasteCacheDirectory = "paste-cache"
 
     public init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        managedWorkspaceRoot: String = WorkspaceService.defaultRoot.path
+        managedWorkspaceRoot: String = WorkspaceService.defaultRoot.path,
+        temporaryRoot: URL = URL(fileURLWithPath: "/private/tmp/claude-\(getuid())"),
+        usesTrash: Bool = true,
+        isProcessAlive: @escaping @Sendable (Int32) -> Bool = ClaudePromptSourceService.processExists
     ) {
         self.home = home
         self.environment = environment
         self.managedWorkspaceRoot = managedWorkspaceRoot
+        self.temporaryRoot = temporaryRoot
+        self.usesTrash = usesTrash
+        self.isProcessAlive = isProcessAlive
     }
 
-    private var claudeRoot: URL { AgentDataRoots(home: home, environment: environment).claude }
-    private var projectsRoot: URL { claudeRoot.appendingPathComponent("projects") }
+    var claudeRoot: URL { AgentDataRoots(home: home, environment: environment).claude }
+    var projectsRoot: URL { claudeRoot.appendingPathComponent("projects") }
 
     // MARK: - Toplu yükleme
 
@@ -115,7 +129,7 @@ public actor ClaudePromptSourceService: PromptSourceReading {
         )
     }
 
-    private func makeResolver(roots: [PromptProjectRoot]) -> PromptProjectResolver {
+    func makeResolver(roots: [PromptProjectRoot]) -> PromptProjectResolver {
         let fileManager = fileManager
         return PromptProjectResolver(roots: roots, managedWorkspaceRoot: managedWorkspaceRoot) { directory in
             PromptProjectResolver.vcsMarkers.contains {
@@ -126,7 +140,7 @@ public actor ClaudePromptSourceService: PromptSourceReading {
 
     /// Her proje dizininin ÜST düzey transcript'leri — alt ajan zincirleri
     /// (`<oturum>/subagents/`) kullanıcının yazdığı prompt taşımaz.
-    private func transcriptFiles() -> [URL] {
+    func transcriptFiles() -> [URL] {
         let projects = (try? fileManager.contentsOfDirectory(
             at: projectsRoot, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
         )) ?? []

@@ -6,37 +6,79 @@ public extension OverlayID {
     /// Karar 152: etiket kümesi düzenleyicisi ve toplu silme onayı.
     static let promptTags = OverlayID("promptTags")
     static let promptDeletion = OverlayID("promptDeletion")
+    /// Karar 153: sohbet silme onayı.
+    static let promptChatDeletion = OverlayID("promptChatDeletion")
 }
 
-/// Prompts route'unun gövdesi (karar 152): kullanıcının Claude'a yazdığı
-/// prompt'ların kütüphanesi — yakalama anahtarı, toplu yükleme, filtreler,
-/// silme ve haiku ile etiketleme.
+/// Prompts route'unun gövdesi (karar 152, karar 153): iki sekme.
+///
+/// `Prompts` — kullanıcının Claude'a yazdığı prompt'ların kütüphanesi (yakalama,
+/// toplu yükleme, filtreler, silme, haiku ile etiketleme). `Chats` — o
+/// prompt'ların okunduğu Claude sohbetleri (transcript dosyaları); buradan
+/// silmek sohbeti diskten kaldırır. Son seçilen sekme hatırlanır.
 public struct PromptsScreen: View {
     let store: PromptLibraryStore
+    let chats: PromptChatStore
 
-    public init(store: PromptLibraryStore) {
+    public init(store: PromptLibraryStore, chats: PromptChatStore) {
         self.store = store
+        self.chats = chats
     }
+
+    private static var tabSwitchWidth: CGFloat { Theme.scaled(190) }
 
     public var body: some View {
         Group {
-            if !store.isLoaded {
+            if store.isLoaded {
+                VStack(spacing: 0) {
+                    tabBar
+                    Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline)
+                    switch store.settings.selectedTab {
+                    case .prompts: promptsTab
+                    case .chats: PromptChatsView(store: chats)
+                    }
+                }
+            } else {
+                // Seçili sekme ayarlarla birlikte gelir; yüklenmeden çizmek
+                // yanlış sekmeyi bir an gösterirdi.
                 ProgressView()
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if store.isEmpty {
-                PromptsEmptyState(store: store)
-            } else {
-                VStack(spacing: 0) {
-                    PromptsHeaderBar(store: store)
-                    Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline)
-                    PromptListView(store: store)
-                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.bgDeep)
         .task { await store.load() }
+    }
+
+    private var tabBar: some View {
+        HStack {
+            SegmentedModeSwitch(
+                options: PromptLibraryTab.allCases,
+                selection: Binding(
+                    get: { store.settings.selectedTab },
+                    set: { store.selectTab($0) }
+                ),
+                title: \.title,
+                accessibilityLabel: "Section"
+            )
+            .frame(width: Self.tabSwitchWidth)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.vertical, Theme.Spacing.md)
+        .background(Theme.bgSurface)
+    }
+
+    @ViewBuilder
+    private var promptsTab: some View {
+        if store.isEmpty {
+            PromptsEmptyState(store: store)
+        } else {
+            PromptsHeaderBar(store: store)
+            Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline)
+            PromptListView(store: store)
+        }
     }
 }
 

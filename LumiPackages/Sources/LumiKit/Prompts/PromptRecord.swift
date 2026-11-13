@@ -125,9 +125,12 @@ public struct PromptLibrarySettings: Sendable, Equatable {
     /// Açıkken Lumi terminallerindeki Claude'a yazılan her prompt yakalanır.
     public var captureEnabled: Bool
     public var tags: [PromptTag]
+    /// Ekranın son seçilen sekmesi (karar 153).
+    public var selectedTab: PromptLibraryTab
 
-    public init(captureEnabled: Bool = false, tags: [PromptTag] = []) {
+    public init(captureEnabled: Bool = false, tags: [PromptTag] = [], selectedTab: PromptLibraryTab = .prompts) {
         self.captureEnabled = captureEnabled
         self.tags = tags
+        self.selectedTab = selectedTab
     }
 }
