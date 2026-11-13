@@ -108,7 +108,7 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
             body: draft.body,
             project: draft.projectKey.flatMap { key in projects.first { $0.key == key } ?? TaskProjectRef(key: key) },
             priority: draft.priority,
-            assignee: draft.assignee
+            assignees: draft.assignees
         )
         nextID += 1
         tasks.append(item)
@@ -187,13 +187,13 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
                 - Optimistic update, reverted on failure
                 - Keep the card's position stable while the request is in flight
                 """,
-                project: lumi, priority: .high, labels: ["ui", "tasks"], assignee: me, dueDate: ahead(2),
+                project: lumi, priority: .high, labels: ["ui", "tasks"], assignees: [me, ada], dueDate: ahead(2),
                 url: URL(string: "https://example.com/tasks/DEMO-1"), images: images
             ),
             TaskItem(
                 id: "DEMO-2", title: "Rate limit the public tasks endpoint", status: .todo, updatedAt: ago(5),
                 body: "Return `429` with `Retry-After` when a token exceeds 60 requests/minute.",
-                project: api, priority: .urgent, labels: ["security"], assignee: linus
+                project: api, priority: .urgent, labels: ["security"], assignees: [linus, grace, me]
             ),
             TaskItem(
                 id: "DEMO-3", title: "Token rotation endpoint", status: .todo, updatedAt: ago(20),
@@ -202,22 +202,22 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
             ),
             TaskItem(
                 id: "DEMO-4", title: "Pricing page copy review", status: Status.designReview, updatedAt: ago(3),
-                project: web, priority: .low, labels: ["copy"], assignee: grace,
+                project: web, priority: .low, labels: ["copy"], assignees: [grace],
                 url: URL(string: "https://example.com/tasks/DEMO-4"), images: Array(images.prefix(1))
             ),
             TaskItem(
                 id: "DEMO-5", title: "Paginate GET /tasks", status: Status.codeReview, updatedAt: ago(7),
                 body: "Cursor based: `?cursor=&limit=` → `{ tasks, nextCursor }`.",
-                project: api, priority: .high, labels: ["protocol"], assignee: me
+                project: api, priority: .high, labels: ["protocol"], assignees: [me]
             ),
             TaskItem(
                 id: "DEMO-6", title: "Empty state illustration", status: .todo, updatedAt: ago(30),
-                project: web, priority: TaskPriority.none, assignee: ada
+                project: web, priority: TaskPriority.none, assignees: [ada]
             ),
             TaskItem(
                 id: "DEMO-7", title: "Investigate flaky orchestrator test", status: .inProgress, updatedAt: ago(2),
                 body: "Fails roughly 1 in 20 runs on CI. Probably a fixed sleep somewhere.",
-                project: lumi, priority: .medium, labels: ["ci"], assignee: ada
+                project: lumi, priority: .medium, labels: ["ci"], assignees: [ada]
             ),
             TaskItem(
                 id: "DEMO-8", title: "Status came back as \"blocked\"", status: TaskStatus("blocked"), updatedAt: ago(9),
@@ -231,7 +231,7 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
             TaskItem(
                 id: "DEMO-10", title: "Retry failed webhook deliveries", status: Status.qa, updatedAt: ago(4),
                 body: "Exponential backoff, five attempts. Needs a run against the staging queue.",
-                project: api, priority: .medium, labels: ["reliability"], assignee: grace
+                project: api, priority: .medium, labels: ["reliability"], assignees: [grace]
             ),
             TaskItem(
                 id: "DEMO-11", title: "SOAP export", status: Status.wontDo, updatedAt: ago(50),
@@ -251,7 +251,7 @@ public actor DemoTaskProvider: TaskProviding, TaskProviderSimulating {
                 id: "DEMO-\(items.count + 1)", title: title, status: .done,
                 updatedAt: ago(Double(24 + offset * 11)),
                 project: offset.isMultiple(of: 2) ? api : lumi,
-                assignee: [me, ada, linus, grace][offset % 4]
+                assignees: [[me, ada, linus, grace][offset % 4]]
             ))
         }
         return items

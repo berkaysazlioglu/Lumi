@@ -147,21 +147,24 @@ public struct NewTaskOverlay: View {
 
     private var assigneeMenu: some View {
         let options = form.map { store.assignOptions(for: $0.source) } ?? []
-        let selected = form?.assignee
+        let selected = form?.assignees ?? []
+        let meID = info?.me?.id
         return TaskMenuButton(items: {
             var items: [PopoverMenu.Item] = options.map { option in
-                .toggle(option.title, isOn: option.user.id == selected?.id) { store.newTaskForm?.assignee = option.user }
+                .toggle(option.title, isOn: selected.contains { $0.id == option.user.id }) {
+                    store.toggleNewTaskAssignee(option.user)
+                }
             }
             items.append(.divider)
-            items.append(.toggle("Unassigned", isOn: selected == nil) { store.newTaskForm?.assignee = nil })
+            items.append(.toggle("Unassigned", isOn: selected.isEmpty) { store.newTaskForm?.assignees = [] })
             return items
         }) {
-            if let selected {
-                TaskAvatar(user: selected, isMe: selected.id == info?.me?.id)
-                Text(selected.id == info?.me?.id ? "You" : selected.name).font(Theme.Typography.labelMono)
-            } else {
+            if selected.isEmpty {
                 Image(systemName: "person").font(Theme.Typography.ui(.label)).accessibilityHidden(true)
-                Text("Assignee").font(Theme.Typography.labelMono)
+                Text(info?.allowsMultipleAssignees == true ? "Assignees" : "Assignee").font(Theme.Typography.labelMono)
+            } else {
+                TaskAvatarStack(users: selected, meID: meID)
+                Text(TaskPresentation.assigneesTitle(selected, meID: meID)).font(Theme.Typography.labelMono)
             }
         }
     }

@@ -23,8 +23,8 @@ struct TaskRowView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    if let assignee = task.assignee {
-                        TaskAvatarView(user: assignee, isMe: assignee.id == me?.id)
+                    if !task.assignees.isEmpty {
+                        TaskAvatarStack(users: task.assignees, meID: me?.id)
                             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                     }
                 }
@@ -241,6 +241,30 @@ struct TaskAvatarView: View {
             .background(isMe ? LumiPalette.accent : LumiPalette.elevated, in: Circle())
             .foregroundStyle(isMe ? .white : .secondary)
             .accessibilityLabel(isMe ? "Assigned to you" : "Assigned to \(user.name)")
+    }
+}
+
+/// Overlapping avatars of every assignee; more than `limit` shows `+N`.
+struct TaskAvatarStack: View {
+    let users: [TaskUserRef]
+    let meID: String?
+    var limit = 3
+
+    var body: some View {
+        HStack(spacing: -6) {
+            ForEach(users.prefix(limit)) { user in
+                TaskAvatarView(user: user, isMe: user.id == meID)
+                    .overlay(Circle().stroke(LumiPalette.background, lineWidth: 1.5))
+            }
+            if users.count > limit {
+                Text("+\(users.count - limit)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 9)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Assigned to " + users.map { $0.id == meID ? "you" : $0.name }.joined(separator: ", "))
     }
 }
 

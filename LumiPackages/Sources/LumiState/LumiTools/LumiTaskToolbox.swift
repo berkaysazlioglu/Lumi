@@ -144,12 +144,12 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
             tasks.setPriority(key, to: priority)
             changed.append("priority")
         }
-        if let raw = args["assignee"] as? String {
+        if let assignees = try assigneeChange(args, current: entry.item.assignees, in: key.source) {
             guard info?.canAssign == true else { throw LumiToolFailure("This source does not allow assigning from Lumi.") }
-            tasks.assign(key, to: try user(raw, in: key.source))
-            changed.append("assignee")
+            tasks.setAssignees(key, to: assignees)
+            changed.append("assignees")
         }
-        guard !changed.isEmpty else { throw LumiToolFailure("Nothing to change: give status, title, priority or assignee.") }
+        guard !changed.isEmpty else { throw LumiToolFailure("Nothing to change: give status, title, priority or assignees.") }
         let failuresBefore = tasks.failureLog.first?.id
         await tasks.flushAll()
         if let latest = tasks.failureLog.first, latest.id != failuresBefore, latest.source == key.source {
@@ -170,11 +170,14 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
             return value
         }
         let body = LumiToolSupport.string(args, "body")
+        let assignees = try people(args, "assignees", in: state.id) ?? []
+        if !assignees.isEmpty, !info.canAssign { throw LumiToolFailure("\"\(state.source.name)\" does not allow assigning from Lumi.") }
         let draft = TaskDraft(
             title: title,
             body: info.canWrite(.body) ? body : nil,
             status: try status(args, in: state.id) ?? tasks.catalog(of: state.id).defaultStatus.id,
-            priority: info.canWrite(.priority) && priority != TaskPriority.none ? priority : nil
+            priority: info.canWrite(.priority) && priority != TaskPriority.none ? priority : nil,
+            assignees: info.fittingAssignees(assignees)
         )
         switch await tasks.createTask(draft, in: state.id) {
         case .success(let key):
@@ -249,10 +252,30 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         return status
     }
 
-    /// `""` atamayı kaldırır; `me`, kimlik ya da ad.
-    private func user(_ raw: String, in source: TaskSourceID) throws -> TaskUser? {
+    /// `assignees` (bütün liste) / `add_assignees` / `remove_assignees` →
+    /// yeni liste; hiçbiri yoksa nil.
+    private func assigneeChange(_ args: [String: Any], current: [TaskUser], in source: TaskSourceID) throws -> [TaskUser]? {
+        let replacing = try people(args, "assignees", in: source)
+        let adding = try people(args, "add_assignees", in: source)
+        let removing = try people(args, "remove_assignees", in: source)
+        guard replacing != nil || adding != nil || removing != nil else { return nil }
+        let dropped = Set((removing ?? []).map(\.id))
+        return ((replacing ?? current) + (adding ?? [])).filter { !dropped.contains($0.id) }
+    }
+
+    private func people(_ args: [String: Any], _ key: String, in source: TaskSourceID) throws -> [TaskUser]? {
+        guard let value = args[key] else { return nil }
+        guard let list = value as? [Any] else { throw LumiToolFailure("\(key) must be an array of names or ids.") }
+        return try list.map { element in
+            guard let raw = element as? String else { throw LumiToolFailure("\(key) must be an array of names or ids.") }
+            return try user(raw, in: source)
+        }
+    }
+
+    /// `me`, kimlik ya da ad.
+    private func user(_ raw: String, in source: TaskSourceID) throws -> TaskUser {
         let needle = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return nil }
+        guard !needle.isEmpty else { throw LumiToolFailure("An empty name is not a user; pass assignees: [] to unassign.") }
         if needle.lowercased() == "me", let me = tasks.info(of: source)?.me { return me }
         let users = tasks.assignOptions(for: source).map(\.user)
         if let match = users.first(where: { $0.id == needle || $0.name.caseInsensitiveCompare(needle) == .orderedSame }) {
@@ -262,9 +285,13 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
     }
 
     private func matchesAssignee(_ entry: TaskEntry, _ needle: String) -> Bool {
-        guard let assignee = entry.item.assignee else { return needle == "unassigned" }
-        if needle == "me" { return assignee.id == tasks.info(of: entry.source)?.me?.id }
-        return assignee.id.lowercased() == needle || assignee.name.lowercased().contains(needle)
+        let assignees = entry.item.assignees
+        guard !assignees.isEmpty else { return needle == "unassigned" }
+        if needle == "me" {
+            guard let me = tasks.info(of: entry.source)?.me else { return false }
+            return entry.item.isAssigned(to: me.id)
+        }
+        return assignees.contains { $0.id.lowercased() == needle || $0.name.lowercased().contains(needle) }
     }
 
     // MARK: - Biçim
@@ -280,7 +307,7 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         ]
         if tasks.sources.count > 1, let name = tasks.state(of: entry.source)?.source.name { row["source"] = name }
         if let priority = item.priority, priority != .none { row["priority"] = priority.rawValue }
-        if let assignee = item.assignee { row["assignee"] = assignee.name }
+        if !item.assignees.isEmpty { row["assignees"] = item.assignees.map(\.name) }
         if let project = item.project { row["project"] = project.name ?? project.key }
         if !item.labels.isEmpty { row["labels"] = item.labels }
         if item.needsAttention { row["needsAttention"] = true }

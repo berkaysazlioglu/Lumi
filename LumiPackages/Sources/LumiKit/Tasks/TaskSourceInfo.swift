@@ -10,6 +10,9 @@ public enum TaskCapability: String, CaseIterable, Sendable, Hashable {
     case projects
     /// Lumi'nin ajan bağlantısını task üstünde saklama (Faz 3).
     case lumiMetadata
+    /// Task'e birden çok kişi atanabilir (`assignees` listesi, `assigneeIds`
+    /// yazımı) — beyan etmeyen kaynakta atama tek kişidir.
+    case multipleAssignees
 
     public var title: String {
         switch self {
@@ -18,6 +21,7 @@ public enum TaskCapability: String, CaseIterable, Sendable, Hashable {
         case .users: "User list"
         case .projects: "Project list"
         case .lumiMetadata: "Lumi metadata"
+        case .multipleAssignees: "Multiple assignees"
         }
     }
 }
@@ -107,6 +111,16 @@ public struct TaskSourceInfo: Sendable, Hashable {
     /// aday bulunmalı (`users` listesi ya da en azından `me`).
     public var canAssign: Bool {
         canWrite(.assignee) && (supports(.users) || me != nil)
+    }
+
+    /// Atama listesi mi tek kişi mi (`multipleAssignees`).
+    public var allowsMultipleAssignees: Bool { supports(.multipleAssignees) }
+
+    /// Kaynağın kabul edeceği atama listesi: tek atamalı kaynakta ilk kişi.
+    public func fittingAssignees(_ users: [TaskUser]) -> [TaskUser] {
+        var seen: Set<String> = []
+        let unique = users.filter { seen.insert($0.id).inserted }
+        return allowsMultipleAssignees ? unique : Array(unique.prefix(1))
     }
 
     /// Demo kaynağın "X yoksa" anahtarları için: beyanın bir kısmı kapatılmış

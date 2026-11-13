@@ -152,7 +152,7 @@ public struct StartTaskOverlay: View {
             VStack(spacing: Theme.Spacing.md) {
                 LumiToggleRow(title: "Move to In Progress", hint: "When the agent starts", isOn: $moveToInProgress)
                 if canAssignToMe(entry) {
-                    LumiToggleRow(title: "Assign to me", hint: "The task is currently \(entry.item.assignee.map { "assigned to \($0.name)" } ?? "unassigned")", isOn: $assignToMe)
+                    LumiToggleRow(title: "Assign to me", hint: assignHint(entry), isOn: $assignToMe)
                 }
             }
         }
@@ -198,7 +198,17 @@ public struct StartTaskOverlay: View {
 
     private func canAssignToMe(_ entry: TaskEntry) -> Bool {
         guard let info, info.canAssign, let me = info.me else { return false }
-        return entry.item.assignee?.id != me.id
+        return !entry.item.isAssigned(to: me.id)
+    }
+
+    /// Çoklu atamada kişi eklenir, tek atamada mevcut kişinin yerine geçer.
+    private func assignHint(_ entry: TaskEntry) -> String {
+        let assignees = entry.item.assignees
+        guard !assignees.isEmpty else { return "The task is currently unassigned" }
+        let names = TaskPresentation.assigneeNames(assignees, meID: nil)
+        return info?.allowsMultipleAssignees == true
+            ? "You join \(names)"
+            : "The task is currently assigned to \(names)"
     }
 
     private var canStart: Bool {

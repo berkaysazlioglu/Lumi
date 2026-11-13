@@ -118,7 +118,7 @@ struct TaskDetailView: View {
             }
         }
         Divider()
-        TaskPropertyRow("Assignee", icon: "person") { assignee(task) }
+        TaskPropertyRow(source?.allowsMultipleAssignees == true ? "Assignees" : "Assignee", icon: "person") { assignee(task) }
         if let project = task.project {
             Divider()
             TaskPropertyRow("Project", icon: "folder") { Text(project.displayName).foregroundStyle(.secondary) }
@@ -137,11 +137,29 @@ struct TaskDetailView: View {
 
     @ViewBuilder
     private func assignee(_ task: RemoteTask) -> some View {
-        let name = task.assignee.map { $0.id == source?.me?.id ? "You" : $0.name }
-        if let source, source.canAssign {
+        let name = Self.assigneesTitle(task.assignees, meID: source?.me?.id)
+        if let source, source.canAssign, source.allowsMultipleAssignees {
+            // Several people: each row adds or removes one.
+            Menu {
+                ForEach(source.assignOptions) { user in
+                    Button { model.toggleTaskAssignee(ref, user) } label: {
+                        if task.isAssigned(to: user.id) {
+                            Label(user.id == source.me?.id ? "You (\(user.name))" : user.name, systemImage: "checkmark")
+                        } else {
+                            Text(user.id == source.me?.id ? "You (\(user.name))" : user.name)
+                        }
+                    }
+                }
+                Divider()
+                Button("Unassign Everyone", role: .destructive) { model.setTaskAssignees(ref, to: []) }
+                    .disabled(task.assignees.isEmpty)
+            } label: {
+                TaskMenuLabel { assigneeLabel(task, name: name) }
+            }
+        } else if let source, source.canAssign {
             Menu {
                 Picker("Assignee", selection: Binding(
-                    get: { task.assignee?.id ?? "" },
+                    get: { task.assignees.first?.id ?? "" },
                     set: { id in model.assignTask(ref, to: source.assignOptions.first { $0.id == id }) }
                 )) {
                     ForEach(source.assignOptions) { user in
@@ -159,10 +177,17 @@ struct TaskDetailView: View {
 
     @ViewBuilder
     private func assigneeLabel(_ task: RemoteTask, name: String?) -> some View {
-        if let assignee = task.assignee {
-            TaskAvatarView(user: assignee, isMe: assignee.id == source?.me?.id)
+        if !task.assignees.isEmpty {
+            TaskAvatarStack(users: task.assignees, meID: source?.me?.id)
         }
         Text(name ?? "Unassigned")
+    }
+
+    /// `You`, `Ada`, `Ada +2`; nil when unassigned.
+    static func assigneesTitle(_ users: [TaskUserRef], meID: String?) -> String? {
+        guard let first = users.first else { return nil }
+        let name = first.id == meID ? "You" : first.name
+        return users.count > 1 ? "\(name) +\(users.count - 1)" : name
     }
 
     // MARK: - Agent
@@ -245,8 +270,8 @@ struct TaskDetailView: View {
                     .disabled(status.id == task.status)
                 }
             }
-            if let source, source.canAssign, let me = source.me, task.assignee?.id != me.id {
-                Button { model.assignTask(ref, to: me) } label: {
+            if let source, source.canAssign, let me = source.me, !task.isAssigned(to: me.id) {
+                Button { model.addTaskAssignee(ref, me) } label: {
                     Label("Assign to Me", systemImage: "person.crop.circle.badge.checkmark")
                 }
             }

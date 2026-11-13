@@ -89,7 +89,7 @@ struct TaskDetailPanel: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             property("Status") { statusMenu }
             if info?.canRead(.assignee) == true {
-                property("Assignee") { assigneeMenu }
+                property(info?.allowsMultipleAssignees == true ? "Assignees" : "Assignee") { assigneeMenu }
             }
             if info?.canRead(.priority) == true {
                 property("Priority") { priorityMenu }
@@ -164,30 +164,34 @@ struct TaskDetailPanel: View {
         }
     }
 
+    /// Çoklu atamalı kaynakta satırlar işaretlenir/kaldırılır ve menü açık
+    /// kalır; tek atamalı kaynakta seçim kişiyi değiştirir.
     private var assigneeMenu: some View {
         let options = store.assignOptions(for: entry.source)
         let me = info?.me
+        let assignees = item.assignees
+        let key = entry.key
         return TaskMenuButton(items: {
             var items: [PopoverMenu.Item] = options.map { option in
-                .action(option.title, icon: option.user.id == item.assignee?.id ? "checkmark" : nil) {
-                    let key = entry.key
-                    store.assign(key, to: option.user)
+                let isOn = assignees.contains { $0.id == option.user.id }
+                if info?.allowsMultipleAssignees == true {
+                    return .toggle(option.title, isOn: isOn) { store.toggleAssignee(key, option.user) }
                 }
+                return .action(option.title, icon: isOn ? "checkmark" : nil) { store.assign(key, to: option.user) }
             }
             items.append(.divider)
-            items.append(.action("Unassigned", icon: item.assignee == nil ? "checkmark" : nil) {
-                let key = entry.key
-                store.assign(key, to: nil)
+            items.append(.action("Unassigned", icon: assignees.isEmpty ? "checkmark" : nil) {
+                store.setAssignees(key, to: [])
             })
             return items
         }, isEnabled: info?.canAssign == true) {
-            if let assignee = item.assignee {
-                TaskAvatar(user: assignee, isMe: assignee.id == me?.id)
-                Text(assignee.id == me?.id ? "You" : assignee.name)
+            if assignees.isEmpty {
+                Text("Unassigned").font(Theme.Typography.labelMono).foregroundStyle(Theme.textMuted)
+            } else {
+                TaskAvatarStack(users: assignees, meID: me?.id)
+                Text(TaskPresentation.assigneesTitle(assignees, meID: me?.id))
                     .font(Theme.Typography.labelMono)
                     .lineLimit(1)
-            } else {
-                Text("Unassigned").font(Theme.Typography.labelMono).foregroundStyle(Theme.textMuted)
             }
         }
         .help(info?.canAssign == true ? "Assign" : "This source doesn't allow assigning from Lumi")

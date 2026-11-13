@@ -38,11 +38,11 @@ public struct TaskFilter: Sendable, Hashable {
         switch assignee {
         case .anyone: break
         case .me:
-            guard let me, entry.item.assignee?.id == me.id else { return false }
+            guard let me, entry.item.isAssigned(to: me.id) else { return false }
         case .unassigned:
-            if entry.item.assignee != nil { return false }
+            if !entry.item.assignees.isEmpty { return false }
         case .user(let id):
-            if entry.item.assignee?.id != id { return false }
+            if !entry.item.isAssigned(to: id) { return false }
         }
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return true }

@@ -24,9 +24,37 @@ extension TasksStore {
         schedule(TaskPatch(status: status), for: key)
     }
 
+    /// Atananların tamamını yazar (`[]` boşaltır). Tek atamalı kaynakta
+    /// liste ilk kişiye iner.
+    public func setAssignees(_ key: TaskKey, to users: [TaskUser]) {
+        guard let info = info(of: key.source), info.canAssign, let current = entry(key) else { return }
+        let fitted = info.fittingAssignees(users)
+        guard fitted.map(\.id) != current.item.assignees.map(\.id) else { return }
+        schedule(TaskPatch(assignees: fitted), for: key)
+    }
+
+    /// Tek kişiye ata (ya da `nil` ile boşalt) — listenin yerine geçer.
     public func assign(_ key: TaskKey, to user: TaskUser?) {
-        guard info(of: key.source)?.canAssign == true else { return }
-        schedule(TaskPatch(assignee: user.map { .assign($0) } ?? .unassign), for: key)
+        setAssignees(key, to: user.map { [$0] } ?? [])
+    }
+
+    /// Seçicideki satıra tık: çoklu atamada kişiyi ekler/çıkarır, tek
+    /// atamada kişiyi atar (zaten atanmışsa boşaltır).
+    public func toggleAssignee(_ key: TaskKey, _ user: TaskUser) {
+        guard let info = info(of: key.source), let current = entry(key)?.item.assignees else { return }
+        let isAssigned = current.contains { $0.id == user.id }
+        if info.allowsMultipleAssignees {
+            setAssignees(key, to: isAssigned ? current.filter { $0.id != user.id } : current + [user])
+        } else {
+            setAssignees(key, to: isAssigned ? [] : [user])
+        }
+    }
+
+    /// Kişiyi atananlara katar: çoklu atamada diğerleri kalır, tek atamada
+    /// kişi yerine geçer (`Assign to me`).
+    public func addAssignee(_ key: TaskKey, _ user: TaskUser) {
+        guard let current = entry(key)?.item.assignees, !current.contains(where: { $0.id == user.id }) else { return }
+        setAssignees(key, to: info(of: key.source)?.allowsMultipleAssignees == true ? current + [user] : [user])
     }
 
     public func setPriority(_ key: TaskKey, to priority: TaskPriority) {

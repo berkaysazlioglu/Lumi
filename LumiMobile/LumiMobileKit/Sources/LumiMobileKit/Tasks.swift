@@ -230,6 +230,9 @@ public struct TaskSourceSummary: Decodable, Sendable, Equatable, Identifiable {
         definition(for: status)?.name ?? (status.rawValue.isEmpty ? "No status" : status.rawValue)
     }
 
+    /// A task can have several assignees (`multipleAssignees` capability).
+    public var allowsMultipleAssignees: Bool { capabilities.contains("multipleAssignees") }
+
     public var canCreate: Bool { capabilities.contains("create") && phase == .ready }
     public func canRead(_ field: String) -> Bool { fields[field] != nil }
 
@@ -310,7 +313,9 @@ public struct RemoteTask: Decodable, Sendable, Equatable, Identifiable {
     public var status: RemoteTaskStatus
     public let priority: String?
     public let labels: [String]
-    public var assignee: TaskUserRef?
+    /// Every assignee in the source's order (Mac decision 157); at most one
+    /// on a source without `multipleAssignees`.
+    public var assignees: [TaskUserRef]
     public let project: ProjectRef?
     public let updatedAt: Double
     public let needsAttention: Bool
@@ -320,7 +325,7 @@ public struct RemoteTask: Decodable, Sendable, Equatable, Identifiable {
     public let agent: RemoteTaskAgent?
 
     public init(source: String, id: String, title: String, status: RemoteTaskStatus, priority: String? = nil,
-                labels: [String] = [], assignee: TaskUserRef? = nil, project: ProjectRef? = nil,
+                labels: [String] = [], assignees: [TaskUserRef] = [], project: ProjectRef? = nil,
                 updatedAt: Double = 0, needsAttention: Bool = false, imageCount: Int = 0, hasBody: Bool = false,
                 url: String? = nil, agent: RemoteTaskAgent? = nil) {
         self.source = source
@@ -329,7 +334,7 @@ public struct RemoteTask: Decodable, Sendable, Equatable, Identifiable {
         self.status = status
         self.priority = priority
         self.labels = labels
-        self.assignee = assignee
+        self.assignees = assignees
         self.project = project
         self.updatedAt = updatedAt
         self.needsAttention = needsAttention
@@ -342,8 +347,12 @@ public struct RemoteTask: Decodable, Sendable, Equatable, Identifiable {
     /// Unique across sources.
     public var key: TaskRef { TaskRef(source: source, id: id) }
 
+    public func isAssigned(to userID: String) -> Bool {
+        assignees.contains { $0.id == userID }
+    }
+
     private enum CodingKeys: String, CodingKey {
-        case source, id, title, status, priority, labels, assignee, project, updatedAt, needsAttention,
+        case source, id, title, status, priority, labels, assignee, assignees, project, updatedAt, needsAttention,
              imageCount, hasBody, url, agent
     }
 
@@ -355,7 +364,12 @@ public struct RemoteTask: Decodable, Sendable, Equatable, Identifiable {
         status = (try? c.decode(RemoteTaskStatus.self, forKey: .status)) ?? RemoteTaskStatus("")
         priority = try? c.decodeIfPresent(String.self, forKey: .priority)
         labels = (try? c.decodeIfPresent([String].self, forKey: .labels)) ?? []
-        assignee = try? c.decodeIfPresent(TaskUserRef.self, forKey: .assignee)
+        // Older Macs send only `assignee`.
+        if let list = try? c.decodeIfPresent([TaskUserRef].self, forKey: .assignees) {
+            assignees = list
+        } else {
+            assignees = (try? c.decodeIfPresent(TaskUserRef.self, forKey: .assignee)).flatMap { $0 }.map { [$0] } ?? []
+        }
         project = try? c.decodeIfPresent(ProjectRef.self, forKey: .project)
         updatedAt = (try? c.decodeIfPresent(Double.self, forKey: .updatedAt)) ?? 0
         needsAttention = (try? c.decodeIfPresent(Bool.self, forKey: .needsAttention)) ?? false
@@ -419,7 +433,7 @@ public enum TaskList {
             guard let placement = placement(task) else { return false }
             if !showClosed, placement.kind.isClosed { return false }
             if mineOnly {
-                guard let myID = me(task.source), task.assignee?.id == myID else { return false }
+                guard let myID = me(task.source), task.isAssigned(to: myID) else { return false }
             }
             return true
         }

@@ -148,11 +148,40 @@ final class LumiTasksHTTPProviderTests: XCTestCase {
         ])
         XCTAssertEqual(full?.needsAttention, false)
         XCTAssertEqual(full?.priority, .urgent)
-        XCTAssertNil(full?.assignee)
+        XCTAssertEqual(full?.assignees, [])
         XCTAssertEqual(full?.project?.repo, "git@github.com:a/b.git")
         XCTAssertEqual(full?.images.count, 1)
         XCTAssertEqual(full?.images.first?.width, 10)
         XCTAssertNotNil(full?.dueDate)
+    }
+
+    func testAssigneesListWinsOverSingleAssignee() {
+        let many = LumiTasksWire.task([
+            "id": "1", "title": "T", "status": "todo", "updatedAt": "2026-10-24T10:00:00Z",
+            "assignee": ["id": "ada", "name": "Ada"],
+            "assignees": [["id": "ada", "name": "Ada"], ["id": "linus"], ["id": "ada"], ["name": "no id"]],
+        ])
+        XCTAssertEqual(many?.assignees.map(\.id), ["ada", "linus"], "liste sırası korunur, tekrar ve kimliksiz düşer")
+        XCTAssertEqual(many?.assignees.last?.name, "linus", "adsız kişinin adı kimliğidir")
+
+        let one = LumiTasksWire.task([
+            "id": "2", "title": "T", "status": "todo", "updatedAt": "2026-10-24T10:00:00Z",
+            "assignee": ["id": "ada", "name": "Ada"],
+        ])
+        XCTAssertEqual(one?.assignees.map(\.id), ["ada"], "listesiz kaynak tek kişidir")
+    }
+
+    func testPatchAndCreateSendTheWholeListAndTheFirstPerson() {
+        let ada = TaskUser(id: "ada", name: "Ada")
+        let linus = TaskUser(id: "linus", name: "Linus")
+        let patch = LumiTasksWire.body(for: TaskPatch(assignees: [ada, linus]))
+        XCTAssertEqual(patch["assigneeIds"] as? [String], ["ada", "linus"])
+        XCTAssertEqual(patch["assigneeId"] as? String, "ada")
+
+        let draft = LumiTasksWire.body(for: TaskDraft(title: "T", assignees: [linus]))
+        XCTAssertEqual(draft["assigneeIds"] as? [String], ["linus"])
+        XCTAssertEqual(draft["assigneeId"] as? String, "linus")
+        XCTAssertNil(LumiTasksWire.body(for: TaskDraft(title: "T"))["assigneeIds"], "atanmamış taslak alanı göndermez")
     }
 
     // MARK: - Yazım
@@ -162,7 +191,7 @@ final class LumiTasksHTTPProviderTests: XCTestCase {
         transport.respond("PATCH", "/lumi/v1/tasks/a b", status: 200, json: [
             "id": "a b", "title": "T", "status": "done", "updatedAt": "2026-10-24T10:00:00Z",
         ])
-        let task = try await make(transport).update(taskID: "a b", patch: TaskPatch(status: .done, assignee: .unassign))
+        let task = try await make(transport).update(taskID: "a b", patch: TaskPatch(status: .done, assignees: []))
 
         XCTAssertEqual(task.status, .done)
         let request = transport.requests[0]
@@ -171,7 +200,8 @@ final class LumiTasksHTTPProviderTests: XCTestCase {
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any])
         XCTAssertEqual(body["status"] as? String, "done")
         XCTAssertTrue(body["assigneeId"] is NSNull)
-        XCTAssertEqual(body.count, 2)
+        XCTAssertEqual(body["assigneeIds"] as? [String], [])
+        XCTAssertEqual(body.count, 3)
     }
 
     func testDeleteAcceptsEmpty204() async throws {
@@ -328,6 +358,8 @@ final class TaskSourceCodecTests: XCTestCase {
         for capability in TaskCapability.allCases { XCTAssertTrue(text.contains("`\(capability.rawValue)`"), capability.rawValue) }
         for field in TaskField.allCases { XCTAssertTrue(text.contains("\"\(field.rawValue)\""), field.rawValue) }
         XCTAssertTrue(text.contains("LUMI_TASKS_TOKEN"))
+        XCTAssertTrue(text.contains("\"assignees\""))
+        XCTAssertTrue(text.contains("`assigneeIds`"))
         XCTAssertTrue(text.contains("nextCursor"))
         XCTAssertTrue(text.contains("assigneeId"))
         XCTAssertTrue(text.contains("thumbnailUrl"))

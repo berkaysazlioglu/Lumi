@@ -307,8 +307,8 @@ struct TaskCardView: View {
                     .foregroundStyle(Theme.textMuted)
                     .labelStyle(.titleAndIcon)
             }
-            if info?.canRead(.assignee) == true, let assignee = item.assignee {
-                TaskAvatar(user: assignee, isMe: assignee.id == info?.me?.id)
+            if info?.canRead(.assignee) == true, !item.assignees.isEmpty {
+                TaskAvatarStack(users: item.assignees, meID: info?.me?.id)
             }
         }
     }

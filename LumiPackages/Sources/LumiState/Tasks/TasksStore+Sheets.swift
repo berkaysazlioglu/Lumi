@@ -41,7 +41,7 @@ public struct NewTaskForm: Sendable {
     public var status: TaskStatus = .todo
     public var projectKey: String?
     public var priority: TaskPriority = .none
-    public var assignee: TaskUser?
+    public var assignees: [TaskUser] = []
     public var isSubmitting = false
 
     public init(source: TaskSourceID) {
@@ -229,7 +229,19 @@ extension TasksStore {
         newTaskForm?.status = (target.first(of: kind) ?? target.defaultStatus).id
         newTaskForm?.source = id
         newTaskForm?.projectKey = nil
-        newTaskForm?.assignee = nil
+        newTaskForm?.assignees = []
+    }
+
+    /// Yeni task formunda kişi seçimi: çoklu atamada ekler/çıkarır, tek
+    /// atamada seçer (seçiliyse boşaltır).
+    public func toggleNewTaskAssignee(_ user: TaskUser) {
+        guard let form = newTaskForm else { return }
+        let isSelected = form.assignees.contains { $0.id == user.id }
+        if info(of: form.source)?.allowsMultipleAssignees == true {
+            newTaskForm?.assignees = isSelected ? form.assignees.filter { $0.id != user.id } : form.assignees + [user]
+        } else {
+            newTaskForm?.assignees = isSelected ? [] : [user]
+        }
     }
 
     public func submitNewTask() async {
@@ -246,7 +258,7 @@ extension TasksStore {
             status: form.status,
             projectKey: info.canWrite(.project) ? form.projectKey : nil,
             priority: info.canWrite(.priority) && form.priority != .none ? form.priority : nil,
-            assignee: info.canAssign ? form.assignee : nil
+            assignees: info.canAssign ? info.fittingAssignees(form.assignees) : []
         )
         switch await create(draft, in: form.source, provider: provider) {
         case .success(let key):

@@ -195,8 +195,8 @@ struct TasksView: View {
                 .disabled(status.id == task.status)
             }
         }
-        if let source, source.canAssign, let me = source.me, task.assignee?.id != me.id {
-            Button { model.assignTask(task.key, to: me) } label: { Label("Assign to Me", systemImage: "person.crop.circle.badge.checkmark") }
+        if let source, source.canAssign, let me = source.me, !task.isAssigned(to: me.id) {
+            Button { model.addTaskAssignee(task.key, me) } label: { Label("Assign to Me", systemImage: "person.crop.circle.badge.checkmark") }
         }
         if let terminal = task.agent?.terminalId {
             Button { openSession(terminal) } label: { Label("Open Chat", systemImage: "bubble.left.and.text.bubble.right") }

@@ -151,8 +151,8 @@ public actor DemoRelayClient: RelayClienting {
             reply(id, ok: true)
         case let .taskMove(_, taskId, status):
             replyTask(id, ok: taskBoard.move(taskId, to: status))
-        case let .taskAssign(_, taskId, userId):
-            replyTask(id, ok: taskBoard.assign(taskId, to: userId))
+        case let .taskAssign(_, taskId, userIds):
+            replyTask(id, ok: taskBoard.assign(taskId, to: userIds))
         case let .taskCreate(_, title, status):
             let created = taskBoard.create(title: title, status: status, nowMs: nowMs)
             replyTask(id, ok: true, data: ["taskId": created])

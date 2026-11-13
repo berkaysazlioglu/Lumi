@@ -121,7 +121,7 @@ enum LumiTasksWire {
             project: project(object["project"]),
             priority: (object["priority"] as? String).flatMap(TaskPriority.init(rawValue:)),
             labels: (object["labels"] as? [Any] ?? []).compactMap { $0 as? String },
-            assignee: user(object["assignee"]),
+            assignees: assignees(object),
             dueDate: day(object["dueDate"]),
             url: (object["url"] as? String).flatMap(URL.init(string:)),
             images: (object["images"] as? [Any] ?? []).compactMap(image),
@@ -133,6 +133,15 @@ enum LumiTasksWire {
         guard let object = json as? [String: Any], let id = string(object["id"]), !id.isEmpty else { return nil }
         let name = (object["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id
         return TaskUser(id: id, name: name, email: object["email"] as? String)
+    }
+
+    /// `assignees` listesi (çoklu atama) varsa o, yoksa tek `assignee`.
+    static func assignees(_ object: [String: Any]) -> [TaskUser] {
+        if let list = object["assignees"] as? [Any] {
+            var seen: Set<String> = []
+            return list.compactMap(user).filter { seen.insert($0.id).inserted }
+        }
+        return user(object["assignee"]).map { [$0] } ?? []
     }
 
     static func project(_ json: Any?) -> TaskProjectRef? {
@@ -160,11 +169,7 @@ enum LumiTasksWire {
         if let status = patch.status { body["status"] = status.rawValue }
         if let title = patch.title { body["title"] = title }
         if let priority = patch.priority { body["priority"] = priority.rawValue }
-        switch patch.assignee {
-        case .assign(let user): body["assigneeId"] = user.id
-        case .unassign: body["assigneeId"] = NSNull()
-        case nil: break
-        }
+        if let assignees = patch.assignees { putAssignees(assignees, in: &body) }
         return body
     }
 
@@ -173,8 +178,17 @@ enum LumiTasksWire {
         if let value = draft.body { body["body"] = value }
         if let value = draft.projectKey { body["projectKey"] = value }
         if let value = draft.priority { body["priority"] = value.rawValue }
-        if let value = draft.assignee { body["assigneeId"] = value.id }
+        if !draft.assignees.isEmpty { putAssignees(draft.assignees, in: &body) }
         return body
+    }
+
+    /// Liste her zaman iki biçimde gider: `assigneeIds` (bütün liste — çoklu
+    /// atamalı kaynak bunu okur) ve `assigneeId` (ilk kişi ya da `null` — tek
+    /// atamalı kaynak bunu okur). İkisi birlikteyse `assigneeIds` kazanır
+    /// (protokol metni); tek atamalı kaynakta store listeyi bire indirir.
+    private static func putAssignees(_ users: [TaskUser], in body: inout [String: Any]) {
+        body["assigneeIds"] = users.map(\.id)
+        body["assigneeId"] = users.first.map { $0.id as Any } ?? NSNull()
     }
 
     // MARK: - Hata zarfı

@@ -21,7 +21,7 @@ Protokolün **tek kaynağı** `LumiKit/Tasks/TaskSetupPrompt.swift`'teki metindi
 
 Discovery ayrıca isteğe bağlı `statuses` durum kataloğunu taşır (§3a); yoksa dört varsayılan durum. Lumi her istekte `Lumi-Tasks-Statuses: catalog` başlığını gönderir.
 
-Task: zorunlu `id`, `title`, `status` (kataloğun bir `id`'si; katalogsuz kaynakta `todo | in_progress | in_review | done`), `updatedAt`; opsiyonel `createdAt`, `body`, `project {key,name,repo}`, `priority`, `labels`, `assignee {id,name,email}`, `dueDate`, `url`, `images [{url,thumbnailUrl,name,width,height}]`, `lumi` (opak). Hata zarfı `{ "error": { "code", "message" } }`; token `Authorization: Bearer`, sunucuda `LUMI_TASKS_TOKEN`.
+Task: zorunlu `id`, `title`, `status` (kataloğun bir `id`'si; katalogsuz kaynakta `todo | in_progress | in_review | done`), `updatedAt`; opsiyonel `createdAt`, `body`, `project {key,name,repo}`, `priority`, `labels`, `assignee {id,name,email}`, `assignees [{id,name,email}]` (yalnız `multipleAssignees`), `dueDate`, `url`, `images [{url,thumbnailUrl,name,width,height}]`, `lumi` (opak). Hata zarfı `{ "error": { "code", "message" } }`; token `Authorization: Bearer`, sunucuda `LUMI_TASKS_TOKEN`.
 
 ## 2. Katmanlar
 
@@ -65,6 +65,20 @@ Kaynak kendi durumlarını yayınlar, Lumi yalnız **türlerini** bilir: `status
 - **Board** `TaskBoard.ColumnKey`: tek kaynakta `.status(id)`, birleşik görünümde `.kind(tür)`; bırakma `TaskBoard.status(for:in:)` ile kaynağın durumuna çözülür, çözülemezse reddedilir.
 - **Geriye uyum iki yönlü:** katalogsuz sunucu legacy kataloğu alır; başlığı görmeyen sunucu eski Lumi'ler için katlamayı sürdürebilir. Telefon snapshot'ı katalogu `sources[].statuses` olarak taşır; eski telefonun dört değeri Mac'te çevrilir.
 - **Verify:** `Status catalog` adımı (legacy → bilgi, bozuk kayıt → uyarı, kullanılamayan katalog → hata); durum yazma testi kaynağın ilk `in_review` durumunu (yoksa farklı bir açık durumu) yazar.
+
+## 3b. Çoklu atama (karar 157)
+
+Bir task'e birden çok kişi atanabilen kaynak `capabilities`'e `multipleAssignees` ekler; ayrı bir alan beyanı yoktur, okuma/yazma yetkisi yine `fields.assignee`'dir.
+
+| | Tek atamalı kaynak (varsayılan) | `multipleAssignees` |
+|---|---|---|
+| Task'te | `assignee` (`null` = atanmamış) | `assignees` (tam liste, kaynağın sırası, `[]` = atanmamış) + eski Lumi'ler için `assignee` = ilk kişi |
+| PATCH / POST | `assigneeId` (string ya da `null`) | `assigneeIds` (bütün listenin yerine geçer, `[]` boşaltır) |
+
+- **Tel katmanı durumsuzdur.** Lumi her yazımda ikisini birlikte gönderir: `assigneeIds` (liste) ve `assigneeId` (ilk kimlik ya da `null`). Çoklu kaynak `assigneeIds`'i, tek atamalı kaynak `assigneeId`'yi okur; tek atamalı kaynakta store listeyi zaten ilk kişiye indirmiştir (`TaskSourceInfo.fittingAssignees`). Okumada `assignees` varsa o kazanır, yoksa `assignee` tek kişilik listedir; tekrarlanan ve kimliksiz kişi atılır.
+- **Model** `TaskItem.assignees: [TaskUser]`, `TaskPatch.assignees: [TaskUser]?` (`nil` dokunma, `[]` boşalt), `TaskDraft.assignees`. Store kapıları: `setAssignees` (bütün liste), `assign` (tek kişi), `toggleAssignee` (çoklu atamada ekle/çıkar, tek atamada seç/boşalt), `addAssignee` (`Assign to me` — çoklu atamada diğerleri kalır, tek atamada yerine geçer).
+- **UI.** Kart ve liste satırı üst üste binen avatarlar (`TaskAvatarStack`, 3'ten fazlası `+N`), liste hücresi `Ada +2`; detay ve yeni task seçicisi çoklu kaynakta açık kalan işaretli satırlardır (`.toggle`), tek atamalı kaynakta seçim kişiyi değiştirir. Filtreler (`Assigned to Me`, kişi, `Unassigned`) atananlardan herhangi birine bakar.
+- **Telefon.** Snapshot task'e additive `assignees` ekler (`assignee` ilk kişi olarak kalır); `task_assign` additive `userIds` (bütün liste) alır, eski telefonun `userId`'si tek kişiye atar. Telefon `userIds` ile birlikte `userId`'yi (ilk kişi) de gönderir — eski Mac yalnız onu okur.
 
 ## 4. Okuma hoşgörülü, hata ayrıntılı
 
