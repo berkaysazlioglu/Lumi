@@ -152,15 +152,15 @@ struct TaskDetailPanel: View {
 
     private var statusMenu: some View {
         TaskMenuButton(items: {
-            TaskStatus.allCases.map { status in
-                .action(status.title, icon: TaskPresentation.icon(status), isEnabled: status != item.status || item.needsAttention) {
+            store.catalog(of: entry.source).statuses.map { status in
+                .action(status.name, icon: TaskPresentation.icon(status.kind), isEnabled: status.id != item.status || item.needsAttention) {
                     let key = entry.key
-                    store.move(key, to: status)
+                    store.move(key, to: status.id)
                 }
             }
         }) {
-            TaskStatusIcon(status: item.status)
-            Text(item.status.title).font(Theme.Typography.labelMono)
+            TaskStatusIcon(store.placement(of: entry))
+            Text(store.statusName(of: entry)).font(Theme.Typography.labelMono)
         }
     }
 

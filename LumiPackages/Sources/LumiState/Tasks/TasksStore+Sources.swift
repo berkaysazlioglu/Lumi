@@ -29,6 +29,7 @@ extension TasksStore {
                 )
             }
         }
+        collapsedColumns = await config.uiState().taskCollapsedColumns ?? [:]
         await restoreAgentLinks()
     }
 
@@ -113,7 +114,10 @@ extension TasksStore {
     /// Ajan prompt'u ve kopyalanan metin — kaynağın şablonu uygulanmış.
     public func agentPrompt(for key: TaskKey) -> String {
         guard let entry = entry(key) else { return "" }
-        return TaskAgentPrompt.make(task: entry.item, includeBody: info(of: key.source)?.canRead(.body) == true, template: template(of: key.source))
+        return TaskAgentPrompt.make(
+            task: entry.item, includeBody: info(of: key.source)?.canRead(.body) == true, template: template(of: key.source),
+            reviewStatus: reviewStatus(for: key.source)?.name
+        )
     }
 
     public func copyPrompt(for key: TaskKey) -> String {

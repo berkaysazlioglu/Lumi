@@ -58,25 +58,16 @@ public struct TasksScreen: View {
         } else {
             switch store.layout {
             case .board:
-                // Yükseklik GeometryReader'dan gelir: yatay kaydırma içinde
-                // dikey `containerRelativeFrame` en küçük yüksekliği o anki
-                // yüksekliğe kilitliyor, pencere küçültülemiyordu.
-                GeometryReader { proxy in
-                    ScrollView(.horizontal) {
-                        TaskBoardView(store: store)
-                            .frame(width: max(proxy.size.width, TaskBoardView.minimumWidth), height: proxy.size.height)
-                    }
-                }
+                // Yatay kaydırma ve yükseklik Board'un kendi GeometryReader'ından
+                // gelir: yatay kaydırma içinde dikey `containerRelativeFrame` en
+                // küçük yüksekliği o anki yüksekliğe kilitliyor, pencere
+                // küçültülemiyordu.
+                TaskBoardView(store: store)
             case .list:
                 TaskListView(store: store)
             }
         }
     }
-}
-
-extension TaskBoardView {
-    /// Dört kolonun en dar hâli — pencere bundan darsa Board yatay kayar.
-    static var minimumWidth: CGFloat { Theme.scaled(220) * 4 + Theme.Spacing.lg * 3 + Theme.Spacing.xl * 2 }
 }
 
 /// Kaynak sorunlarının bandı: çevrimdışı (son liste ekranda), token reddi,

@@ -44,7 +44,8 @@ final class LumiTasksLiveServerTests: XCTestCase {
         let provider = try provider()
         let info = try await provider.discover()
         guard info.supports(.create), info.supports(.delete) else { throw XCTSkip("needs create + delete") }
-        let task = try await provider.create(TaskDraft(title: "[Lumi e2e] invalid status"))
+        let catalog = info.statuses
+        let task = try await provider.create(TaskDraft(title: "[Lumi e2e] invalid status", status: catalog.defaultStatus.id))
         defer { Task { try? await provider.delete(taskID: task.id) } }
 
         // Gerçek istemci geçersiz durum gönderemez; ham istekle sınanır.
@@ -52,17 +53,24 @@ final class LumiTasksLiveServerTests: XCTestCase {
         request.httpMethod = "PATCH"
         request.setValue("Bearer \(ProcessInfo.processInfo.environment["LUMI_TASKS_E2E_TOKEN"]!)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(#"{"status":"blocked"}"#.utf8)
+        request.setValue(TaskStatusCatalog.requestHeaderValue, forHTTPHeaderField: TaskStatusCatalog.requestHeader)
+        request.httpBody = Data(#"{"status":"lumi_e2e_no_such_status"}"#.utf8)
         let response = try await URLSessionTransport().send(request)
         XCTAssertEqual(response.status, 422)
         XCTAssertEqual(LumiTasksWire.envelope(try JSONSerialization.jsonObject(with: response.body)).code, "validation_failed")
 
-        let moved = try await provider.update(taskID: task.id, patch: TaskPatch(status: .done, priority: .high))
-        XCTAssertEqual(moved.status, .done)
+        // Kataloğun her durumu yazılabilmeli (katlama yok).
+        for status in catalog.statuses where status.id != task.status {
+            let written = try await provider.update(taskID: task.id, patch: TaskPatch(status: status.id))
+            XCTAssertEqual(written.status, status.id, "PATCH \(status.id.rawValue)")
+        }
+        let closed = catalog.first(of: .done) ?? catalog.statuses.first { $0.kind.isClosed } ?? catalog.defaultStatus
+        let moved = try await provider.update(taskID: task.id, patch: TaskPatch(status: closed.id, priority: .high))
+        XCTAssertEqual(moved.status, closed.id)
         XCTAssertGreaterThan(moved.updatedAt, task.updatedAt)
         try await provider.delete(taskID: task.id)
         do {
-            _ = try await provider.update(taskID: task.id, patch: TaskPatch(status: .todo))
+            _ = try await provider.update(taskID: task.id, patch: TaskPatch(status: catalog.defaultStatus.id))
             XCTFail("deleted task updated")
         } catch let failure as TaskRequestFailure {
             XCTAssertEqual(failure.kind, .notFound)

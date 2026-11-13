@@ -3,9 +3,10 @@ import LumiKit
 
 /// Task → ajan (karar 137).
 ///
-/// `Start` bağlantıyı kurar, isteğe göre task'i In Progress'e çeker ve bana
-/// atar, sonra koşucunun olaylarını bağlantıya yansıtır. Ajan işi teslim
-/// edince (`submitted`) task hemen In Review'a gider — erteleme beklemeden.
+/// `Start` bağlantıyı kurar, isteğe göre task'i kaynağın ilk `in_progress`
+/// durumuna çeker ve bana atar, sonra koşucunun olaylarını bağlantıya yansıtır.
+/// Ajan işi teslim edince (`submitted`) task hemen kaynağın ilk `in_review`
+/// durumuna gider — erteleme beklemeden; kaynakta o tür yoksa durum değişmez.
 /// Gerçek ajanın bağlantısı (oturum kimliğiyle) `ui-state.json`'a yazılır;
 /// Lumi yeniden açılınca resume edilen terminale yeniden bağlanır.
 extension TasksStore {
@@ -36,10 +37,13 @@ extension TasksStore {
     public func start(_ request: TaskAgentRequest, moveToInProgress: Bool, assignToMe: Bool) {
         let key = request.task
         guard let current = entry(key), agentLinks[key]?.state.isActive != true else { return }
+        var request = request
+        request.reviewStatus = reviewStatus(for: key.source)?.name
         startingTask = nil
         agentLinks[key] = TaskAgentLink(task: key, agent: request.agent, checkout: request.checkout, startedAt: now())
-        if moveToInProgress, current.item.status != .inProgress {
-            move(key, to: .inProgress)
+        if moveToInProgress, statusKind(of: current) != .inProgress,
+           let working = catalog(of: key.source).first(of: .inProgress) {
+            move(key, to: working.id)
         }
         if assignToMe, let me = info(of: key.source)?.me, current.item.assignee?.id != me.id {
             assign(key, to: me)
@@ -74,7 +78,9 @@ extension TasksStore {
     /// `get_task`'in metni — Start anındaki hâliyle.
     public func agentDetails(for key: TaskKey) -> String {
         guard let entry = entry(key) else { return key.id }
-        return TaskAgentPrompt.details(for: entry.item, includeBody: info(of: key.source)?.canRead(.body) == true)
+        return TaskAgentPrompt.details(
+            for: entry.item, statusName: statusName(of: entry), includeBody: info(of: key.source)?.canRead(.body) == true
+        )
     }
 
     /// Bağlantıyı bırakır; terminal açık kalır (kapatmak kullanıcının işi).
@@ -92,9 +98,11 @@ extension TasksStore {
         persistAgentLinks()
     }
 
-    /// Ajan teslim etmeden durduysa kullanıcının elle In Review'a taşıması.
+    /// Ajan teslim etmeden durduysa kullanıcının elle teslim durumuna taşıması.
+    /// Kaynakta `in_review` türü yoksa no-op (UI butonu göstermez).
     public func moveToReview(_ key: TaskKey) {
-        move(key, to: .inReview)
+        guard let review = reviewStatus(for: key.source) else { return }
+        move(key, to: review.id)
     }
 
     // MARK: - Olaylar
@@ -135,7 +143,7 @@ extension TasksStore {
             agentLinks[key]?.state = state
             if case .submitted = state {
                 persistAgentLinks()
-                move(key, to: .inReview)
+                moveToReview(key)
                 await flush(key)
             } else if state == .exited {
                 persistAgentLinks()

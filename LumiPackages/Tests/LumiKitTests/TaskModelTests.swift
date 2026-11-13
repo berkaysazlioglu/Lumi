@@ -18,9 +18,87 @@ final class TaskModelTests: XCTestCase {
 
     // MARK: - Board
 
-    func testColumnsFollowFixedStatusOrder() {
-        let columns = TaskBoard.columns([], filter: TaskFilter(), me: { _ in nil })
-        XCTAssertEqual(columns.map(\.status), [.todo, .inProgress, .inReview, .done])
+    private func columns(
+        _ entries: [TaskEntry],
+        sources: [TaskSourceID]? = nil,
+        catalogs: [TaskSourceID: TaskStatusCatalog] = [:],
+        showAllDone: Bool = false
+    ) -> [TaskBoard.Column] {
+        TaskBoard.columns(
+            entries, filter: TaskFilter(), sources: sources ?? [source],
+            catalog: { catalogs[$0] ?? .legacy }, me: { _ in nil }, showAllDone: showAllDone
+        )
+    }
+
+    /// Genel isimli örnek katalog: sekiz tür, iki durum aynı türde.
+    private let wide = TaskStatusCatalog(statuses: [
+        TaskStatusDefinition(id: TaskStatus("new"), name: "New", kind: .todo),
+        TaskStatusDefinition(id: TaskStatus("doing"), name: "Doing", kind: .inProgress),
+        TaskStatusDefinition(id: TaskStatus("built"), name: "Built", kind: .inReview),
+        TaskStatusDefinition(id: TaskStatus("reviewed"), name: "Reviewed", kind: .inReview),
+        TaskStatusDefinition(id: TaskStatus("tested"), name: "Tested", kind: .qa),
+        TaskStatusDefinition(id: TaskStatus("shipped"), name: "Shipped", kind: .done),
+        TaskStatusDefinition(id: TaskStatus("dropped"), name: "Dropped", kind: .canceled),
+        TaskStatusDefinition(id: TaskStatus("shelved"), name: "Shelved", kind: .archived),
+    ])!
+
+    func testColumnsFollowLegacyOrderWithoutCatalog() {
+        XCTAssertEqual(columns([]).map(\.key), [.status(.todo), .status(.inProgress), .status(.inReview), .status(.done)])
+        XCTAssertEqual(columns([]).map(\.title), ["Todo", "In Progress", "In Review", "Done"])
+    }
+
+    func testSingleSourceColumnsAreItsCatalog() {
+        let result = columns([], catalogs: [source: wide])
+        XCTAssertEqual(result.map(\.title), ["New", "Doing", "Built", "Reviewed", "Tested", "Shipped", "Dropped", "Shelved"])
+        XCTAssertEqual(result.map(\.kind), [.todo, .inProgress, .inReview, .inReview, .qa, .done, .canceled, .archived])
+    }
+
+    func testSeveralSourcesMergeByKind() {
+        let other = TaskSourceID("s2")
+        let entries = [
+            entry(.fake(id: "a", status: TaskStatus("tested")), source: source),
+            entry(.fake(id: "b", status: .inReview), source: other),
+            entry(.fake(id: "c", status: TaskStatus("reviewed")), source: source),
+        ]
+        let result = columns(entries, sources: [source, other], catalogs: [source: wide])
+        XCTAssertEqual(result.map(\.key), [
+            .kind(.todo), .kind(.inProgress), .kind(.inReview), .kind(.qa), .kind(.done), .kind(.canceled), .kind(.archived),
+        ])
+        let review = result.first { $0.key == .kind(.inReview) }
+        XCTAssertEqual(Set(review?.entries.map(\.item.id) ?? []), ["b", "c"])
+        XCTAssertEqual(result.first { $0.key == .kind(.qa) }?.entries.map(\.item.id), ["a"])
+    }
+
+    func testUnknownStatusLandsInDefaultColumn() {
+        let flagged = wide.flaggingUnknownStatuses([.fake(id: "x", status: TaskStatus("blocked"))])
+        XCTAssertTrue(flagged[0].needsAttention)
+        let result = columns(flagged.map { entry($0) }, catalogs: [source: wide])
+        XCTAssertEqual(result.first { $0.key == .status(TaskStatus("new")) }?.entries.map(\.item.id), ["x"])
+    }
+
+    func testDropTargetsResolveToTheSourcesStatus() {
+        XCTAssertEqual(TaskBoard.status(for: .kind(.inReview), in: wide), TaskStatus("built"), "türün ilki")
+        XCTAssertEqual(TaskBoard.status(for: .status(TaskStatus("tested")), in: wide), TaskStatus("tested"))
+        XCTAssertNil(TaskBoard.status(for: .kind(.qa), in: .legacy), "kaynakta o tür yok")
+        XCTAssertNil(TaskBoard.status(for: .status(TaskStatus("tested")), in: .legacy))
+    }
+
+    func testCatalogRules() {
+        XCTAssertEqual(wide.defaultStatus.id, TaskStatus("new"))
+        XCTAssertEqual(wide.next(after: TaskStatus("dropped")), nil, "arşive kendiliğinden geçilmez")
+        XCTAssertEqual(wide.next(after: TaskStatus("tested"))?.id, TaskStatus("shipped"))
+        XCTAssertEqual(wide.kinds, [.todo, .inProgress, .inReview, .qa, .done, .canceled, .archived])
+        XCTAssertNil(TaskStatusCatalog(statuses: [TaskStatusDefinition(id: .done, name: "Done", kind: .done)]), "açık tür yok")
+        let duplicated = TaskStatusCatalog(statuses: [
+            TaskStatusDefinition(id: .todo, name: "A", kind: .todo),
+            TaskStatusDefinition(id: .todo, name: "B", kind: .done),
+        ])
+        XCTAssertEqual(duplicated?.statuses.map(\.name), ["A"])
+        let backlogOnly = TaskStatusCatalog(statuses: [
+            TaskStatusDefinition(id: TaskStatus("later"), name: "Later", kind: .backlog),
+            TaskStatusDefinition(id: .done, name: "Done", kind: .done),
+        ])
+        XCTAssertEqual(backlogOnly?.defaultStatus.id, TaskStatus("later"), "todo yoksa ilk açık durum")
     }
 
     func testOpenColumnsSortAttentionThenPriorityThenRecency() {
@@ -30,20 +108,24 @@ final class TaskModelTests: XCTestCase {
             entry(.fake(id: "new-high", updatedAt: at(5), priority: .high)),
             entry(.fake(id: "broken", updatedAt: at(0), needsAttention: true)),
         ]
-        let todo = TaskBoard.columns(entries, filter: TaskFilter(), me: { _ in nil })[0]
+        let todo = columns(entries)[0]
         XCTAssertEqual(todo.entries.map(\.item.id), ["broken", "new-high", "old-high", "new-low"])
     }
 
-    func testDoneColumnIsCappedUnlessShowingAll() {
+    func testClosedColumnsAreCappedUnlessShowingAll() {
         let done = (0..<25).map { entry(.fake(id: "d\($0)", status: .done, updatedAt: at(Double($0)))) }
-        let capped = TaskBoard.columns(done, filter: TaskFilter(), me: { _ in nil })[3]
+        let capped = columns(done)[3]
         XCTAssertEqual(capped.entries.count, TaskBoard.doneLimit)
         XCTAssertEqual(capped.hiddenCount, 5)
         XCTAssertEqual(capped.entries.first?.item.id, "d24", "en yeni üstte")
 
-        let all = TaskBoard.columns(done, filter: TaskFilter(), me: { _ in nil }, showAllDone: true)[3]
+        let all = columns(done, showAllDone: true)[3]
         XCTAssertEqual(all.entries.count, 25)
         XCTAssertEqual(all.hiddenCount, 0)
+
+        let canceled = (0..<25).map { entry(.fake(id: "c\($0)", status: TaskStatus("dropped"), updatedAt: at(Double($0)))) }
+        let dropped = columns(canceled, catalogs: [source: wide]).first { $0.kind == .canceled }
+        XCTAssertEqual(dropped?.hiddenCount, 5, "her kapalı tür sınırlıdır")
     }
 
     func testFilterByQueryProjectAndAssignee() {
@@ -54,7 +136,8 @@ final class TaskModelTests: XCTestCase {
             entry(.fake(id: "3", title: "Unrelated")),
         ]
         func ids(_ filter: TaskFilter) -> [String] {
-            TaskBoard.rows(entries, filter: filter, me: { _ in self.me }).map(\.item.id).sorted()
+            TaskBoard.rows(entries, filter: filter, sources: [source], catalog: { _ in .legacy }, me: { _ in self.me })
+                .map(\.item.id).sorted()
         }
         XCTAssertEqual(ids(TaskFilter(query: "login")), ["1", "2"])
         XCTAssertEqual(ids(TaskFilter(projectKey: "web")), ["2"])
@@ -66,7 +149,9 @@ final class TaskModelTests: XCTestCase {
 
     func testMeFilterMatchesNothingWithoutMe() {
         let entries = [entry(.fake(id: "1", assignee: me))]
-        XCTAssertTrue(TaskBoard.rows(entries, filter: TaskFilter(assignee: .me), me: { _ in nil }).isEmpty)
+        XCTAssertTrue(TaskBoard.rows(
+            entries, filter: TaskFilter(assignee: .me), sources: [source], catalog: { _ in .legacy }, me: { _ in nil }
+        ).isEmpty)
     }
 
     // MARK: - Atama seçicisi

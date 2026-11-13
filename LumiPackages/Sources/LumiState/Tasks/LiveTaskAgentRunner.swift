@@ -10,7 +10,7 @@ import Observation
 /// --mcp-config … --allowedTools …`; `--session-id` enjeksiyonu korunur) →
 /// terminalin durumunu izleyip `TaskAgentState`'e çevir. Ajan
 /// `submit_for_review`'u çağırınca akışa `.submitted` düşer; store task'i
-/// In Review'a taşır. Terminal kapanınca MCP oturumu düşer.
+/// kaynağın ilk review durumuna taşır. Terminal kapanınca MCP oturumu düşer.
 @MainActor
 public final class LiveTaskAgentRunner: TaskAgentRunning {
     public typealias WorkspaceCreator = @MainActor (_ projectPath: String, _ branch: String) async throws -> String
@@ -100,12 +100,13 @@ public final class LiveTaskAgentRunner: TaskAgentRunning {
         let submission = SubmissionFlag()
         let session: TaskAgentToolSession
         do {
+            let reply = request.submitReply
             session = try await tools.register(details: request.details) { summary in
                 await MainActor.run {
                     submission.isSubmitted = true
                     continuation.yield(.state(.submitted(summary: summary)))
                 }
-                return "Done — the task is now In Review and your summary is shown to the user. You can stop here."
+                return reply
             }
         } catch {
             continuation.yield(.failed("Couldn't start Lumi's task tools: \(Self.message(error))"))

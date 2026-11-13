@@ -3,21 +3,48 @@ import SwiftUI
 
 /// Durum, öncelik ve kişi için ortak görsel dil (Tasks planı, Faz 1).
 enum TaskPresentation {
-    static func color(_ status: TaskStatus) -> Color {
-        switch status {
+    /// Durumun rengi: kaynağın palet rengi, yoksa türün rengi.
+    static func color(_ kind: TaskStatusKind, custom: TaskStatusColor? = nil) -> Color {
+        if let custom { return color(custom) }
+        return switch kind {
+        case .backlog: Theme.textMuted
         case .todo: Theme.textSecondary
         case .inProgress: Theme.warning
         case .inReview: Theme.accentPrimary
+        case .qa: Theme.ice
         case .done: Theme.success
+        case .canceled, .archived: Theme.textMuted
         }
     }
 
-    static func icon(_ status: TaskStatus) -> String {
-        switch status {
+    static func color(_ definition: TaskStatusDefinition) -> Color {
+        color(definition.kind, custom: definition.color)
+    }
+
+    /// Kaynağın seçebildiği palet — proje kimlik tonları + durum renkleri.
+    static func color(_ palette: TaskStatusColor) -> Color {
+        switch palette {
+        case .blue: Theme.projectColor(.blue)
+        case .teal: Theme.projectColor(.teal)
+        case .pink: Theme.projectColor(.pink)
+        case .orange: Theme.projectColor(.orange)
+        case .lime: Theme.projectColor(.lime)
+        case .purple: Theme.accentPrimary
+        case .red: Theme.error
+        case .gray: Theme.textSecondary
+        }
+    }
+
+    static func icon(_ kind: TaskStatusKind) -> String {
+        switch kind {
+        case .backlog: "circle.dashed"
         case .todo: "circle"
         case .inProgress: "circle.lefthalf.filled"
         case .inReview: "eye.circle"
+        case .qa: "checkmark.seal"
         case .done: "checkmark.circle.fill"
+        case .canceled: "xmark.circle"
+        case .archived: "archivebox"
         }
     }
 
@@ -56,14 +83,28 @@ enum TaskPresentation {
 }
 
 struct TaskStatusIcon: View {
-    let status: TaskStatus
+    let kind: TaskStatusKind
+    var color: TaskStatusColor?
+    /// Erişilebilirlik etiketi — kaynağın durum adı.
+    var name: String?
     var size: Theme.Typography.Size = .label
 
+    init(kind: TaskStatusKind, color: TaskStatusColor? = nil, name: String? = nil, size: Theme.Typography.Size = .label) {
+        self.kind = kind
+        self.color = color
+        self.name = name
+        self.size = size
+    }
+
+    init(_ definition: TaskStatusDefinition, size: Theme.Typography.Size = .label) {
+        self.init(kind: definition.kind, color: definition.color, name: definition.name, size: size)
+    }
+
     var body: some View {
-        Image(systemName: TaskPresentation.icon(status))
+        Image(systemName: TaskPresentation.icon(kind))
             .font(Theme.Typography.ui(size, weight: .semibold))
-            .foregroundStyle(TaskPresentation.color(status))
-            .accessibilityLabel(status.title)
+            .foregroundStyle(TaskPresentation.color(kind, custom: color))
+            .accessibilityLabel(name ?? kind.title)
     }
 }
 
@@ -120,7 +161,7 @@ struct TaskProjectChip: View {
 struct TaskAttentionBadge: View {
     var body: some View {
         Badge(text: "Needs attention", color: Theme.warning)
-            .help("The server sent an unknown status or a broken field. Moving the task writes a valid status.")
+            .help("The server sent a status missing from its catalog or a broken field. Moving the task writes a valid status.")
     }
 }
 

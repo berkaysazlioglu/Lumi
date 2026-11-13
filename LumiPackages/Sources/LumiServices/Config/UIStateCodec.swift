@@ -119,6 +119,10 @@ enum UIStateCodec {
         if let collapsed = JSONValue.bool(dict["sidebarOtherCollapsed"]) {
             state.sidebarOtherCollapsed = collapsed
         }
+        // Tasks durum kataloğu (additive): Board kolon daraltmaları.
+        if let raw = dict["taskCollapsedColumns"] as? [String: Any] {
+            state.taskCollapsedColumns = raw.compactMapValues(JSONValue.bool)
+        }
         return state
     }
 
@@ -224,6 +228,9 @@ enum UIStateCodec {
         // `false` da yazılır.
         if let collapsed = state.sidebarOtherCollapsed {
             overlay["sidebarOtherCollapsed"] = collapsed
+        }
+        if let columns = state.taskCollapsedColumns {
+            overlay["taskCollapsedColumns"] = columns
         }
         // legacyGridColumns YAZILMAZ: yalnız okuma yönlü migration girdisi;
         // ham `gridColumns` anahtarı merge'le diskte aynen kalır.

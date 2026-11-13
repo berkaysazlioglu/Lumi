@@ -98,6 +98,10 @@ public struct UIState: Sendable, Equatable {
     /// nil = anahtar dosyada yok (açık); bir kez dokunulduktan sonra `false`
     /// da yazılır (merge eski `true`'yu diskte bırakmasın).
     public var sidebarOtherCollapsed: Bool?
+    /// Tasks Board'unda elle daraltılan / açılan kolonlar (additive; durum
+    /// kataloğu planı). Anahtar `kaynak/durum` ya da birleşik görünümde
+    /// `*/tür`; yoksa türün varsayılanı (arşiv daraltılmış).
+    public var taskCollapsedColumns: [String: Bool]?
 
     public static let defaults = UIState(
         openTabs: [],
@@ -137,7 +141,8 @@ public struct UIState: Sendable, Equatable {
         collapsedSidebarProjects: [String]? = nil,
         collapsedSidebarAgentLists: [String]? = nil,
         sidebarNavigationOrder: [String]? = nil,
-        sidebarOtherCollapsed: Bool? = nil
+        sidebarOtherCollapsed: Bool? = nil,
+        taskCollapsedColumns: [String: Bool]? = nil
     ) {
         self.openTabs = openTabs
         self.activeTab = activeTab
@@ -167,6 +172,7 @@ public struct UIState: Sendable, Equatable {
         self.collapsedSidebarAgentLists = collapsedSidebarAgentLists
         self.sidebarNavigationOrder = sidebarNavigationOrder
         self.sidebarOtherCollapsed = sidebarOtherCollapsed
+        self.taskCollapsedColumns = taskCollapsedColumns
     }
 }
 

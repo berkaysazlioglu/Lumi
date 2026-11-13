@@ -50,7 +50,21 @@ final class TasksTests: XCTestCase {
         XCTAssertEqual(snapshot.tasks.map(\.id), ["1", "2"], "broken row dropped, not the board")
         XCTAssertEqual(snapshot.tasks[0].agent?.state, .needsInput)
         XCTAssertEqual(snapshot.tasks[0].agent?.terminalId, "T-1")
-        XCTAssertEqual(snapshot.tasks[1].status, .todo, "unknown status falls back to Todo")
+        XCTAssertEqual(snapshot.tasks[1].status, RemoteTaskStatus("blocked"), "raw value kept")
+        XCTAssertEqual(snapshot.sources[0].statuses, RemoteTaskStatusDefinition.legacy, "older Mac: four defaults")
+        XCTAssertEqual(snapshot.sources[0].placement(of: snapshot.tasks[1].status).id, .todo, "shown under the default status")
+        XCTAssertEqual(snapshot.sources[0].statusName(of: snapshot.tasks[1].status), "blocked")
+    }
+
+    func testSourceCatalogDecodesAndDrivesSwipes() {
+        let json = #"{"v":1,"type":"tasks","payload":{"sources":[{"id":"s","name":"Team","statuses":[{"id":"new","name":"New","kind":"todo"},{"id":"built","name":"Built","kind":"in_review","color":"teal"},{"id":"weird","name":"Weird","kind":"stuck"},{"id":"shipped","name":"Shipped","kind":"done"},{"id":"shelved","name":"Shelved","kind":"archived"}]}],"tasks":[]}}"#
+        guard case .tasks(let snapshot)? = decode(json) else { return XCTFail("not decoded") }
+        let source = snapshot.sources[0]
+        XCTAssertEqual(source.statuses.map(\.id.rawValue), ["new", "built", "shipped", "shelved"], "unknown kind dropped")
+        XCTAssertEqual(source.statuses[1].color, "teal")
+        XCTAssertEqual(source.next(after: RemoteTaskStatus("new"))?.id, RemoteTaskStatus("built"))
+        XCTAssertNil(source.next(after: RemoteTaskStatus("shipped")), "never swipes into archived")
+        XCTAssertEqual(source.defaultStatus.id, RemoteTaskStatus("new"))
     }
 
     func testCommandFramesCarryTheTask() throws {
@@ -88,12 +102,36 @@ final class TasksTests: XCTestCase {
             RemoteTask(source: "s", id: "c", title: "C", status: .done, assignee: me),
             RemoteTask(source: "t", id: "d", title: "D", status: .inReview, assignee: me),
         ]
-        let open: Set<RemoteTaskStatus> = [.todo, .inProgress, .inReview]
-        let sections = TaskList.sections(tasks, source: nil, statuses: open, mineOnly: false) { _ in "me" }
-        XCTAssertEqual(sections.map(\.status), [.todo, .inReview])
-        XCTAssertEqual(sections[0].tasks.map(\.id), ["b", "a"], "urgent before low")
-        XCTAssertEqual(TaskList.sections(tasks, source: "t", statuses: open, mineOnly: false) { _ in nil }.flatMap(\.tasks).map(\.id), ["d"])
-        XCTAssertEqual(TaskList.sections(tasks, source: nil, statuses: Set(RemoteTaskStatus.allCases), mineOnly: true) { _ in "me" }.flatMap(\.tasks).map(\.id), ["d", "c"], "board order: In Review before Done")
+        let sources = [TaskSourceSummary(id: "s", name: "S"), TaskSourceSummary(id: "t", name: "T")]
+        func sections(source: String? = nil, showClosed: Bool = false, mineOnly: Bool = false) -> [TaskList.Section] {
+            TaskList.sections(tasks, sources: sources, source: source, showClosed: showClosed, mineOnly: mineOnly) { _ in "me" }
+        }
+        XCTAssertEqual(sections().map(\.kind), [.todo, .inReview], "several sources: merged by kind")
+        XCTAssertEqual(sections()[0].tasks.map(\.id), ["b", "a"], "urgent before low")
+        XCTAssertEqual(sections(source: "t").flatMap(\.tasks).map(\.id), ["d"])
+        XCTAssertEqual(sections(source: "t").map(\.id), ["in_review"], "one source: its own statuses")
+        XCTAssertEqual(sections(showClosed: true, mineOnly: true).flatMap(\.tasks).map(\.id), ["d", "c"], "board order: In Review before Done")
+    }
+
+    func testSingleSourceSectionsFollowItsCatalog() {
+        let catalog = [
+            RemoteTaskStatusDefinition(id: RemoteTaskStatus("new"), name: "New", kind: .todo),
+            RemoteTaskStatusDefinition(id: RemoteTaskStatus("built"), name: "Built", kind: .inReview),
+            RemoteTaskStatusDefinition(id: RemoteTaskStatus("tested"), name: "Tested", kind: .inReview),
+            RemoteTaskStatusDefinition(id: RemoteTaskStatus("dropped"), name: "Dropped", kind: .canceled),
+        ]
+        let tasks = [
+            RemoteTask(source: "s", id: "1", title: "1", status: RemoteTaskStatus("tested")),
+            RemoteTask(source: "s", id: "2", title: "2", status: RemoteTaskStatus("built")),
+            RemoteTask(source: "s", id: "3", title: "3", status: RemoteTaskStatus("dropped")),
+            RemoteTask(source: "s", id: "4", title: "4", status: RemoteTaskStatus("mystery")),
+        ]
+        let source = TaskSourceSummary(id: "s", name: "S", statuses: catalog)
+        let open = TaskList.sections(tasks, sources: [source], source: nil, showClosed: false, mineOnly: false) { _ in nil }
+        XCTAssertEqual(open.map(\.title), ["New", "Built", "Tested"])
+        XCTAssertEqual(open[0].tasks.map(\.id), ["4"], "unknown status under the default")
+        let all = TaskList.sections(tasks, sources: [source], source: nil, showClosed: true, mineOnly: false) { _ in nil }
+        XCTAssertEqual(all.last?.title, "Dropped")
     }
 
     // MARK: - Model

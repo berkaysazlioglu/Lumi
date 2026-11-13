@@ -127,12 +127,16 @@ public final class FakeTaskProviderFactory: TaskProviderMaking, @unchecked Senda
 
 public extension TaskSourceInfo {
     /// Her yeteneği ve alanı (yazılabilir) beyan eden kaynak.
-    static func fakeFull(me: TaskUser? = TaskUser(id: "me", name: "Me")) -> TaskSourceInfo {
+    static func fakeFull(
+        me: TaskUser? = TaskUser(id: "me", name: "Me"),
+        statuses: TaskStatusCatalog = .legacy
+    ) -> TaskSourceInfo {
         TaskSourceInfo(
             name: "Fake",
             capabilities: Set(TaskCapability.allCases),
             fields: Dictionary(uniqueKeysWithValues: TaskField.allCases.map { ($0, .readWrite) }),
-            me: me
+            me: me,
+            statuses: statuses
         )
     }
 }

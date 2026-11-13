@@ -163,10 +163,17 @@ extension TasksStore {
         visibleSources.filter { $0.info?.supports(.create) == true && $0.phase == .ready }
     }
 
-    public func beginNewTask(status: TaskStatus = .todo) {
-        guard let source = creatableSources.first else { return }
+    /// - Parameter column: kolonun `+`'ı; birleşik görünümde o türü taşıyan
+    ///   ilk kaynak seçilir. nil → kataloğun varsayılan durumu.
+    public func beginNewTask(in column: TaskBoard.ColumnKey? = nil) {
+        let candidates = creatableSources
+        let source = column.flatMap { key in
+            candidates.first { TaskBoard.status(for: key, in: catalog(of: $0.id)) != nil }
+        } ?? candidates.first
+        guard let source else { return }
+        let catalog = catalog(of: source.id)
         var form = NewTaskForm(source: source.id)
-        form.status = status
+        form.status = column.flatMap { TaskBoard.status(for: $0, in: catalog) } ?? catalog.defaultStatus.id
         if let projectKey = filter.projectKey { form.projectKey = projectKey }
         newTaskForm = form
     }
@@ -177,7 +184,11 @@ extension TasksStore {
 
     /// Kaynak değişince kaynağa ait seçimler (proje, kişi) sıfırlanır.
     public func selectNewTaskSource(_ id: TaskSourceID) {
-        guard newTaskForm?.source != id else { return }
+        guard let form = newTaskForm, form.source != id else { return }
+        // Durum yeni kaynağın kataloğuna taşınır: aynı türün ilki, yoksa varsayılan.
+        let kind = catalog(of: form.source).placement(of: form.status).kind
+        let target = catalog(of: id)
+        newTaskForm?.status = (target.first(of: kind) ?? target.defaultStatus).id
         newTaskForm?.source = id
         newTaskForm?.projectKey = nil
         newTaskForm?.assignee = nil
@@ -223,7 +234,7 @@ extension TasksStore {
             let key = TaskKey(source: source, id: item.id)
             beginWrite(key)
             endWrite(key)
-            entries.append(TaskEntry(source: source, item: item))
+            entries.append(TaskEntry(source: source, item: flagged(item, from: source)))
             return .success(key)
         } catch {
             return .failure(record(error, operation: .create, source: source))

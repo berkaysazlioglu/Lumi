@@ -1,25 +1,5 @@
 import Foundation
 
-/// Bir task'in dört sabit durumu (Tasks planı, kullanıcı kararı 1).
-///
-/// Ham değerler protokolün tel değerleridir (`in_progress`, `in_review`);
-/// sıra Board'un soldan sağa kolon sırasıdır.
-public enum TaskStatus: String, CaseIterable, Sendable, Hashable {
-    case todo
-    case inProgress = "in_progress"
-    case inReview = "in_review"
-    case done
-
-    public var title: String {
-        switch self {
-        case .todo: "Todo"
-        case .inProgress: "In Progress"
-        case .inReview: "In Review"
-        case .done: "Done"
-        }
-    }
-}
-
 /// Opsiyonel öncelik alanı. `none` "öncelik verilmemiş" demektir; alanın hiç
 /// desteklenmemesi ayrı bir şeydir ve `TaskSourceInfo.fields`'ta yazar.
 public enum TaskPriority: String, CaseIterable, Sendable, Hashable, Comparable {
@@ -133,8 +113,9 @@ public struct TaskItem: Sendable, Hashable, Identifiable {
     public var dueDate: Date?
     public var url: URL?
     public var images: [TaskImage]
-    /// Sunucu dört durumdan biri olmayan bir değer döndürdü (ya da zorunlu bir
-    /// alan bozuktu): task atılmaz, `Needs attention` rozetiyle Todo'da durur.
+    /// Sunucu kaynağın kataloğunda olmayan bir durum döndürdü (ya da zorunlu
+    /// bir alan bozuktu): task atılmaz, `Needs attention` rozetiyle kataloğun
+    /// varsayılan kolonunda durur (`TaskStatusCatalog.defaultStatus`).
     public var needsAttention: Bool
 
     public init(

@@ -48,30 +48,84 @@ struct Lossy<T: Decodable & Sendable>: Decodable, Sendable {
     }
 }
 
-public enum RemoteTaskStatus: String, CaseIterable, Sendable, Codable, Hashable {
+/// A task status as the source stores it (`new`, `code_review`, …). What it
+/// means comes from the source's catalog (`RemoteTaskStatusDefinition.kind`);
+/// behaviour never compares raw values.
+public struct RemoteTaskStatus: RawRepresentable, Sendable, Codable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(_ rawValue: String) { self.rawValue = rawValue }
+
+    /// The four statuses of a source without a catalog (and of older Macs).
+    public static let todo = RemoteTaskStatus("todo")
+    public static let inProgress = RemoteTaskStatus("in_progress")
+    public static let inReview = RemoteTaskStatus("in_review")
+    public static let done = RemoteTaskStatus("done")
+
+    public init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+/// Lumi's eight status kinds (Mac `TaskStatusKind`); order is the order of
+/// merged sections when several sources are shown together.
+public enum RemoteTaskStatusKind: String, CaseIterable, Sendable, Codable, Hashable {
+    case backlog
     case todo
     case inProgress = "in_progress"
     case inReview = "in_review"
+    case qa
     case done
+    case canceled
+    case archived
 
     public var title: String {
         switch self {
+        case .backlog: "Backlog"
         case .todo: "Todo"
         case .inProgress: "In Progress"
         case .inReview: "In Review"
+        case .qa: "QA"
         case .done: "Done"
+        case .canceled: "Canceled"
+        case .archived: "Archived"
         }
     }
 
-    /// Swipe action target ("move along"). Done has none.
-    public var next: RemoteTaskStatus? {
-        switch self {
-        case .todo: .inProgress
-        case .inProgress: .inReview
-        case .inReview: .done
-        case .done: nil
-        }
+    /// Closed kinds are hidden unless "Show done" is on, and get no Start.
+    public var isClosed: Bool { [.done, .canceled, .archived].contains(self) }
+
+    public var canStartAgent: Bool { [.backlog, .todo, .inProgress].contains(self) }
+}
+
+/// One status of a source's catalog.
+public struct RemoteTaskStatusDefinition: Decodable, Sendable, Equatable, Hashable, Identifiable {
+    public let id: RemoteTaskStatus
+    public let name: String
+    public let kind: RemoteTaskStatusKind
+    /// Lumi palette name (`blue`, `teal`, …) or nil for the kind's colour.
+    public let color: String?
+
+    public init(id: RemoteTaskStatus, name: String, kind: RemoteTaskStatusKind, color: String? = nil) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.color = color
     }
+
+    /// The four statuses of a source without a catalog (older Macs send none).
+    public static let legacy: [RemoteTaskStatusDefinition] = [
+        RemoteTaskStatusDefinition(id: .todo, name: "Todo", kind: .todo),
+        RemoteTaskStatusDefinition(id: .inProgress, name: "In Progress", kind: .inProgress),
+        RemoteTaskStatusDefinition(id: .inReview, name: "In Review", kind: .inReview),
+        RemoteTaskStatusDefinition(id: .done, name: "Done", kind: .done),
+    ]
 }
 
 public struct TaskUserRef: Decodable, Sendable, Equatable, Hashable, Identifiable {
@@ -106,10 +160,14 @@ public struct TaskSourceSummary: Decodable, Sendable, Equatable, Identifiable {
     public let canAssign: Bool
     public let me: TaskUserRef?
     public let users: [TaskUserRef]
+    /// The source's status catalog in board order; the four defaults when the
+    /// Mac sends none (older Mac or a source still loading).
+    public let statuses: [RemoteTaskStatusDefinition]
 
     public init(id: String, name: String, kind: String = "custom", phase: Phase = .ready, phaseMessage: String? = nil,
                 lastUpdated: Double? = nil, capabilities: [String] = [], fields: [String: String] = [:],
-                canAssign: Bool = false, me: TaskUserRef? = nil, users: [TaskUserRef] = []) {
+                canAssign: Bool = false, me: TaskUserRef? = nil, users: [TaskUserRef] = [],
+                statuses: [RemoteTaskStatusDefinition] = RemoteTaskStatusDefinition.legacy) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -121,10 +179,11 @@ public struct TaskSourceSummary: Decodable, Sendable, Equatable, Identifiable {
         self.canAssign = canAssign
         self.me = me
         self.users = users
+        self.statuses = statuses.isEmpty ? RemoteTaskStatusDefinition.legacy : statuses
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, kind, phase, phaseMessage, lastUpdated, capabilities, fields, canAssign, me, users
+        case id, name, kind, phase, phaseMessage, lastUpdated, capabilities, fields, canAssign, me, users, statuses
     }
 
     public init(from decoder: Decoder) throws {
@@ -140,6 +199,35 @@ public struct TaskSourceSummary: Decodable, Sendable, Equatable, Identifiable {
         canAssign = (try? c.decodeIfPresent(Bool.self, forKey: .canAssign)) ?? false
         me = try? c.decodeIfPresent(TaskUserRef.self, forKey: .me)
         users = (try? c.decodeIfPresent([TaskUserRef].self, forKey: .users)) ?? []
+        let catalog = (try? c.decodeIfPresent([Lossy<RemoteTaskStatusDefinition>].self, forKey: .statuses))?.compactMap(\.value) ?? []
+        statuses = catalog.isEmpty ? RemoteTaskStatusDefinition.legacy : catalog
+    }
+
+    public func definition(for status: RemoteTaskStatus) -> RemoteTaskStatusDefinition? {
+        statuses.first { $0.id == status }
+    }
+
+    /// New tasks and tasks with a status missing from the catalog: the first
+    /// `todo` status, else the first open one.
+    public var defaultStatus: RemoteTaskStatusDefinition {
+        statuses.first { $0.kind == .todo } ?? statuses.first { !$0.kind.isClosed } ?? statuses[0]
+    }
+
+    /// Where the task shows up: its status, or `defaultStatus`.
+    public func placement(of status: RemoteTaskStatus) -> RemoteTaskStatusDefinition {
+        definition(for: status) ?? defaultStatus
+    }
+
+    /// Swipe target ("move along"): the next status in board order, never an
+    /// archived one; nil at the end.
+    public func next(after status: RemoteTaskStatus) -> RemoteTaskStatusDefinition? {
+        guard let index = statuses.firstIndex(where: { $0.id == status }) else { return nil }
+        return statuses.dropFirst(index + 1).first { $0.kind != .archived }
+    }
+
+    /// Status name for a row: the catalog's name, or the raw value when missing.
+    public func statusName(of status: RemoteTaskStatus) -> String {
+        definition(for: status)?.name ?? (status.rawValue.isEmpty ? "No status" : status.rawValue)
     }
 
     public var canCreate: Bool { capabilities.contains("create") && phase == .ready }
@@ -264,7 +352,7 @@ public struct RemoteTask: Decodable, Sendable, Equatable, Identifiable {
         source = try c.decode(String.self, forKey: .source)
         id = try c.decode(String.self, forKey: .id)
         title = try c.decode(String.self, forKey: .title)
-        status = (try? c.decode(RemoteTaskStatus.self, forKey: .status)) ?? .todo
+        status = (try? c.decode(RemoteTaskStatus.self, forKey: .status)) ?? RemoteTaskStatus("")
         priority = try? c.decodeIfPresent(String.self, forKey: .priority)
         labels = (try? c.decodeIfPresent([String].self, forKey: .labels)) ?? []
         assignee = try? c.decodeIfPresent(TaskUserRef.self, forKey: .assignee)
@@ -302,28 +390,52 @@ public struct TaskDetail: Sendable, Equatable {
 }
 
 /// Phone-side list shaping (pure): filter + sections in board order.
+///
+/// One source shown → its own catalog, section per status. Several sources →
+/// catalogs can't be merged, so sections are per kind (Mac parity).
 public enum TaskList {
     public struct Section: Sendable, Equatable, Identifiable {
-        public let status: RemoteTaskStatus
+        public let id: String
+        public let title: String
+        public let kind: RemoteTaskStatusKind
+        public let color: String?
         public let tasks: [RemoteTask]
-        public var id: RemoteTaskStatus { status }
     }
 
     public static func sections(
-        _ tasks: [RemoteTask], source: String?, statuses: Set<RemoteTaskStatus>, mineOnly: Bool, me: (String) -> String?
+        _ tasks: [RemoteTask],
+        sources: [TaskSourceSummary],
+        source: String?,
+        showClosed: Bool,
+        mineOnly: Bool,
+        me: (String) -> String?
     ) -> [Section] {
+        let visibleSources = source.map { id in sources.filter { $0.id == id } } ?? sources
+        let catalogs = Dictionary(visibleSources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func placement(_ task: RemoteTask) -> RemoteTaskStatusDefinition? {
+            catalogs[task.source]?.placement(of: task.status)
+        }
         let filtered = tasks.filter { task in
-            if let source, task.source != source { return false }
-            guard statuses.contains(task.status) else { return false }
+            guard let placement = placement(task) else { return false }
+            if !showClosed, placement.kind.isClosed { return false }
             if mineOnly {
                 guard let myID = me(task.source), task.assignee?.id == myID else { return false }
             }
             return true
         }
-        let grouped = Dictionary(grouping: filtered, by: \.status)
-        return RemoteTaskStatus.allCases.compactMap { status in
-            guard let items = grouped[status], !items.isEmpty else { return nil }
-            return Section(status: status, tasks: items.sorted(by: order))
+        if visibleSources.count == 1 {
+            let catalog = visibleSources[0]
+            let grouped = Dictionary(grouping: filtered) { catalog.placement(of: $0.status).id }
+            return catalog.statuses.compactMap { status in
+                guard let items = grouped[status.id], !items.isEmpty else { return nil }
+                return Section(id: status.id.rawValue, title: status.name, kind: status.kind, color: status.color,
+                               tasks: items.sorted(by: order))
+            }
+        }
+        let grouped = Dictionary(grouping: filtered) { placement($0)?.kind ?? .todo }
+        return RemoteTaskStatusKind.allCases.compactMap { kind in
+            guard let items = grouped[kind], !items.isEmpty else { return nil }
+            return Section(id: kind.rawValue, title: kind.title, kind: kind, color: nil, tasks: items.sorted(by: order))
         }
     }
 

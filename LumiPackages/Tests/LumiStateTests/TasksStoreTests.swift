@@ -353,7 +353,7 @@ final class TasksStoreTests: XCTestCase {
     func testSubmittingNewTaskSendsOnlyWritableFields() async {
         let info = TaskSourceInfo(capabilities: [.create], fields: [.priority: .read])
         let (store, provider, _) = await connectedStore(tasks: [], info: info)
-        store.beginNewTask(status: .inProgress)
+        store.beginNewTask(in: .kind(.inProgress))
         store.newTaskForm?.title = "  Ship it  "
         store.newTaskForm?.body = "details"
         store.newTaskForm?.priority = .high

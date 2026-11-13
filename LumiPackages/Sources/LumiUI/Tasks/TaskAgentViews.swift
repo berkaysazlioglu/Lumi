@@ -82,6 +82,12 @@ struct TaskAgentSection: View {
     }
 
     @ViewBuilder
+    private var reattachedNote: String {
+        let base = "Reconnected after Lumi restarted — the agent can't submit by itself anymore"
+        guard let review = store.reviewStatus(for: entry.source) else { return base + "." }
+        return base + "; use Move to \(review.name) when it's done."
+    }
+
     private func linked(_ link: TaskAgentLink) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             TaskAgentChip(link: link)
@@ -89,7 +95,7 @@ struct TaskAgentSection: View {
                 .font(Theme.Typography.labelMono)
                 .foregroundStyle(Theme.textMuted)
             if link.isReattached, link.state.isActive {
-                Text("Reconnected after Lumi restarted — the agent can't submit by itself anymore; use Move to In Review when it's done.")
+                Text(reattachedNote)
                     .font(Theme.Typography.labelMono)
                     .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
@@ -112,8 +118,9 @@ struct TaskAgentSection: View {
                 .help(terminal(of: link) == nil ? "The agent's terminal is closed" : "Show the agent's terminal")
                 // Ajan teslim etmeden durduysa ya da teslimdeki taşıma sunucuda
                 // başarısız olduysa kullanıcı elle taşır.
-                if !link.state.isActive || link.state == .idle, entry.item.status != .inReview, entry.item.status != .done {
-                    LumiActionButton(title: "Move to In Review") { store.moveToReview(entry.key) }
+                if !link.state.isActive || link.state == .idle, store.canStartAgent(on: entry.key),
+                   let review = store.reviewStatus(for: entry.source) {
+                    LumiActionButton(title: "Move to \(review.name)") { store.moveToReview(entry.key) }
                 }
                 if link.state.isActive {
                     LumiActionButton(title: "Unlink") { store.stopAgent(entry.key) }
