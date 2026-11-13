@@ -639,6 +639,15 @@ public final class LayoutStore {
     public func zoomOut() { stepZoom(by: -1) }
     public func resetZoom() { applyScale(1) }
 
+    /// Ölçeği doğrudan bir adıma çeker (karar 155 `update_settings`); adım
+    /// listesinde olmayan değer reddedilir.
+    @discardableResult
+    public func setUIScale(_ scale: CGFloat) -> Bool {
+        guard Self.uiScaleSteps.contains(scale) else { return false }
+        applyScale(scale)
+        return true
+    }
+
     private func stepZoom(by offset: Int) {
         let steps = Self.uiScaleSteps
         let current = steps.firstIndex(of: uiScale) ?? steps.firstIndex(of: 1) ?? 0

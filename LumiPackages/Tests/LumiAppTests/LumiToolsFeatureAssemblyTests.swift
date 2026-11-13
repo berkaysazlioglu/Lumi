@@ -16,10 +16,11 @@ final class LumiToolsFeatureAssemblyTests: XCTestCase {
         let shared = SharedStores.make(config: registry.config, terminal: registry.terminal, toastAutoDismissAfter: 60)
         let repo = RepoFeatureAssembly()
         let terminal = TerminalFeatureAssembly()
-        let remote = RemoteFeatureAssembly(usage: UsageFeatureAssembly())
+        let usage = UsageFeatureAssembly()
+        let remote = RemoteFeatureAssembly(usage: usage)
         let deepSeek = DeepSeekAssembly()
-        let assembly = LumiToolsFeatureAssembly(repo: repo, terminal: terminal, remote: remote, deepSeek: deepSeek)
-        for part in [repo, terminal, remote, deepSeek, assembly] as [any FeatureAssembly] {
+        let assembly = LumiToolsFeatureAssembly(repo: repo, terminal: terminal, remote: remote, deepSeek: deepSeek, usage: usage)
+        for part in [repo, terminal, usage, remote, deepSeek, assembly] as [any FeatureAssembly] {
             part.build(services: registry, shared: shared)
         }
         await assembly.start()

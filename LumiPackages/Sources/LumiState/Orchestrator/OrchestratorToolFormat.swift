@@ -17,6 +17,15 @@ enum OrchestratorToolFormat {
         return text
     }
 
+    /// Tek satırlık değer: metin tırnaksız, liste ` | ` ile.
+    static func inline(_ value: Any) -> String {
+        if let list = value as? [Any] { return list.map(inline).joined(separator: " | ") }
+        if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+            return number.boolValue ? "true" : "false"
+        }
+        return "\(value)"
+    }
+
     /// Terminal durumunun model dili (araç açıklamasındaki küme).
     static func status(_ status: TerminalStatus, isAwaitingDecision: Bool) -> String {
         if isAwaitingDecision { return "awaiting-decision" }

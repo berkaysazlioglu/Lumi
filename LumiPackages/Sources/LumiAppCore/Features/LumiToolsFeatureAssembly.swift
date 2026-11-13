@@ -4,8 +4,8 @@ import LumiServices
 import LumiState
 
 /// Lumi araç sunucusu (karar 155): her Lumi Claude terminalinin gömülü `lumi`
-/// modu üzerinden gördüğü tek loopback MCP sunucusu — projeler, terminaller ve
-/// Mac'ten Mac'e remote.
+/// modu üzerinden gördüğü tek loopback MCP sunucusu — projeler, terminaller,
+/// ayarlar ve Mac'ten Mac'e remote.
 ///
 /// `.config` fazı: sunucu terminaller açılmadan (resume `.ui` fazındadır) önce
 /// kalkar ki adres + token ilk spawn'ların ortamına girsin. Toolbox'ların
@@ -19,10 +19,13 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
     private let terminal: TerminalFeatureAssembly
     private let remote: RemoteFeatureAssembly
     private let deepSeek: DeepSeekAssembly
+    private let usage: UsageFeatureAssembly
     private var services: (any ServiceRegistry)!
     private var shared: SharedStores!
 
-    init(repo: RepoFeatureAssembly, terminal: TerminalFeatureAssembly, remote: RemoteFeatureAssembly, deepSeek: DeepSeekAssembly) {
+    init(repo: RepoFeatureAssembly, terminal: TerminalFeatureAssembly, remote: RemoteFeatureAssembly,
+         deepSeek: DeepSeekAssembly, usage: UsageFeatureAssembly) {
+        self.usage = usage
         self.repo = repo
         self.terminal = terminal
         self.remote = remote
@@ -63,9 +66,16 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
             trust: ClaudeWorkspaceTrust(),
             deepSeekCommand: { [deepSeek] in deepSeek.deepSeek?.launchCommand }
         )
+        let settings = LumiSettingsToolbox(
+            settings: shared.settings,
+            layout: shared.layout,
+            usageStores: { [usage] in usage.usageStores },
+            deepSeekBalance: { [usage] in usage.deepSeekBalance }
+        )
         return LumiToolRouter(groups: [
             (LumiProjectTools.specs, projects),
             (LumiTerminalTools.specs, terminals),
+            (LumiSettingsTools.specs, settings),
             (RemoteMCPTools.specs, RemoteMCPToolbox(controller: remote.controller)),
         ])
     }
