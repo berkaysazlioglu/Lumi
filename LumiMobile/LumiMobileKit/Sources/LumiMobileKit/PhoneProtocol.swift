@@ -50,7 +50,8 @@ public enum CommandAction: Sendable, Equatable {
     case tasksSubscribe
     case tasksUnsubscribe
     case taskMove(source: String, taskId: String, status: RemoteTaskStatus)
-    case taskAssign(source: String, taskId: String, userId: String?)
+    /// The whole assignee list (`[]` unassigns).
+    case taskAssign(source: String, taskId: String, userIds: [String])
     case taskCreate(source: String, title: String, status: RemoteTaskStatus)
     case taskDetail(source: String, taskId: String)
     /// `projectPath` nil → the Mac matches the task's project; `existingCheckout`
@@ -262,11 +263,13 @@ public enum PhoneProtocol {
             payload["sourceId"] = source
             payload["taskId"] = taskId
             payload["status"] = status.rawValue
-        case let .taskAssign(source, taskId, userId):
+        case let .taskAssign(source, taskId, userIds):
             payload["action"] = "task_assign"
             payload["sourceId"] = source
             payload["taskId"] = taskId
-            payload["userId"] = userId ?? NSNull()
+            // `userIds` is the list; older Macs read only `userId` (the first, or null).
+            payload["userIds"] = userIds
+            payload["userId"] = userIds.first ?? NSNull()
         case let .taskCreate(source, title, status):
             payload["action"] = "task_create"
             payload["sourceId"] = source

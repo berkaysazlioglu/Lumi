@@ -132,9 +132,15 @@ final class RemoteTasksBridgeTests: XCTestCase {
 
         let assigned = await bridge.handleTaskCommand(action: "task_assign", payload: payload(store, ["taskId": "1", "userId": "ada"]))
         XCTAssertTrue(assigned.ok)
-        XCTAssertEqual(store.entry(key)?.item.assignee?.id, "ada")
+        XCTAssertEqual(store.entry(key)?.item.assignees.map(\.id), ["ada"])
         let unknown = await bridge.handleTaskCommand(action: "task_assign", payload: payload(store, ["taskId": "1", "userId": "zed"]))
         XCTAssertEqual(unknown.error, "unknown_user")
+        let many = await bridge.handleTaskCommand(action: "task_assign", payload: payload(store, ["taskId": "1", "userIds": ["ada", "me"]]))
+        XCTAssertTrue(many.ok)
+        XCTAssertEqual(store.entry(key)?.item.assignees.map(\.id), ["ada", "me"], "userIds bütün listeyi yazar")
+        let none = await bridge.handleTaskCommand(action: "task_assign", payload: payload(store, ["taskId": "1", "userIds": [String]()]))
+        XCTAssertTrue(none.ok)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [])
 
         let detail = await bridge.handleTaskCommand(action: "task_detail", payload: payload(store, ["taskId": "1"]))
         XCTAssertEqual(detail.data?["body"], "the body")
@@ -164,7 +170,7 @@ final class RemoteTasksBridgeTests: XCTestCase {
         XCTAssertEqual(request.agent.model, .sonnet)
         XCTAssertTrue(request.prompt.contains("Work on task 1: Fix login"))
         XCTAssertEqual(store.entry(store.entries[0].key)?.item.status, .inProgress)
-        XCTAssertEqual(store.entry(store.entries[0].key)?.item.assignee?.id, "me")
+        XCTAssertEqual(store.entry(store.entries[0].key)?.item.assignees.map(\.id), ["me"])
 
         let again = await bridge.handleTaskCommand(action: "task_start", payload: payload(store, ["taskId": "1"]))
         XCTAssertFalse(again.ok, "aynı task'e ikinci ajan yok")

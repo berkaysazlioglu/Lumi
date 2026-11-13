@@ -84,6 +84,10 @@ public enum TaskSetupPrompt {
       "priority": "high",
       "labels": ["security"],
       "assignee": { "id": "u_1", "name": "Ada Lovelace", "email": "ada@example.com" },
+      "assignees": [
+        { "id": "u_1", "name": "Ada Lovelace", "email": "ada@example.com" },
+        { "id": "u_2", "name": "Linus Torvalds" }
+      ],
       "dueDate": "2026-11-01",
       "url": "https://app.example.com/tasks/42",
       "images": [
@@ -97,6 +101,7 @@ public enum TaskSetupPrompt {
     - `status` is one of the `id`s in your `statuses` (or one of `todo`, `in_progress`, `in_review`, `done` without a catalog). Anything else is a validation error on writes.
     - `priority` is one of: `none`, `low`, `medium`, `high`, `urgent`.
     - `assignee` is `null` when unassigned.
+    - `assignees` is only for servers where a task can have **several people** (declare the `multipleAssignees` capability): the full list, in your order, `[]` when unassigned. Keep `assignee` too (the first person, or `null`) for older Lumi versions. A server with one person per task leaves `assignees` out.
     - `images` are absolute URLs. Images on this server may require the same Bearer token; images elsewhere (S3, CDN) must be public or pre-signed. Provide `thumbnailUrl` when the original is large.
     - Lumi downloads each image once and caches it by its URL with the standard signing parameters removed (`X-Amz-*`, `X-Goog-*`, CloudFront `Expires`/`Signature`/`Key-Pair-Id`/`Policy`, Azure SAS). So a pre-signed URL may be re-signed on every request, but the rest of the URL must stay the same for the same image — and must change when the image content changes.
     - `project.repo` is the git remote of the code the task belongs to — Lumi uses it to open the right project.
@@ -112,13 +117,13 @@ public enum TaskSetupPrompt {
       "version": 1,
       "name": "Acme backlog",
       "me": { "id": "u_1", "name": "Ada Lovelace" },
-      "capabilities": ["create", "delete", "users", "projects", "lumiMetadata"],
+      "capabilities": ["create", "delete", "users", "projects", "lumiMetadata", "multipleAssignees"],
       "fields": { "body": "rw", "project": "rw", "priority": "rw", "labels": "r", "assignee": "rw", "dueDate": "r", "url": "r", "images": "r" },
       "statuses": [ …see "Statuses"… ]
     }
     ```
     - `me` is the user the token belongs to (optional). Lumi shows it as "You".
-    - `capabilities` lists only what you implement: `create` (POST), `delete` (DELETE), `users` (GET /users), `projects` (GET /projects), `lumiMetadata` (store the `lumi` object).
+    - `capabilities` lists only what you implement: `create` (POST), `delete` (DELETE), `users` (GET /users), `projects` (GET /projects), `lumiMetadata` (store the `lumi` object), `multipleAssignees` (a task can have several assignees: return `assignees` and accept `assigneeIds`). The `assignee` field in `fields` covers both forms.
     - `fields` lists every optional task field you return: `"r"` read-only, `"rw"` also writable via PATCH/POST. Lumi hides everything not listed.
     - `statuses` is your status catalog (see "Statuses"); optional but recommended.
 
@@ -136,10 +141,10 @@ public enum TaskSetupPrompt {
     The task, or `404 not_found`.
 
     ### `PATCH /lumi/v1/tasks/{id}` — required
-    Partial update. Body may contain any of: `status`, `title`, `body`, `priority`, `assigneeId` (string, or `null` to unassign), `projectKey`, `dueDate`, `lumi`. Only touch fields that are present. Invalid values → `422 validation_failed`. Unknown id → `404`. Returns the full updated task. Changing `status` alone must always work.
+    Partial update. Body may contain any of: `status`, `title`, `body`, `priority`, `assigneeId` (string, or `null` to unassign), `assigneeIds` (array of user ids — replaces the whole list, `[]` unassigns), `projectKey`, `dueDate`, `lumi`. Only touch fields that are present. Lumi always sends `assigneeIds` and `assigneeId` (the first id, or `null`) together: with `multipleAssignees`, use `assigneeIds` and ignore `assigneeId`; without it, use `assigneeId` and ignore `assigneeIds`. Invalid values → `422 validation_failed`. Unknown id → `404`. Returns the full updated task. Changing `status` alone must always work.
 
     ### `POST /lumi/v1/tasks` — capability `create`
-    Body: `title` (required), optional `body`, `status` (default: your first `todo`-kind status), `projectKey`, `priority`, `assigneeId`. Returns `201` with the created task.
+    Body: `title` (required), optional `body`, `status` (default: your first `todo`-kind status), `projectKey`, `priority`, `assigneeIds` / `assigneeId` (same rule as PATCH). Returns `201` with the created task.
 
     ### `DELETE /lumi/v1/tasks/{id}` — capability `delete`
     `204` with an empty body. Unknown id → `404`.

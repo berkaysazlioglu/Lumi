@@ -45,8 +45,8 @@ extension TasksStore {
            let working = catalog(of: key.source).first(of: .inProgress) {
             move(key, to: working.id)
         }
-        if assignToMe, let me = info(of: key.source)?.me, current.item.assignee?.id != me.id {
-            assign(key, to: me)
+        if assignToMe, let me = info(of: key.source)?.me, !current.item.isAssigned(to: me.id) {
+            addAssignee(key, me)
         }
         // Başlangıç değişiklikleri 2 sn beklemez — ekip task'in alındığını hemen görsün.
         if pendingWrites[key] != nil {

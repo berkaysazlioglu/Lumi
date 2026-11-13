@@ -338,6 +338,33 @@ final class TasksStoreTests: XCTestCase {
         XCTAssertTrue(options[0].isMe)
     }
 
+    func testToggleAssigneeAddsAndRemovesWithMultipleAssignees() async {
+        let (store, _, _) = await connectedStore(tasks: [.fake(id: "1", assignee: ada)])
+        let key = store.entries[0].key
+
+        store.toggleAssignee(key, me)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [ada, me])
+        store.toggleAssignee(key, ada)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [me])
+        store.addAssignee(key, ada)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [me, ada], "Assign to me diğerlerini korur")
+    }
+
+    func testSingleAssigneeSourceKeepsOnePerson() async {
+        let (store, _, _) = await connectedStore(tasks: [.fake(id: "1", assignee: ada)])
+        let key = store.entries[0].key
+        store.setCapability(.multipleAssignees, hidden: true, in: store.sources[0].id)
+
+        store.toggleAssignee(key, me)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [me], "tek atamada kişi yer değiştirir")
+        store.toggleAssignee(key, me)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [], "seçili kişiye tık boşaltır")
+        store.setAssignees(key, to: [ada, me])
+        XCTAssertEqual(store.entry(key)?.item.assignees, [ada], "liste ilk kişiye iner")
+        store.addAssignee(key, me)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [me])
+    }
+
     func testMaskedCapabilityHidesCreate() async {
         let (store, _, _) = await connectedStore(tasks: [])
         XCTAssertFalse(store.creatableSources.isEmpty)
@@ -397,7 +424,7 @@ final class TasksStoreTests: XCTestCase {
 
         let updates = Array(await provider.updates.dropFirst(before))
         XCTAssertEqual(updates.count, 1, "tek PATCH")
-        XCTAssertEqual(updates[0].patch, TaskPatch(status: .inReview, priority: .urgent, assignee: .assign(ada)))
+        XCTAssertEqual(updates[0].patch, TaskPatch(status: .inReview, priority: .urgent, assignees: [ada]))
         XCTAssertEqual(store.entry(key)?.item.status, .inReview)
     }
 
@@ -518,7 +545,7 @@ final class TasksStoreTests: XCTestCase {
         store.start(request, moveToInProgress: true, assignToMe: true)
         XCTAssertNil(store.startingTask)
         XCTAssertEqual(store.entry(key)?.item.status, .inProgress)
-        XCTAssertEqual(store.entry(key)?.item.assignee, me)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [me])
 
         while store.agentLink(for: key)?.state != .submitted(summary: "done") { await Task.yield() }
         while store.hasPendingWrites { await Task.yield() }

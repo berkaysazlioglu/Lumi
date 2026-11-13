@@ -20,6 +20,7 @@ public enum LumiTaskTools {
     private static let taskArgument = #""task_id":{"type":"string","description":"Task id from list_tasks."}"#
     /// Durumlar kaynağın kataloğudur (karar 156); todo / in_progress / in_review / done her kaynakta o türün ilk durumuna çözülür.
     private static let statusArgument = #"{"type":"string","description":"A status id from list_task_sources. todo, in_progress, in_review and done also work: they pick the source's first status of that kind."}"#
+    private static let peopleArgument = #"{"type":"array","items":{"type":"string"},"description":"Names or ids from the source's users, or \"me\"."}"#
     private static let priorityEnum = #"{"type":"string","enum":["none","low","medium","high","urgent"]}"#
 
     public static let specs: [OrchestratorToolSpec] = [
@@ -53,9 +54,10 @@ public enum LumiTaskTools {
         OrchestratorToolSpec(
             name: listTasks,
             description: """
-            List tasks, freshly fetched from the sources: id, title, status, priority, assignee, project, \
+            List tasks, freshly fetched from the sources: id, title, status, priority, assignees, project, \
             labels and whether an agent is working on it. Filter by source, status, a text query (title, \
-            id, label, project) or assignee ("me", a name or id, or "unassigned").
+            id, label, project) or assignee ("me", a name or id, or "unassigned"); a task matches when any \
+            of its assignees does.
             """,
             inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","status":"# + statusArgument + #","query":{"type":"string"},"assignee":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200,"description":"Default 50."}},"additionalProperties":false}"#
         ),
@@ -67,16 +69,18 @@ public enum LumiTaskTools {
         OrchestratorToolSpec(
             name: updateTask,
             description: """
-            Change a task: status, title, priority or assignee (a name or id from the source's users, \
-            "me", or "" to unassign). Only fields the source accepts can change. Moving a task to done \
-            is the user's call — do it only when they asked.
+            Change a task: status, title, priority or its assignees. People are names or ids from the \
+            source's users, or "me". `assignees` replaces the whole list ([] unassigns everyone); \
+            `add_assignees` / `remove_assignees` change it in place. Sources without multiple assignees \
+            (list_task_sources) keep one person: the first of the resulting list. Only fields the source \
+            accepts can change. Moving a task to done is the user's call — do it only when they asked.
             """,
-            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + "," + taskArgument + #","status":"# + statusArgument + #","title":{"type":"string"},"priority":"# + priorityEnum + #","assignee":{"type":"string"}},"required":["task_id"],"additionalProperties":false}"#
+            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + "," + taskArgument + #","status":"# + statusArgument + #","title":{"type":"string"},"priority":"# + priorityEnum + #","assignees":"# + peopleArgument + #","add_assignees":"# + peopleArgument + #","remove_assignees":"# + peopleArgument + #"},"required":["task_id"],"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
             name: createTask,
-            description: "Create a task in a source that allows it. Returns the new task id.",
-            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","title":{"type":"string"},"body":{"type":"string"},"status":"# + statusArgument + #","priority":"# + priorityEnum + #"},"required":["title"],"additionalProperties":false}"#
+            description: "Create a task in a source that allows it, optionally assigned to people (names, ids or \"me\"). Returns the new task id.",
+            inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","title":{"type":"string"},"body":{"type":"string"},"status":"# + statusArgument + #","priority":"# + priorityEnum + #","assignees":"# + peopleArgument + #"},"required":["title"],"additionalProperties":false}"#
         ),
         OrchestratorToolSpec(
             name: startTaskAgent,

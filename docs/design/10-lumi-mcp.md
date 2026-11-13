@@ -37,7 +37,7 @@ Birleştirilmezler: orchestrator'ın sözleşmesi "yalnız Claude terminalleri, 
 
 **Ayarlar** — `get_settings`, `update_settings(settings)`, `get_usage(refresh?)`.
 
-**Task'ler** — `list_task_sources`, `add_task_source(url, token, name?)`, `remove_task_source(source)`, `list_tasks(source?, status?, query?, assignee?, limit?)`, `get_task_details`, `update_task`, `create_task`, `start_task_agent`.
+**Task'ler** — `list_task_sources`, `add_task_source(url, token, name?)`, `remove_task_source(source)`, `list_tasks(source?, status?, query?, assignee?, limit?)` (atananlardan herhangi biri eşleşir), `get_task_details`, `update_task` (`assignees` bütün listeyi yazar, `add_assignees` / `remove_assignees` yerinde değiştirir — karar 157), `create_task` (`assignees?`), `start_task_agent`. Satırlarda `assignees` ad listesidir.
 
 **Remote** — karar 143'ün yedi `remote_*` aracı + `remote_press_key(hub, terminal_id, key)` ve `remote_disconnect_hub(hub)`.
 

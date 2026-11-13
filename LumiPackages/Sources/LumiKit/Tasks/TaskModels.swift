@@ -109,7 +109,9 @@ public struct TaskItem: Sendable, Hashable, Identifiable {
     public var project: TaskProjectRef?
     public var priority: TaskPriority?
     public var labels: [String]
-    public var assignee: TaskUser?
+    /// Atananlar, kaynağın sırasıyla. `multipleAssignees` beyan etmeyen
+    /// kaynakta en fazla bir kişidir.
+    public var assignees: [TaskUser]
     public var dueDate: Date?
     public var url: URL?
     public var images: [TaskImage]
@@ -128,7 +130,7 @@ public struct TaskItem: Sendable, Hashable, Identifiable {
         project: TaskProjectRef? = nil,
         priority: TaskPriority? = nil,
         labels: [String] = [],
-        assignee: TaskUser? = nil,
+        assignees: [TaskUser] = [],
         dueDate: Date? = nil,
         url: URL? = nil,
         images: [TaskImage] = [],
@@ -143,40 +145,40 @@ public struct TaskItem: Sendable, Hashable, Identifiable {
         self.project = project
         self.priority = priority
         self.labels = labels
-        self.assignee = assignee
+        self.assignees = assignees
         self.dueDate = dueDate
         self.url = url
         self.images = images
         self.needsAttention = needsAttention
     }
+
+    public func isAssigned(to userID: String) -> Bool {
+        assignees.contains { $0.id == userID }
+    }
 }
 
 /// Kısmi güncelleme — yalnız dolu alanlar gönderilir (protokolde `PATCH`).
 public struct TaskPatch: Sendable, Hashable {
-    /// Atamanın üç hâli: dokunma (`nil`), birine ata, boşalt.
-    public enum AssigneeChange: Sendable, Hashable {
-        case assign(TaskUser)
-        case unassign
-    }
-
     public var status: TaskStatus?
     public var title: String?
     public var priority: TaskPriority?
-    public var assignee: AssigneeChange?
+    /// Atananların TAMAMI: `nil` dokunma, `[]` boşalt. Liste bütün olarak
+    /// yazılır — tek atamalı kaynakta en fazla bir kişi.
+    public var assignees: [TaskUser]?
 
     public init(
         status: TaskStatus? = nil,
         title: String? = nil,
         priority: TaskPriority? = nil,
-        assignee: AssigneeChange? = nil
+        assignees: [TaskUser]? = nil
     ) {
         self.status = status
         self.title = title
         self.priority = priority
-        self.assignee = assignee
+        self.assignees = assignees
     }
 
-    public var isEmpty: Bool { status == nil && title == nil && priority == nil && assignee == nil }
+    public var isEmpty: Bool { status == nil && title == nil && priority == nil && assignees == nil }
 
     /// Aynı task'e art arda yapılan iki düzenlemenin tek yamaya inmesi: sonraki
     /// düzenlemenin dolu alanları öncekini ezer (birleşik yazım — Tasks planı).
@@ -185,7 +187,7 @@ public struct TaskPatch: Sendable, Hashable {
             status: later.status ?? status,
             title: later.title ?? title,
             priority: later.priority ?? priority,
-            assignee: later.assignee ?? assignee
+            assignees: later.assignees ?? assignees
         )
     }
 
@@ -198,11 +200,7 @@ public struct TaskPatch: Sendable, Hashable {
         }
         if let title { copy.title = title }
         if let priority { copy.priority = priority }
-        switch assignee {
-        case .assign(let user): copy.assignee = user
-        case .unassign: copy.assignee = nil
-        case nil: break
-        }
+        if let assignees { copy.assignees = assignees }
         copy.updatedAt = now
         return copy
     }
@@ -215,7 +213,7 @@ public struct TaskDraft: Sendable, Hashable {
     public var status: TaskStatus
     public var projectKey: String?
     public var priority: TaskPriority?
-    public var assignee: TaskUser?
+    public var assignees: [TaskUser]
 
     public init(
         title: String,
@@ -223,13 +221,13 @@ public struct TaskDraft: Sendable, Hashable {
         status: TaskStatus = .todo,
         projectKey: String? = nil,
         priority: TaskPriority? = nil,
-        assignee: TaskUser? = nil
+        assignees: [TaskUser] = []
     ) {
         self.title = title
         self.body = body
         self.status = status
         self.projectKey = projectKey
         self.priority = priority
-        self.assignee = assignee
+        self.assignees = assignees
     }
 }

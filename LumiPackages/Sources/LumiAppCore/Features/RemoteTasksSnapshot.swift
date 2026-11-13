@@ -74,7 +74,9 @@ enum RemoteTasksSnapshot {
             "hasBody": !(item.body ?? "").isEmpty,
         ]
         if let priority = item.priority { task["priority"] = priority.rawValue }
-        if let assignee = item.assignee { task["assignee"] = user(assignee) }
+        // `assignee` (ilk kişi) eski telefonlar için; additive `assignees` tam liste.
+        if let first = item.assignees.first { task["assignee"] = user(first) }
+        if !item.assignees.isEmpty { task["assignees"] = item.assignees.map(user) }
         if let project = item.project {
             var ref: [String: Any] = ["key": project.key]
             if let name = project.name { ref["name"] = name }

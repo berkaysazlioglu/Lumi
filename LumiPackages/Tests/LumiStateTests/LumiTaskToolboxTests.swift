@@ -138,7 +138,7 @@ final class LumiTaskToolboxTests: XCTestCase {
         let task = try object(await run(LumiTaskTools.getTask, ["task_id": "1"]))
         XCTAssertEqual(task["title"] as? String, "Fix login")
         XCTAssertEqual(task["priority"] as? String, "high")
-        XCTAssertEqual(task["assignee"] as? String, "Ada")
+        XCTAssertEqual(task["assignees"] as? [String], ["Ada"])
         let unknown = await run(LumiTaskTools.getTask, ["task_id": "99"])
         XCTAssertTrue(unknown.isError)
     }
@@ -151,7 +151,7 @@ final class LumiTaskToolboxTests: XCTestCase {
         let before = await provider.updates.count
 
         let result = await run(LumiTaskTools.updateTask, [
-            "task_id": "1", "status": "in_progress", "priority": "urgent", "assignee": "me", "title": "Fix the login",
+            "task_id": "1", "status": "in_progress", "priority": "urgent", "assignees": ["me"], "title": "Fix the login",
         ])
 
         XCTAssertFalse(result.isError, result.text)
@@ -160,18 +160,37 @@ final class LumiTaskToolboxTests: XCTestCase {
         XCTAssertEqual(updates.last?.patch.status, .inProgress)
         XCTAssertEqual(updates.last?.patch.priority, .urgent)
         XCTAssertEqual(updates.last?.patch.title, "Fix the login")
-        XCTAssertEqual(store.entry(TaskKey(source: store.sources[0].id, id: "1"))?.item.assignee, me)
+        XCTAssertEqual(store.entry(TaskKey(source: store.sources[0].id, id: "1"))?.item.assignees, [me])
 
-        let unassign = await run(LumiTaskTools.updateTask, ["task_id": "1", "assignee": ""])
+        let unassign = await run(LumiTaskTools.updateTask, ["task_id": "1", "assignees": [String]()])
         XCTAssertFalse(unassign.isError, unassign.text)
-        XCTAssertNil(store.entry(TaskKey(source: store.sources[0].id, id: "1"))?.item.assignee)
+        XCTAssertEqual(store.entry(TaskKey(source: store.sources[0].id, id: "1"))?.item.assignees, [])
+    }
+
+    func testUpdateAddsAndRemovesAssignees() async throws {
+        await connect()
+        let key = TaskKey(source: store.sources[0].id, id: "1")
+
+        let added = await run(LumiTaskTools.updateTask, ["task_id": "1", "add_assignees": ["me"]])
+        XCTAssertFalse(added.isError, added.text)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [ada, me])
+        let listed = try object(await run(LumiTaskTools.getTask, ["task_id": "1"]))
+        XCTAssertEqual(listed["assignees"] as? [String], ["Ada", "Me"])
+        let mine = try await titles(["assignee": "me", "status": "todo"])
+        XCTAssertEqual(mine, ["Fix login"], "atananlardan biri yeter")
+
+        let removed = await run(LumiTaskTools.updateTask, ["task_id": "1", "remove_assignees": ["Ada"]])
+        XCTAssertFalse(removed.isError, removed.text)
+        XCTAssertEqual(store.entry(key)?.item.assignees, [me])
+        let notList = await run(LumiTaskTools.updateTask, ["task_id": "1", "assignees": "me"])
+        XCTAssertTrue(notList.isError)
     }
 
     func testUpdateReportsServerRejectionAndBadArguments() async {
         await connect()
         let nothing = await run(LumiTaskTools.updateTask, ["task_id": "1"])
         XCTAssertTrue(nothing.isError)
-        let stranger = await run(LumiTaskTools.updateTask, ["task_id": "1", "assignee": "Zed"])
+        let stranger = await run(LumiTaskTools.updateTask, ["task_id": "1", "add_assignees": ["Zed"]])
         XCTAssertTrue(stranger.text.contains("No user Zed"), stranger.text)
 
         await provider.setUpdateError(.unreachable("boom"))

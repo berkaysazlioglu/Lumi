@@ -77,8 +77,12 @@ final class TasksTests: XCTestCase {
         XCTAssertEqual(move["action"] as? String, "task_move")
         XCTAssertEqual(move["status"] as? String, "in_review")
         XCTAssertEqual(move["sourceId"] as? String, "s")
-        let unassign = try payload(.taskAssign(source: "s", taskId: "1", userId: nil))
-        XCTAssertTrue(unassign["userId"] is NSNull)
+        let unassign = try payload(.taskAssign(source: "s", taskId: "1", userIds: []))
+        XCTAssertTrue(unassign["userId"] is NSNull, "older Macs read userId")
+        XCTAssertEqual(unassign["userIds"] as? [String], [])
+        let many = try payload(.taskAssign(source: "s", taskId: "1", userIds: ["a", "z"]))
+        XCTAssertEqual(many["userIds"] as? [String], ["a", "z"])
+        XCTAssertEqual(many["userId"] as? String, "a")
         let start = try payload(.taskStart(source: "s", taskId: "1", model: .opus, projectPath: nil, existingCheckout: false))
         XCTAssertEqual(start["model"] as? String, "opus")
         XCTAssertEqual(start["checkout"] as? String, "new")
@@ -99,8 +103,8 @@ final class TasksTests: XCTestCase {
         let tasks = [
             RemoteTask(source: "s", id: "a", title: "A", status: .todo, priority: "low", updatedAt: 9),
             RemoteTask(source: "s", id: "b", title: "B", status: .todo, priority: "urgent", updatedAt: 1),
-            RemoteTask(source: "s", id: "c", title: "C", status: .done, assignee: me),
-            RemoteTask(source: "t", id: "d", title: "D", status: .inReview, assignee: me),
+            RemoteTask(source: "s", id: "c", title: "C", status: .done, assignees: [me]),
+            RemoteTask(source: "t", id: "d", title: "D", status: .inReview, assignees: [me]),
         ]
         let sources = [TaskSourceSummary(id: "s", name: "S"), TaskSourceSummary(id: "t", name: "T")]
         func sections(source: String? = nil, showClosed: Bool = false, mineOnly: Bool = false) -> [TaskList.Section] {
@@ -160,11 +164,51 @@ final class TasksTests: XCTestCase {
         model.handle(.tasks(snapshot))
         let ref = TaskRef(source: "s", id: "1")
         model.assignTask(ref, to: TaskUserRef(id: "z", name: "Zed"))
-        XCTAssertEqual(model.task(ref)?.assignee?.id, "z")
+        XCTAssertEqual(model.task(ref)?.assignees.map(\.id), ["z"])
         _ = await eventually { !client.commands.isEmpty }
         model.handle(.commandResult(CommandResult(commandId: client.commands.last!.commandId, ok: true, error: nil)))
         // Until the Mac's snapshot shows it, the optimistic value stays.
-        XCTAssertEqual(model.task(ref)?.assignee?.id, "z")
+        XCTAssertEqual(model.task(ref)?.assignees.map(\.id), ["z"])
+    }
+
+    func testAssigneesListWinsAndMultiSourcesToggle() async {
+        let json = """
+        {"v":1,"type":"tasks","payload":{"generatedAt":1,"truncatedDone":0,
+         "sources":[{"id":"s","name":"Team","kind":"custom","phase":"ready","canAssign":true,
+           "capabilities":["multipleAssignees"],"me":{"id":"me","name":"Me"},
+           "users":[{"id":"me","name":"Me"},{"id":"z","name":"Zed"}]}],
+         "tasks":[{"source":"s","id":"1","title":"Fix","status":"todo",
+           "assignee":{"id":"z","name":"Zed"},"assignees":[{"id":"z","name":"Zed"},{"id":"a","name":"Amy"}]}]}}
+        """
+        guard case .tasks(let snapshot)? = decode(json) else { return XCTFail("not decoded") }
+        XCTAssertEqual(snapshot.tasks[0].assignees.map(\.id), ["z", "a"])
+        XCTAssertTrue(snapshot.sources[0].allowsMultipleAssignees)
+
+        let (model, client) = makeModel()
+        await model.start()
+        model.handle(.tasks(snapshot))
+        let ref = TaskRef(source: "s", id: "1")
+        model.addTaskAssignee(ref, TaskUserRef(id: "me", name: "Me"))
+        XCTAssertEqual(model.task(ref)?.assignees.map(\.id), ["z", "a", "me"], "Assign to Me joins the others")
+        model.toggleTaskAssignee(ref, TaskUserRef(id: "z", name: "Zed"))
+        XCTAssertEqual(model.task(ref)?.assignees.map(\.id), ["a", "me"])
+        let sent = await eventually { client.commands.count >= 2 }
+        XCTAssertTrue(sent)
+        guard case .taskAssign(_, _, let ids) = client.commands.last?.action else { return XCTFail("no assign") }
+        XCTAssertEqual(ids, ["a", "me"])
+    }
+
+    func testSingleAssigneeSourceKeepsTheFirstPerson() async {
+        let (model, client) = makeModel()
+        await model.start()
+        guard case .tasks(let snapshot)? = decode(snapshotJSON) else { return XCTFail() }
+        model.handle(.tasks(snapshot))
+        let ref = TaskRef(source: "s", id: "1")
+        model.setTaskAssignees(ref, to: [TaskUserRef(id: "z", name: "Zed"), TaskUserRef(id: "a", name: "Amy")])
+        XCTAssertEqual(model.task(ref)?.assignees.map(\.id), ["z"])
+        _ = await eventually { !client.commands.isEmpty }
+        guard case .taskAssign(_, _, let ids) = client.commands.last?.action else { return XCTFail("no assign") }
+        XCTAssertEqual(ids, ["z"])
     }
 
     func testViewerLeaseSubscribesRenewsAndReleases() async {

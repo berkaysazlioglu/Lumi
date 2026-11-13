@@ -134,6 +134,7 @@ final class TaskModelTests: XCTestCase {
             entry(.fake(id: "1", title: "Fix login", assignee: me, project: TaskProjectRef(key: "api"))),
             entry(.fake(id: "2", title: "Login copy", assignee: ada, project: TaskProjectRef(key: "web"))),
             entry(.fake(id: "3", title: "Unrelated")),
+            entry(.fake(id: "4", title: "Pairing", assignees: [ada, me])),
         ]
         func ids(_ filter: TaskFilter) -> [String] {
             TaskBoard.rows(entries, filter: filter, sources: [source], catalog: { _ in .legacy }, me: { _ in self.me })
@@ -141,10 +142,19 @@ final class TaskModelTests: XCTestCase {
         }
         XCTAssertEqual(ids(TaskFilter(query: "login")), ["1", "2"])
         XCTAssertEqual(ids(TaskFilter(projectKey: "web")), ["2"])
-        XCTAssertEqual(ids(TaskFilter(assignee: .me)), ["1"])
+        XCTAssertEqual(ids(TaskFilter(assignee: .me)), ["1", "4"], "atananlardan biri yeter")
         XCTAssertEqual(ids(TaskFilter(assignee: .unassigned)), ["3"])
-        XCTAssertEqual(ids(TaskFilter(assignee: .user(id: "ada"))), ["2"])
+        XCTAssertEqual(ids(TaskFilter(assignee: .user(id: "ada"))), ["2", "4"])
         XCTAssertEqual(ids(TaskFilter(source: TaskSourceID("other"))), [])
+    }
+
+    func testFittingAssigneesKeepsOneWithoutMultipleAssignees() {
+        let ada = TaskUser(id: "ada", name: "Ada")
+        let single = TaskSourceInfo(fields: [.assignee: .readWrite], me: me)
+        let multi = TaskSourceInfo(capabilities: [.multipleAssignees], fields: [.assignee: .readWrite], me: me)
+        XCTAssertFalse(single.allowsMultipleAssignees)
+        XCTAssertEqual(single.fittingAssignees([ada, me]), [ada])
+        XCTAssertEqual(multi.fittingAssignees([ada, me, ada]), [ada, me], "tekrarlar düşer")
     }
 
     func testMeFilterMatchesNothingWithoutMe() {
@@ -201,9 +211,9 @@ final class TaskModelTests: XCTestCase {
         XCTAssertEqual(moved.status, .done)
         XCTAssertFalse(moved.needsAttention)
         XCTAssertEqual(moved.priority, .low)
-        XCTAssertEqual(moved.assignee, me)
+        XCTAssertEqual(moved.assignees, [me])
         XCTAssertEqual(moved.updatedAt, at(50))
-        XCTAssertNil(TaskPatch(assignee: .unassign).applied(to: original, now: at(1)).assignee)
+        XCTAssertEqual(TaskPatch(assignees: []).applied(to: original, now: at(1)).assignees, [])
     }
 
     func testTaskKeyTransferRoundTripKeepsSeparatorsInID() {
@@ -234,8 +244,8 @@ final class TaskModelTests: XCTestCase {
 final class TaskSupportTests: XCTestCase {
     func testPatchMergingLaterFieldsWin() {
         let merged = TaskPatch(status: .inProgress, priority: .low)
-            .merging(TaskPatch(status: .done, assignee: .unassign))
-        XCTAssertEqual(merged, TaskPatch(status: .done, priority: .low, assignee: .unassign))
+            .merging(TaskPatch(status: .done, assignees: []))
+        XCTAssertEqual(merged, TaskPatch(status: .done, priority: .low, assignees: []))
         XCTAssertTrue(TaskPatch().isEmpty)
         XCTAssertFalse(merged.isEmpty)
     }

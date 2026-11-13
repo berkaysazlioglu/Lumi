@@ -96,7 +96,7 @@ struct TaskListView: View {
                     .frame(width: Self.projectWidth, alignment: .leading)
                 }
                 if showsAssignee {
-                    assigneeCell(item.assignee, info: info)
+                    assigneeCell(item.assignees, info: info)
                         .frame(width: Self.assigneeWidth, alignment: .leading)
                 }
                 Text(TaskPresentation.relative(item.updatedAt))
@@ -115,11 +115,11 @@ struct TaskListView: View {
     }
 
     @ViewBuilder
-    private func assigneeCell(_ user: TaskUser?, info: TaskSourceInfo?) -> some View {
-        if info?.canRead(.assignee) == true, let user {
+    private func assigneeCell(_ users: [TaskUser], info: TaskSourceInfo?) -> some View {
+        if info?.canRead(.assignee) == true, !users.isEmpty {
             HStack(spacing: Theme.Spacing.sm) {
-                TaskAvatar(user: user, isMe: user.id == info?.me?.id)
-                Text(user.id == info?.me?.id ? "You" : user.name)
+                TaskAvatarStack(users: users, meID: info?.me?.id, limit: 2)
+                Text(TaskPresentation.assigneesTitle(users, meID: info?.me?.id))
                     .font(Theme.Typography.labelMono)
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)

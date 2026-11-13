@@ -13,7 +13,7 @@ public enum TaskStartState: Sendable, Equatable {
 /// An optimistic edit shown until the Mac's snapshot agrees or the command fails.
 struct PendingTaskEdit: Sendable, Equatable {
     var status: RemoteTaskStatus?
-    var assignee: TaskUserRef??
+    var assignees: [TaskUserRef]?
     var commandIds: Set<String>
 }
 
@@ -40,7 +40,7 @@ extension AppModel {
             guard let edit = pendingTaskEdits[task.key.identity] else { return task }
             var copy = task
             if let status = edit.status { copy.status = status }
-            if let assignee = edit.assignee { copy.assignee = assignee }
+            if let assignees = edit.assignees { copy.assignees = assignees }
             return copy
         }
     }
@@ -108,12 +108,35 @@ extension AppModel {
         pendingTaskEdits[ref.identity] = edit
     }
 
-    public func assignTask(_ ref: TaskRef, to user: TaskUserRef?) {
-        let id = sendTaskCommand(.taskAssign(source: ref.source, taskId: ref.id, userId: user?.id), kind: .edit(ref))
+    /// Writes the whole list (`[]` unassigns); a single-assignee source keeps the first.
+    public func setTaskAssignees(_ ref: TaskRef, to users: [TaskUserRef]) {
+        var seen: Set<String> = []
+        var list = users.filter { seen.insert($0.id).inserted }
+        if taskSource(ref.source)?.allowsMultipleAssignees != true { list = Array(list.prefix(1)) }
+        guard list.map(\.id) != task(ref)?.assignees.map(\.id) else { return }
+        let id = sendTaskCommand(.taskAssign(source: ref.source, taskId: ref.id, userIds: list.map(\.id)), kind: .edit(ref))
         var edit = pendingTaskEdits[ref.identity] ?? PendingTaskEdit(commandIds: [])
-        edit.assignee = .some(user)
+        edit.assignees = list
         edit.commandIds.insert(id)
         pendingTaskEdits[ref.identity] = edit
+    }
+
+    /// One person, replacing the list (`nil` unassigns).
+    public func assignTask(_ ref: TaskRef, to user: TaskUserRef?) {
+        setTaskAssignees(ref, to: user.map { [$0] } ?? [])
+    }
+
+    /// Multi-assignee pickers: adds or removes the person.
+    public func toggleTaskAssignee(_ ref: TaskRef, _ user: TaskUserRef) {
+        guard let current = task(ref)?.assignees else { return }
+        let isAssigned = current.contains { $0.id == user.id }
+        setTaskAssignees(ref, to: isAssigned ? current.filter { $0.id != user.id } : current + [user])
+    }
+
+    /// "Assign to Me": joins the others on a multi-assignee source, replaces otherwise.
+    public func addTaskAssignee(_ ref: TaskRef, _ user: TaskUserRef) {
+        guard let current = task(ref)?.assignees, !current.contains(where: { $0.id == user.id }) else { return }
+        setTaskAssignees(ref, to: current + [user])
     }
 
     public func loadTaskDetail(_ ref: TaskRef) {
@@ -199,7 +222,7 @@ extension AppModel {
     /// The Mac's task already shows every field of the optimistic edit.
     static func isReflected(_ edit: PendingTaskEdit, in task: RemoteTask) -> Bool {
         let statusDone = edit.status.map { $0 == task.status } ?? true
-        let assigneeDone = edit.assignee.map { $0?.id == task.assignee?.id } ?? true
+        let assigneeDone = edit.assignees.map { $0.map(\.id) == task.assignees.map(\.id) } ?? true
         return statusDone && assigneeDone
     }
 

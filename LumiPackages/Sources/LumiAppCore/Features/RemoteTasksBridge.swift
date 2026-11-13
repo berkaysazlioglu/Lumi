@@ -103,7 +103,10 @@ final class RemoteTasksBridge: RemoteTasksHandling {
             store.move(key, to: status)
             return .success
         case "task_assign":
-            return assign(key, userID: payload["userId"] as? String)
+            // Additive `userIds` bütün listeyi yazar (çoklu atama); eski
+            // telefonların `userId`'si tek kişiye atar, yokluğu boşaltır.
+            if let ids = payload["userIds"] as? [String] { return assign(key, userIDs: ids) }
+            return assign(key, userIDs: (payload["userId"] as? String).map { [$0] } ?? [])
         case "task_detail":
             return detail(key)
         case "task_start":
@@ -113,17 +116,18 @@ final class RemoteTasksBridge: RemoteTasksHandling {
         }
     }
 
-    private func assign(_ key: TaskKey, userID: String?) -> RemoteTaskCommandOutcome {
+    private func assign(_ key: TaskKey, userIDs: [String]) -> RemoteTaskCommandOutcome {
         guard let state = store.state(of: key.source), state.info?.canAssign == true else {
             return .failure("This source doesn't allow assigning from Lumi.")
         }
-        guard let userID else {
-            store.assign(key, to: nil)
-            return .success
+        // Görevde zaten atanmış ama seçici listesinde olmayan kişi de korunabilmeli.
+        let candidates = store.assignOptions(for: key.source).map(\.user) + (store.entry(key)?.item.assignees ?? [])
+        var users: [TaskUser] = []
+        for id in userIDs {
+            guard let user = candidates.first(where: { $0.id == id }) else { return .failure("unknown_user") }
+            users.append(user)
         }
-        let candidates = store.assignOptions(for: key.source).map(\.user)
-        guard let user = candidates.first(where: { $0.id == userID }) else { return .failure("unknown_user") }
-        store.assign(key, to: user)
+        store.setAssignees(key, to: users)
         return .success
     }
 
@@ -168,7 +172,7 @@ final class RemoteTasksBridge: RemoteTasksHandling {
             checkout = .existing(path: projectPath)
         }
         let info = store.info(of: key.source)
-        let assignToMe = info?.canAssign == true && info?.me != nil && entry.item.assignee?.id != info?.me?.id
+        let assignToMe = info?.canAssign == true && info?.me.map { !entry.item.isAssigned(to: $0.id) } == true
         store.start(
             TaskAgentRequest(
                 task: key, taskTitle: entry.item.title, checkout: checkout, agent: TaskAgentChoice(model: model),

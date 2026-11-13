@@ -140,6 +140,44 @@ struct TaskAvatar: View {
     }
 }
 
+/// Atananların üst üste binen avatarları — `limit`'i aşan kişiler `+N`.
+struct TaskAvatarStack: View {
+    let users: [TaskUser]
+    var meID: String?
+    var limit = 3
+
+    var body: some View {
+        HStack(spacing: -Theme.Spacing.xs) {
+            ForEach(users.prefix(limit), id: \.id) { user in
+                TaskAvatar(user: user, isMe: user.id == meID)
+            }
+            if users.count > limit {
+                Text("+\(users.count - limit)")
+                    .font(Theme.Typography.mono(.caption))
+                    .foregroundStyle(Theme.textMuted)
+                    .padding(.leading, Theme.Spacing.sm)
+            }
+        }
+        .help(TaskPresentation.assigneeNames(users, meID: meID))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Assigned to \(TaskPresentation.assigneeNames(users, meID: meID))")
+    }
+}
+
+extension TaskPresentation {
+    /// `You`, `Ada`, `Ada +2` — dar hücreler için.
+    static func assigneesTitle(_ users: [TaskUser], meID: String?) -> String {
+        guard let first = users.first else { return "Unassigned" }
+        let name = first.id == meID ? "You" : first.name
+        return users.count > 1 ? "\(name) +\(users.count - 1)" : name
+    }
+
+    /// Hepsinin adı — ipucu ve VoiceOver için.
+    static func assigneeNames(_ users: [TaskUser], meID: String?) -> String {
+        users.map { $0.id == meID ? "\($0.name) (you)" : $0.name }.joined(separator: ", ")
+    }
+}
+
 /// Projenin adı — renk eşleşmesi Faz 3'te Lumi projesinden gelir.
 struct TaskProjectChip: View {
     let project: TaskProjectRef

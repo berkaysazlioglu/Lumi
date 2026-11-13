@@ -230,7 +230,7 @@ public final class TasksStore {
         let me = states.count == 1 ? states[0].info?.me : nil
         var users = states.flatMap(\.users)
         let visibleIDs = Set(states.map(\.id))
-        users += entries.filter { visibleIDs.contains($0.source) }.compactMap(\.item.assignee)
+        users += entries.filter { visibleIDs.contains($0.source) }.flatMap(\.item.assignees)
         return TaskUserOrdering.options(users: users, me: me)
     }
 

@@ -87,7 +87,7 @@ public actor FakeTaskProvider: TaskProviding {
         created.append(draft)
         let item = TaskItem(
             id: "NEW-\(created.count)", title: draft.title, status: draft.status,
-            updatedAt: Date(timeIntervalSince1970: 1_000), assignee: draft.assignee
+            updatedAt: Date(timeIntervalSince1970: 1_000), assignees: draft.assignees
         )
         tasks.append(item)
         return item
@@ -149,12 +149,14 @@ public extension TaskItem {
         updatedAt: Date = Date(timeIntervalSince1970: 0),
         priority: TaskPriority? = nil,
         assignee: TaskUser? = nil,
+        assignees: [TaskUser] = [],
         project: TaskProjectRef? = nil,
         needsAttention: Bool = false
     ) -> TaskItem {
         TaskItem(
             id: id, title: title ?? "Task \(id)", status: status, updatedAt: updatedAt,
-            project: project, priority: priority, assignee: assignee, needsAttention: needsAttention
+            project: project, priority: priority, assignees: assignee.map { [$0] } ?? assignees,
+            needsAttention: needsAttention
         )
     }
 }

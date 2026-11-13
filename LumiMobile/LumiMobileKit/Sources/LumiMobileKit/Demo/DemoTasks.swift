@@ -33,15 +33,15 @@ struct DemoTaskBoard: Sendable {
         let lumi = RemoteTask.ProjectRef(key: "lumi", name: "Lumi")
         tasks = [
             RemoteTask(source: Self.sourceID, id: "WP-12", title: "Daily rewards calendar screen", status: .inProgress,
-                       priority: "high", labels: ["ui"], assignee: Self.me, project: game, updatedAt: ago(1),
+                       priority: "high", labels: ["ui"], assignees: [Self.me], project: game, updatedAt: ago(1),
                        imageCount: 2, hasBody: true,
                        agent: RemoteTaskAgent(state: .needsInput, title: "Claude Opus", checkout: "daily-rewards",
                                               terminalId: DemoIDs.rewards)),
             RemoteTask(source: Self.sourceID, id: "WP-14", title: "Tile drop animation stutters on iPhone SE", status: .todo,
-                       priority: "urgent", labels: ["bug", "perf"], assignee: Self.ada, project: game, updatedAt: ago(3),
+                       priority: "urgent", labels: ["bug", "perf"], assignees: [Self.ada, Self.linus], project: game, updatedAt: ago(3),
                        hasBody: true),
             RemoteTask(source: Self.sourceID, id: "LM-7", title: "Relay reconnect backoff", status: RemoteTaskStatus("code_review"),
-                       priority: "medium", labels: ["relay"], assignee: Self.me, project: lumi, updatedAt: ago(5),
+                       priority: "medium", labels: ["relay"], assignees: [Self.me], project: lumi, updatedAt: ago(5),
                        hasBody: true,
                        agent: RemoteTaskAgent(state: .submitted, title: "Claude Sonnet", checkout: "Lumi",
                                               terminalId: DemoIDs.relay,
@@ -49,16 +49,16 @@ struct DemoTaskBoard: Sendable {
             RemoteTask(source: Self.sourceID, id: "WP-15", title: "Localize the shop", status: .todo,
                        priority: "low", project: game, updatedAt: ago(20)),
             RemoteTask(source: Self.sourceID, id: "LM-5", title: "Fix flaky orchestrator test", status: .todo,
-                       priority: "medium", labels: ["ci"], assignee: Self.linus, project: lumi, updatedAt: ago(26),
+                       priority: "medium", labels: ["ci"], assignees: [Self.linus], project: lumi, updatedAt: ago(26),
                        needsAttention: true),
             RemoteTask(source: Self.sourceID, id: "WP-16", title: "Shop icons retina pass", status: RemoteTaskStatus("design_review"),
-                       priority: "low", labels: ["art"], assignee: Self.ada, project: game, updatedAt: ago(8)),
+                       priority: "low", labels: ["art"], assignees: [Self.ada], project: game, updatedAt: ago(8)),
             RemoteTask(source: Self.sourceID, id: "WP-11", title: "Undo after level complete", status: RemoteTaskStatus("qa"),
-                       priority: "medium", assignee: Self.linus, project: game, updatedAt: ago(12)),
+                       priority: "medium", assignees: [Self.linus], project: game, updatedAt: ago(12)),
             RemoteTask(source: Self.sourceID, id: "WP-18", title: "Seasonal themes", status: RemoteTaskStatus("backlog"),
                        project: game, updatedAt: ago(90)),
             RemoteTask(source: Self.sourceID, id: "WP-9", title: "Hint button cooldown", status: .done,
-                       assignee: Self.me, project: game, updatedAt: ago(48)),
+                       assignees: [Self.me], project: game, updatedAt: ago(48)),
             RemoteTask(source: Self.sourceID, id: "LM-3", title: "Windows build", status: RemoteTaskStatus("wont_do"),
                        project: lumi, updatedAt: ago(70)),
         ]
@@ -73,7 +73,7 @@ struct DemoTaskBoard: Sendable {
         TasksSnapshot(
             sources: [TaskSourceSummary(
                 id: Self.sourceID, name: "Team Board", kind: "custom", phase: .ready,
-                capabilities: ["create", "delete", "users"],
+                capabilities: ["create", "delete", "users", "multipleAssignees"],
                 fields: ["body": "rw", "priority": "rw", "labels": "r", "assignee": "rw", "project": "r", "images": "r"],
                 canAssign: true, me: Self.me, users: [Self.me, Self.ada, Self.linus], statuses: Self.statuses
             )],
@@ -93,10 +93,11 @@ struct DemoTaskBoard: Sendable {
         return update(id) { $0.status = status }
     }
 
-    mutating func assign(_ id: String, to userID: String?) -> Bool {
-        let user = [Self.me, Self.ada, Self.linus].first { $0.id == userID }
-        guard userID == nil || user != nil else { return false }
-        return update(id) { $0.assignee = user }
+    mutating func assign(_ id: String, to userIDs: [String]) -> Bool {
+        let people = [Self.me, Self.ada, Self.linus]
+        let users = userIDs.compactMap { userID in people.first { $0.id == userID } }
+        guard users.count == userIDs.count else { return false }
+        return update(id) { $0.assignees = users }
     }
 
     mutating func create(title: String, status: RemoteTaskStatus, nowMs: Double) -> String {
@@ -112,7 +113,7 @@ struct DemoTaskBoard: Sendable {
         let old = tasks[index]
         tasks[index] = RemoteTask(
             source: old.source, id: old.id, title: old.title, status: .inProgress, priority: old.priority,
-            labels: old.labels, assignee: Self.me, project: old.project, updatedAt: old.updatedAt,
+            labels: old.labels, assignees: old.isAssigned(to: Self.me.id) ? old.assignees : old.assignees + [Self.me], project: old.project, updatedAt: old.updatedAt,
             imageCount: old.imageCount, hasBody: old.hasBody, url: old.url,
             agent: RemoteTaskAgent(state: .working, title: model.map { "Claude \($0.capitalized)" } ?? "Claude",
                                    checkout: "task/\(old.id.lowercased())", terminalId: DemoIDs.tiles)
