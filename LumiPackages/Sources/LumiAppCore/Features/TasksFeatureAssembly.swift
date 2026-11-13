@@ -141,6 +141,16 @@ final class TasksFeatureAssembly: FeatureAssembly, ShellContributing {
         remoteBridge = bridge
     }
 
+    /// `start_task_agent` (karar 155): telefonun Start'ıyla aynı akış — proje
+    /// eşleşmesi, checkout seçimi ve prompt şablonu köprüde tek yerde durur.
+    func startTaskAgent(_ key: TaskKey, payload: [String: Any]) async -> RemoteTaskCommandOutcome {
+        guard let remoteBridge else { return .failure("Tasks are not ready yet.") }
+        var command = payload
+        command["sourceId"] = key.source.rawValue
+        command["taskId"] = key.id
+        return await remoteBridge.handleTaskCommand(action: "task_start", payload: command)
+    }
+
     /// Kapanışta bekleyen birleşik yazımlar kaybolmasın.
     func shutdown() async {
         remoteBridge?.stop()

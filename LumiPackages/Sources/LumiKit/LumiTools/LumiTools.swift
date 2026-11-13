@@ -12,7 +12,8 @@ public enum LumiTools {
     public static let serverName = "lumi"
 
     public static let specs: [OrchestratorToolSpec] =
-        LumiProjectTools.specs + LumiTerminalTools.specs + LumiSettingsTools.specs + RemoteMCPTools.specs
+        LumiProjectTools.specs + LumiTerminalTools.specs + LumiSettingsTools.specs + LumiTaskTools.specs
+            + RemoteMCPTools.specs
 
     static let emptySchema = #"{"type":"object","properties":{},"additionalProperties":false}"#
     static let terminalArgument = #""terminal_id":{"type":"string","description":"Terminal id from list_terminals (a unique prefix of 6+ characters is enough)."}"#

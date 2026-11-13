@@ -47,10 +47,10 @@ struct AppComposition {
         let statusBar = StatusBarFeatureAssembly()
         let remote = RemoteFeatureAssembly(usage: usage)
         let deepSeek = DeepSeekAssembly()
-        let lumiTools = LumiToolsFeatureAssembly(
-            repo: repo, terminal: terminal, remote: remote, deepSeek: deepSeek, usage: usage
-        )
         let tasks = TasksFeatureAssembly(repo: repo, remote: remote)
+        let lumiTools = LumiToolsFeatureAssembly(
+            repo: repo, terminal: terminal, remote: remote, deepSeek: deepSeek, usage: usage, tasks: tasks
+        )
         let prompts = PromptsFeatureAssembly()
         // Hesap değişince Claude göstergesi yeni hesabın kotasını göstermeli.
         let claudeAccounts = ClaudeAccountsAssembly(refreshClaudeUsage: { [weak usage] in

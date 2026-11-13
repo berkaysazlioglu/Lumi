@@ -53,6 +53,12 @@ public struct NewTaskForm: Sendable {
     }
 }
 
+/// Formsuz bağlamanın (`connectSource`) hatası — mesajı aynen gösterilir.
+public struct TaskConnectProblem: Error, Equatable, Sendable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+}
+
 extension TasksStore {
     // MARK: - Bağlama
 
@@ -135,6 +141,38 @@ extension TasksStore {
             await addSource(named, provider: provider, info: info)
             toasts.show(.success, title: "Connected \(named.name)")
         }
+    }
+
+    /// Formsuz bağlama (karar 155 `add_task_source`): sheet'in Verify → Connect
+    /// adımlarının aynısı, sheet durumuna dokunmadan. Verify'dan geçmeyen
+    /// kaynak kaydedilmez; hata metni token ya da adres taşımaz.
+    public func connectSource(address: String, token: String, name: String = "") async -> Result<TaskSource, TaskConnectProblem> {
+        let flow = TaskConnectFlow(kind: .custom, name: name, address: address, token: token)
+        guard flow.canVerify else { return .failure(TaskConnectProblem("Both the address and the token are required.")) }
+        let url: URL
+        switch TaskEndpoint.normalize(address) {
+        case .failure(let problem): return .failure(TaskConnectProblem(problem.message))
+        case .success(let normalized): url = normalized
+        }
+        if let existing = sources.first(where: { $0.source.baseURL == url.absoluteString }) {
+            return .failure(TaskConnectProblem("That server is already connected as \"\(existing.source.name)\"."))
+        }
+        var source = TaskSource(id: .make(), name: Self.defaultName(for: flow), kind: .custom)
+        source.baseURL = url.absoluteString
+        let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let provider = factory.makeProvider(for: source, token: secret)
+        let report = await TaskSourceVerifier.run(provider) { _ in }
+        guard report.canConnect, let info = report.info else {
+            return .failure(TaskConnectProblem(report.agentReport))
+        }
+        source.name = Self.defaultName(for: flow, info: info)
+        do {
+            try await credentials.setToken(secret, for: source.id)
+        } catch {
+            return .failure(TaskConnectProblem("The Keychain refused to save the token: \(Self.message(error))"))
+        }
+        await addSource(source, provider: provider, info: info)
+        return .success(source)
     }
 
     /// Token reddedilen (ya da adresi değişen) kaynağı yeniden bağlar: aynı

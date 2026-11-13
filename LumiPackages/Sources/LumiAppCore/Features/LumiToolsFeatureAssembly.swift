@@ -5,7 +5,7 @@ import LumiState
 
 /// Lumi araç sunucusu (karar 155): her Lumi Claude terminalinin gömülü `lumi`
 /// modu üzerinden gördüğü tek loopback MCP sunucusu — projeler, terminaller,
-/// ayarlar ve Mac'ten Mac'e remote.
+/// ayarlar, task'ler ve Mac'ten Mac'e remote.
 ///
 /// `.config` fazı: sunucu terminaller açılmadan (resume `.ui` fazındadır) önce
 /// kalkar ki adres + token ilk spawn'ların ortamına girsin. Toolbox'ların
@@ -20,12 +20,14 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
     private let remote: RemoteFeatureAssembly
     private let deepSeek: DeepSeekAssembly
     private let usage: UsageFeatureAssembly
+    private let tasks: TasksFeatureAssembly
     private var services: (any ServiceRegistry)!
     private var shared: SharedStores!
 
     init(repo: RepoFeatureAssembly, terminal: TerminalFeatureAssembly, remote: RemoteFeatureAssembly,
-         deepSeek: DeepSeekAssembly, usage: UsageFeatureAssembly) {
+         deepSeek: DeepSeekAssembly, usage: UsageFeatureAssembly, tasks: TasksFeatureAssembly) {
         self.usage = usage
+        self.tasks = tasks
         self.repo = repo
         self.terminal = terminal
         self.remote = remote
@@ -72,11 +74,18 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
             usageStores: { [usage] in usage.usageStores },
             deepSeekBalance: { [usage] in usage.deepSeekBalance }
         )
-        return LumiToolRouter(groups: [
+        var groups: [LumiToolRouter.Group] = [
             (LumiProjectTools.specs, projects),
             (LumiTerminalTools.specs, terminals),
             (LumiSettingsTools.specs, settings),
             (RemoteMCPTools.specs, RemoteMCPToolbox(controller: remote.controller)),
-        ])
+        ]
+        if let store = tasks.tasks {
+            let toolbox = LumiTaskToolbox(tasks: store, startAgent: { [tasks] key, payload in
+                await tasks.startTaskAgent(key, payload: payload)
+            })
+            groups.append((LumiTaskTools.specs, toolbox))
+        }
+        return LumiToolRouter(groups: groups)
     }
 }
