@@ -53,6 +53,10 @@ public final class NavigationStore {
     /// TEMİZLENMEZ — kullanıcı tercihidir (karar 9).
     @ObservationIgnored public var onTabClosed: ((String) -> Void)?
 
+    /// Karar 159: aktif route değişti — gezinme geçmişi (`NavigationHistory`)
+    /// yeni durağı kaydeder.
+    @ObservationIgnored public var onRouteChanged: (() -> Void)?
+
     @ObservationIgnored private let config: any ConfigServicing
     @ObservationIgnored private let terminals: any TerminalFocusCoordinating
     /// Faz 6.3 route geçiş sözleşmesinin AppKit yüzü. Opsiyonel: view köprüsü
@@ -148,6 +152,7 @@ public final class NavigationStore {
         applySurfaceTransition(from: previous, to: route)
         persist()
         refreshToolsRepo()
+        if previous != route { onRouteChanged?() }
     }
 
     /// **Faz 6.3 route geçiş sözleşmesi** (view'da DEĞİL, burada). Karar 103:
@@ -262,6 +267,7 @@ public final class NavigationStore {
             }
         }
         terminals.closeAll(in: repoPath)
+        if wasActive { onRouteChanged?() }
         persist()
         // Hedef kapanan repo idiyse `(repoPath, yeni)` duyurulur (odak
         // değişimi bunu zaten yapmış olabilir); değilse kapanan repo yine

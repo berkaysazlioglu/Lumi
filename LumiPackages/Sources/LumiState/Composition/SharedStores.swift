@@ -14,6 +14,7 @@ import LumiKit
 /// | `layout` | Panel yerleşimi/görünürlüğü, grid, maximize, focus mode; menü + kabuk + Settings |
 /// | `dialogs` | Modal otoritesi; quit akışı AppKit'ten, diğerleri kabuktan sürülür |
 /// | `terminals` | Terminal feature'ı yazar; navigasyon (ctor), bildirim köprüsü, oturum devamı ve menü aksiyonları okur |
+/// | `history` | Geri/ileri gezinme geçmişi (karar 159); üç store'u dinler, AppKit fare monitörü sürer |
 /// | `settings` | Config aynası; menü aksiyonu (`aiProvider.launchCommand`) ve Settings ekranı okur |
 ///
 /// Feature'a ait kalanlar: `promptQueue` (terminal), `repoStore`/`gitStore`/
@@ -30,6 +31,8 @@ public final class SharedStores {
     public let dialogs: DialogRouter
     public let terminals: TerminalListStore
     public let settings: SettingsStore
+    /// Karar 159: geri/ileri gezinme geçmişi (farenin yan tuşları).
+    public let history: NavigationHistory
 
     public init(
         toasts: ToastStore,
@@ -45,6 +48,15 @@ public final class SharedStores {
         self.dialogs = dialogs
         self.terminals = terminals
         self.settings = settings
+        history = NavigationHistory(navigation: navigation, terminals: terminals, layout: layout)
+        // Karar 136: All Terminals / Custom View'da sağ panelin hedefi seçili
+        // terminali izler. Karar 159: üç değişim de geçmişe durak yazar.
+        terminals.onActiveTerminalChanged = { [weak navigation, weak history] in
+            navigation?.refreshToolsRepo()
+            history?.noteChange()
+        }
+        navigation.onRouteChanged = { [weak history] in history?.noteChange() }
+        layout.onProjectToolsTabChanged = { [weak history] in history?.noteChange() }
     }
 
     /// Servis stream'i tüketen paylaşılan store'lar. Sahipsiz kalmasınlar diye
@@ -66,9 +78,6 @@ public final class SharedStores {
             terminals: terminals,
             viewProvider: viewProvider
         )
-        // Karar 136: All Terminals / Custom View'da sağ panelin hedefi seçili
-        // terminali izler.
-        terminals.onActiveTerminalChanged = { [weak navigation] in navigation?.refreshToolsRepo() }
         return SharedStores(
             toasts: toasts,
             navigation: navigation,
@@ -94,6 +103,7 @@ public final class SharedStores {
     public func loadWorkspace(state: UIState, repos: [Repo]) {
         let tabs = navigation.load(state: state, repos: repos)
         layout.load(state: state, openTabs: tabs)
+        history.reset()
     }
 
     public func start() async {

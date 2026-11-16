@@ -593,7 +593,11 @@ public final class LayoutStore {
         projectToolsTab = tab
         hasProjectToolsTabKey = true
         persist()
+        onProjectToolsTabChanged?()
     }
+
+    /// Karar 159: sağ panel sekmesi değişti — gezinme geçmişi durağı kaydeder.
+    @ObservationIgnored public var onProjectToolsTabChanged: (() -> Void)?
 
     // MARK: - Projects paneli daraltma durumu (karar 150)
 

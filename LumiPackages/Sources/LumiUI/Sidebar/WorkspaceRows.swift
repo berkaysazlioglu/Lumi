@@ -225,6 +225,8 @@ struct CheckoutRow: View {
             items += [
                 .action("Reveal in Finder", icon: "folder") { shell.actions.revealPath(repo.path) },
                 .action("Copy Path", icon: "doc.on.doc") { Pasteboard.copy(repo.path) },
+                .divider,
+                closeSessionsItem,
             ]
             return items
         case .workspace(let workspace):
@@ -242,6 +244,7 @@ struct CheckoutRow: View {
                 .action("Reveal in Finder", icon: "folder", isEnabled: !isMissing) { shell.actions.revealPath(workspace.path) },
                 .action("Copy Path", icon: "doc.on.doc") { Pasteboard.copy(workspace.path) },
                 .divider,
+                closeSessionsItem,
                 // Karar 115: yönetilen kök dışındaki worktree'yi Lumi silmez.
                 isMissing || shell.workspaces.isExternal(workspace)
                     ? .action("Remove from List", icon: "minus.circle") { Task { await shell.forgetWorkspace(workspace) } }
@@ -251,6 +254,16 @@ struct CheckoutRow: View {
                     ) { shell.requestDeleteWorkspace(workspace) },
             ]
             return items
+        }
+    }
+
+    /// Karar 159: yalnız BU checkout'un terminalleri, onayla.
+    private var closeSessionsItem: PopoverMenu.Item {
+        .action(
+            "Close All Sessions", icon: "xmark.square", isDestructive: true,
+            isEnabled: !shell.terminals.terminals(in: checkout.path).isEmpty
+        ) {
+            shell.requestCloseCheckoutSessions(path: checkout.path, name: displayTitle)
         }
     }
 

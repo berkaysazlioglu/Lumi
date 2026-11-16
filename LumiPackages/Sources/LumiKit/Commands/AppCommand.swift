@@ -24,6 +24,9 @@ public extension CommandID {
     static let selectAll: CommandID = "selectAll"
     static let focusNextTerminal: CommandID = "focusNextTerminal"
     static let focusPreviousTerminal: CommandID = "focusPreviousTerminal"
+    /// Karar 159: gezinme geçmişinde geri/ileri (farenin yan tuşları; menüde yok).
+    static let navigateBack: CommandID = "navigateBack"
+    static let navigateForward: CommandID = "navigateForward"
     static let focusTerminalAtIndex: CommandID = "focusTerminalAtIndex"
     static let switchToProjectAtIndex: CommandID = "switchToProjectAtIndex"
     static let closeProject: CommandID = "closeProject"

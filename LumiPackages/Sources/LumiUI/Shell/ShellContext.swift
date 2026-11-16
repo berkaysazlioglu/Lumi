@@ -395,8 +395,24 @@ public final class ShellContext {
         let count = projectTerminals(of: project.path).count
         guard count > 0 else { return }
         dialogs.present(.closeProjectSessions(CloseProjectSessionsDialogState(
-            projectPath: project.path, projectName: project.name, sessionCount: count
+            target: .project(project.path), name: project.name, sessionCount: count
         )))
+    }
+
+    /// Karar 159: aynı onay tek bir checkout (kök / workspace / worktree) için.
+    public func requestCloseCheckoutSessions(path: String, name: String) {
+        let count = terminals.terminals(in: path).count
+        guard count > 0 else { return }
+        dialogs.present(.closeProjectSessions(CloseProjectSessionsDialogState(
+            target: .checkout(path), name: name, sessionCount: count
+        )))
+    }
+
+    private func sessions(of target: CloseProjectSessionsDialogState.Target) -> [TerminalMeta] {
+        switch target {
+        case .project(let path): projectTerminals(of: path)
+        case .checkout(let path): terminals.terminals(in: path)
+        }
     }
 
     /// Küme onay anında yeniden çözülür — dialog açıkken doğan terminal de
@@ -404,7 +420,7 @@ public final class ShellContext {
     public func confirmCloseProjectSessions() {
         guard let dialog = dialogs.closeProjectSessionsDialog else { return }
         dialogs.dismiss(.closeProjectSessions(dialog))
-        for meta in projectTerminals(of: dialog.projectPath) {
+        for meta in sessions(of: dialog.target) {
             terminals.close(meta.id)
         }
     }

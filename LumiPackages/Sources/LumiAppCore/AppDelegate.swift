@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // gerçek düzen bootstrap'ten sonra uygulanır (karar 62).
         MainMenuBuilder.install(dispatcher: dispatcher, style: installedShortcutStyle)
         observeShortcutStyle()
-        // Karar 158: farenin geri/ileri tuşu ⇧⌘← / ⇧⌘→ ile aynı komutu sürer.
+        // Karar 159: farenin geri/ileri tuşu gezinme geçmişinde dolaşır.
         mouseNavigation.start(
             isEnabled: { [weak self] in
                 guard let self else { return false }

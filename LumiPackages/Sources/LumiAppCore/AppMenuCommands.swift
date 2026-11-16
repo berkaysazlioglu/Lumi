@@ -75,6 +75,8 @@ enum AppMenuCommands {
             guard let scope = shared.navigation.activeRoute.terminalScope else { return }
             shared.terminals.focusPrevious(in: scope)
         }
+        dispatcher.register(.navigateBack) { shared.history.goBack() }
+        dispatcher.register(.navigateForward) { shared.history.goForward() }
         // Karar 65: indeks PROJELERE vurur. Eskiden `openTabs`'a vuruyordu —
         // kullanıcının hiçbir yerde GÖREMEDİĞİ bir listeye.
         dispatcher.register(.switchToProjectAtIndex) { index in

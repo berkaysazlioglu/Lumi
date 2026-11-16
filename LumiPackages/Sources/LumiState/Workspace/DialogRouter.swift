@@ -36,16 +36,25 @@ public struct DeleteWorkspaceDialogState: Equatable, Sendable {
     }
 }
 
-/// Projenin bütün terminallerini kapatma onayının sunum verisi (karar 158).
+/// `Close All Sessions` onayının sunum verisi (karar 158–159): projenin bütün
+/// checkout'ları ya da tek bir checkout (kök / workspace / worktree).
 /// Sayı dialog açılırken alınır; onay anında kapanan küme yeniden çözülür.
 public struct CloseProjectSessionsDialogState: Equatable, Sendable {
-    public let projectPath: String
-    public let projectName: String
+    public enum Target: Equatable, Sendable {
+        /// Proje yolu — kök + bütün workspace/worktree checkout'ları.
+        case project(String)
+        /// Yalnız bu checkout'un terminalleri.
+        case checkout(String)
+    }
+
+    public let target: Target
+    /// Dialogda görünen ad (proje adı ya da checkout başlığı).
+    public let name: String
     public let sessionCount: Int
 
-    public init(projectPath: String, projectName: String, sessionCount: Int) {
-        self.projectPath = projectPath
-        self.projectName = projectName
+    public init(target: Target, name: String, sessionCount: Int) {
+        self.target = target
+        self.name = name
         self.sessionCount = sessionCount
     }
 }
