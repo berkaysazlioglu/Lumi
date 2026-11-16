@@ -97,7 +97,7 @@ final class ProjectAppearanceShellTests: XCTestCase {
             default: return nil
             }
         }
-        XCTAssertEqual(titles, ["Create Workspace…", "Appearance…", "Reveal in Finder", "Copy Path", "Remove from Projects"])
+        XCTAssertEqual(titles, ["Create Workspace…", "Appearance…", "Reveal in Finder", "Copy Path", "Close All Sessions", "Remove from Projects"])
 
         for case .action("Appearance…", _, _, _, let action) in items { action() }
         XCTAssertEqual(

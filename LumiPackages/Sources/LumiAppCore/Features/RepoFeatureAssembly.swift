@@ -110,6 +110,11 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
             isPresented: { $0.dialogs.deleteWorkspaceDialog != nil },
             makeView: { AnyView(DeleteWorkspaceDialogOverlay()) }
         ))
+        registries.overlays.register(OverlayDescriptor(
+            id: .closeProjectSessionsDialog,
+            isPresented: { $0.dialogs.closeProjectSessionsDialog != nil },
+            makeView: { AnyView(CloseProjectSessionsDialogOverlay()) }
+        ))
         // Karar 138: oturum sunucusu popup'ı + yükleme onayı. Durum store'da.
         registries.overlays.register(OverlayDescriptor(
             id: .sessionShareBrowser,

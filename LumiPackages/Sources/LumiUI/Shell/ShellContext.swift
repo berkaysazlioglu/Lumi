@@ -381,6 +381,38 @@ public final class ShellContext {
         [projectPath] + workspaces.workspaces(for: projectPath).map(\.path)
     }
 
+    // MARK: - Projenin bütün terminallerini kapatma (karar 158)
+
+    /// Projenin (kök + workspace/worktree checkout'ları) minimize edilmişler
+    /// dahil bütün terminalleri. Serbest terminaller projeye ait sayılmaz.
+    public func projectTerminals(of projectPath: String) -> [TerminalMeta] {
+        projectCheckouts(of: projectPath).flatMap { terminals.terminals(in: $0) }
+    }
+
+    /// Canlı ajanları da öldürdüğü için her zaman onay ister; terminali
+    /// olmayan projede hiçbir şey yapmaz (menü öğesi zaten kapalıdır).
+    public func requestCloseProjectSessions(_ project: Repo) {
+        let count = projectTerminals(of: project.path).count
+        guard count > 0 else { return }
+        dialogs.present(.closeProjectSessions(CloseProjectSessionsDialogState(
+            projectPath: project.path, projectName: project.name, sessionCount: count
+        )))
+    }
+
+    /// Küme onay anında yeniden çözülür — dialog açıkken doğan terminal de
+    /// kapanır, çoktan kapanmış olan yeniden kapatılmaya çalışılmaz.
+    public func confirmCloseProjectSessions() {
+        guard let dialog = dialogs.closeProjectSessionsDialog else { return }
+        dialogs.dismiss(.closeProjectSessions(dialog))
+        for meta in projectTerminals(of: dialog.projectPath) {
+            terminals.close(meta.id)
+        }
+    }
+
+    public func cancelCloseProjectSessions() {
+        if case .closeProjectSessions = dialogs.active { dialogs.dismiss() }
+    }
+
     /// Projects'ten çıkarma (karar 65): açık checkout'ları da KAPATIR.
     ///
     /// Projects tek gezinme evreni olduğu için, listeden çıkan bir projenin

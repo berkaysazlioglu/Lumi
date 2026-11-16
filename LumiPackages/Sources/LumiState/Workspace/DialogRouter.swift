@@ -36,6 +36,20 @@ public struct DeleteWorkspaceDialogState: Equatable, Sendable {
     }
 }
 
+/// Projenin bütün terminallerini kapatma onayının sunum verisi (karar 158).
+/// Sayı dialog açılırken alınır; onay anında kapanan küme yeniden çözülür.
+public struct CloseProjectSessionsDialogState: Equatable, Sendable {
+    public let projectPath: String
+    public let projectName: String
+    public let sessionCount: Int
+
+    public init(projectPath: String, projectName: String, sessionCount: Int) {
+        self.projectPath = projectPath
+        self.projectName = projectName
+        self.sessionCount = sessionCount
+    }
+}
+
 /// Agent History oturum silme onayının sunum verisi (karar 53).
 public struct DeleteAgentSessionDialogState: Equatable, Sendable {
     public let entry: AgentHistoryEntry
@@ -138,6 +152,8 @@ public enum ActiveDialog: Equatable, Sendable {
     case onboarding
     case closeTab(CloseTabDialogState)
     case deleteWorkspace(DeleteWorkspaceDialogState)
+    /// Karar 158: proje sağ tık ▸ `Close All Sessions` onayı.
+    case closeProjectSessions(CloseProjectSessionsDialogState)
     case deleteAgentSession(DeleteAgentSessionDialogState)
     case removeClaudeAccount(RemoveClaudeAccountDialogState)
     case removeCodexAccount(RemoveCodexAccountDialogState)
@@ -154,7 +170,7 @@ public enum ActiveDialog: Equatable, Sendable {
         case .none: false
         case .repoSelector, .sidebarProjectSelector, .createWorkspace, .quickCommands, .favoriteFiles, .projectAppearance, .settings,
              .orchestrator, .onboarding, .closeTab,
-             .deleteWorkspace, .deleteAgentSession, .removeClaudeAccount, .removeCodexAccount,
+             .deleteWorkspace, .closeProjectSessions, .deleteAgentSession, .removeClaudeAccount, .removeCodexAccount,
              .quit, .installUpdate: true
         }
     }
@@ -186,6 +202,11 @@ public final class DialogRouter {
 
     public var deleteWorkspaceDialog: DeleteWorkspaceDialogState? {
         guard case .deleteWorkspace(let state) = active else { return nil }
+        return state
+    }
+
+    public var closeProjectSessionsDialog: CloseProjectSessionsDialogState? {
+        guard case .closeProjectSessions(let state) = active else { return nil }
         return state
     }
 

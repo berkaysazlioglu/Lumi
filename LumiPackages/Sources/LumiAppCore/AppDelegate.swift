@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: MainWindowController!
     private let dispatcher = MenuActionDispatcher()
     private let bridges = AppLifecycleBridges()
+    private let mouseNavigation = MouseNavigationMonitor()
     private var harness: P1Harness?
     private var isShutdownComplete = false
     /// Menüde KURULU olan indeksli kısayol düzeni (karar 62). Config yan
@@ -95,6 +96,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // gerçek düzen bootstrap'ten sonra uygulanır (karar 62).
         MainMenuBuilder.install(dispatcher: dispatcher, style: installedShortcutStyle)
         observeShortcutStyle()
+        // Karar 158: farenin geri/ileri tuşu ⇧⌘← / ⇧⌘→ ile aynı komutu sürer.
+        mouseNavigation.start(
+            isEnabled: { [weak self] in
+                guard let self else { return false }
+                return !shared.dialogs.isInputBlockingOverlayOpen && !isTerminalSurfaceCovered
+            },
+            perform: { [dispatcher] in dispatcher.perform($0) }
+        )
 
         Task { @MainActor in
             await composition.container.start()
@@ -334,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.logger.log("shutdownAndReply begin")
         windowController.stop()
         bridges.stop()
+        mouseNavigation.stop()
         await composition.container.shutdown()
         isShutdownComplete = true
         Self.logger.log("shutdownAndReply: replying terminate")
