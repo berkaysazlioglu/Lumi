@@ -24,6 +24,8 @@ public extension OverlayID {
     /// Karar 46/49: Projects paneline ait modal ve onay dialogu.
     static let createWorkspace = OverlayID("createWorkspace")
     static let deleteWorkspaceDialog = OverlayID("deleteWorkspaceDialog")
+    /// Karar 158: proje sağ tık ▸ `Close All Sessions` onayı.
+    static let closeProjectSessionsDialog = OverlayID("closeProjectSessionsDialog")
     /// Karar 92: projenin hızlı komut düzenleyicisi.
     static let quickCommands = OverlayID("quickCommands")
     /// Karar 107: favori dosya arama/yönetim modalı.

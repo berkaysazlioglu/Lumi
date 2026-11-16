@@ -232,6 +232,13 @@ public struct ProjectsPanel: View {
             .action("Reveal in Finder", icon: "folder") { shell.actions.revealPath(project.path) },
             .action("Copy Path", icon: "doc.on.doc") { Pasteboard.copy(project.path) },
             .divider,
+            // Karar 158: projenin bütün checkout'larındaki terminaller, onayla.
+            .action(
+                "Close All Sessions", icon: "xmark.square", isDestructive: true,
+                isEnabled: !shell.projectTerminals(of: project.path).isEmpty
+            ) {
+                shell.requestCloseProjectSessions(project)
+            },
             .action(
                 "Remove from Projects", icon: "trash", isDestructive: true,
                 isEnabled: !(shell.workspaces.isCreating && isOperationRunning)
