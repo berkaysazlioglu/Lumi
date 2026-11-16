@@ -2,9 +2,9 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Proje sağ tık ▸ `Close All Sessions` onayı (karar 158). Projenin bütün
-/// checkout'larındaki terminaller (minimize edilmişler dahil) kapanır;
-/// çalışan ajanlar da durur.
+/// Proje / checkout sağ tık ▸ `Close All Sessions` onayı (karar 158–159).
+/// Hedefin terminalleri (minimize edilmişler dahil) kapanır; çalışan ajanlar
+/// da durur.
 public struct CloseProjectSessionsDialogOverlay: View {
     @Shell private var shell
 
@@ -44,7 +44,11 @@ public struct CloseProjectSessionsDialogOverlay: View {
 
     static func message(_ dialog: CloseProjectSessionsDialogState) -> String {
         let noun = dialog.sessionCount == 1 ? "terminal" : "terminals"
-        return "Closes \(dialog.sessionCount) \(noun) in “\(dialog.projectName)” across all of its checkouts, "
+        let reach = switch dialog.target {
+        case .project: " across all of its checkouts"
+        case .checkout: ""
+        }
+        return "Closes \(dialog.sessionCount) \(noun) in “\(dialog.name)”\(reach), "
             + "including minimized ones. Running agents are stopped."
     }
 }
@@ -53,7 +57,7 @@ public struct CloseProjectSessionsDialogOverlay: View {
 #Preview("CloseProjectSessionsDialog") {
     let shell = ShellContext.preview()
     shell.dialogs.present(.closeProjectSessions(CloseProjectSessionsDialogState(
-        projectPath: "/tmp/word-puzzle", projectName: "word-puzzle", sessionCount: 4
+        target: .project("/tmp/word-puzzle"), name: "word-puzzle", sessionCount: 4
     )))
     return CloseProjectSessionsDialogOverlay().environment(shell).frame(width: 800, height: 500)
 }

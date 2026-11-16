@@ -39,7 +39,7 @@ final class CloseProjectSessionsTests: XCTestCase {
 
         XCTAssertEqual(
             shell.dialogs.closeProjectSessionsDialog,
-            CloseProjectSessionsDialogState(projectPath: "/p", projectName: "Game", sessionCount: 2)
+            CloseProjectSessionsDialogState(target: .project("/p"), name: "Game", sessionCount: 2)
         )
         XCTAssertTrue(shell.dialogs.isInputBlockingOverlayOpen)
         XCTAssertTrue(fixture.terminalService.killedIDs.isEmpty, "onaydan önce hiçbir şey kapanmaz")
@@ -62,6 +62,24 @@ final class CloseProjectSessionsTests: XCTestCase {
         XCTAssertFalse(fixture.terminalService.killedIDs.contains(other.id))
     }
 
+    func testCheckoutRequestClosesOnlyThatCheckout() async throws {
+        let root = try await fixture.spawnTerminal(named: "a", in: project.path)
+        let review = try await fixture.spawnTerminal(named: "b", in: workspace.path)
+
+        shell.requestCloseCheckoutSessions(path: workspace.path, name: "Review")
+        XCTAssertEqual(
+            shell.dialogs.closeProjectSessionsDialog,
+            CloseProjectSessionsDialogState(target: .checkout("/w/review"), name: "Review", sessionCount: 1)
+        )
+        shell.confirmCloseProjectSessions()
+
+        XCTAssertEqual(fixture.terminalService.killedIDs, [review.id])
+        XCTAssertFalse(fixture.terminalService.killedIDs.contains(root.id))
+
+        shell.requestCloseCheckoutSessions(path: "/w/empty", name: "Empty")
+        XCTAssertEqual(shell.dialogs.active, .none, "terminali olmayan checkout sormaz")
+    }
+
     func testProjectWithoutTerminalsDoesNotAskAndMenuItemIsDisabled() throws {
         shell.requestCloseProjectSessions(project)
         XCTAssertEqual(shell.dialogs.active, .none)
@@ -75,9 +93,11 @@ final class CloseProjectSessionsTests: XCTestCase {
     }
 
     func testMessageNamesProjectAndCount() {
-        let one = CloseProjectSessionsDialogState(projectPath: "/p", projectName: "Game", sessionCount: 1)
+        let one = CloseProjectSessionsDialogState(target: .project("/p"), name: "Game", sessionCount: 1)
         XCTAssertTrue(CloseProjectSessionsDialogOverlay.message(one).hasPrefix("Closes 1 terminal in “Game”"))
-        let many = CloseProjectSessionsDialogState(projectPath: "/p", projectName: "Game", sessionCount: 3)
+        let many = CloseProjectSessionsDialogState(target: .project("/p"), name: "Game", sessionCount: 3)
         XCTAssertTrue(CloseProjectSessionsDialogOverlay.message(many).hasPrefix("Closes 3 terminals"))
+        let checkout = CloseProjectSessionsDialogState(target: .checkout("/w"), name: "Review", sessionCount: 2)
+        XCTAssertTrue(CloseProjectSessionsDialogOverlay.message(checkout).hasPrefix("Closes 2 terminals in “Review”, including"))
     }
 }

@@ -1,7 +1,7 @@
 import AppKit
 import LumiKit
 
-/// Karar 158: farenin geri/ileri tuşunu `MouseNavigation` eşlemesiyle
+/// Karar 158–159: farenin geri/ileri tuşunu `MouseNavigation` eşlemesiyle
 /// komuta çevirir. Yerel monitör, olayı terminal view'ından (SwiftTerm fare
 /// raporu) ÖNCE görür; eşlenen tuş yutulur ki PTY'ye düşmesin.
 @MainActor
