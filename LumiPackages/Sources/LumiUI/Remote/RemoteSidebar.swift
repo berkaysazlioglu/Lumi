@@ -49,15 +49,14 @@ struct RemoteSidebar: View {
                     .foregroundStyle(Theme.textMuted)
                 Spacer(minLength: 0)
             }
-            Button { setCollapsed(!isCollapsed) } label: {
-                Image(systemName: "sidebar.left")
-                    .font(Theme.Typography.ui(.body))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: Theme.Row.control, height: Theme.Row.control)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(isCollapsed ? "Expand sidebar" : "Collapse sidebar")
+            IconButton(
+                systemName: "sidebar.left",
+                label: isCollapsed ? "Expand sidebar" : "Collapse sidebar",
+                size: .body,
+                weight: .regular,
+                side: Theme.Row.control,
+                cornerRadius: Theme.Radius.md
+            ) { setCollapsed(!isCollapsed) }
         }
         .frame(maxWidth: .infinity, alignment: isCollapsed ? .center : .leading)
         .padding(.horizontal, isCollapsed ? 0 : Theme.Spacing.md)
@@ -121,6 +120,9 @@ struct RemoteNavRow: View {
             }
             .buttonStyle(.plain)
             .help(detail.map { "\(title) — \($0)" } ?? title)
+            // Daraltılmışken yalnız ikon kalır; VoiceOver sekmenin adını ve durumunu okur.
+            .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
 }

@@ -94,22 +94,26 @@ struct RemoteChatView: View {
             .padding(.top, Theme.Spacing.xxxl)
     }
 
+    /// İstek yoldayken buton yerine gösterge: ikinci tık zaten bir şey yapmaz.
     private var earlierRow: some View {
-        Button {
-            chat.loadEarlier()
-        } label: {
-            Text(chat.fullHistoryRequested ? "Loading earlier messages…" : "Load earlier messages")
-                .font(Theme.Typography.labelMono)
-                .foregroundStyle(Theme.accentPrimary)
-                .frame(maxWidth: .infinity)
+        Group {
+            if chat.fullHistoryRequested {
+                HStack(spacing: Theme.Spacing.sm) {
+                    LumiSpinner(size: .caption, label: "Loading earlier messages")
+                    Text("Loading earlier messages…")
+                        .font(Theme.Typography.labelMono)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            } else {
+                RemoteTextButton(title: "Load earlier messages", kind: .primary) { chat.loadEarlier() }
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(chat.fullHistoryRequested)
+        .frame(maxWidth: .infinity)
     }
 
     private var syncingBadge: some View {
         HStack(spacing: Theme.Spacing.sm) {
-            ProgressView().controlSize(.mini)
+            LumiSpinner(size: .caption, color: Theme.textSecondary, label: "Syncing")
             Text("Syncing…").font(Theme.Typography.labelMono)
         }
         .foregroundStyle(Theme.textSecondary)
@@ -159,7 +163,7 @@ struct RemoteChatView: View {
 
     private var statusBar: some View {
         HStack(spacing: Theme.Spacing.md) {
-            ProgressView().controlSize(.small)
+            LumiSpinner(label: "Claude is working")
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(elapsed(now: context.date))
                     .font(Theme.Typography.labelMono)
@@ -176,10 +180,7 @@ struct RemoteChatView: View {
                     .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.sm))
             }
             Spacer(minLength: Theme.Spacing.md)
-            Button(chat.isStopping ? "Stopping…" : "Stop") { chat.interrupt() }
-                .buttonStyle(.borderless)
-                .font(Theme.Typography.mono(.label, weight: .semibold))
-                .foregroundStyle(Theme.error)
+            RemoteTextButton(title: chat.isStopping ? "Stopping…" : "Stop", kind: .destructive) { chat.interrupt() }
                 .disabled(chat.isStopping)
                 .help("Interrupt Claude (Esc)")
         }

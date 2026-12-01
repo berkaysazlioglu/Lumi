@@ -164,7 +164,7 @@ struct RemoteChatPromptCard: View {
                 }
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.vertical, Theme.Spacing.sm)
-                .background(rowBackground(isSelected: isSelected, isPrimary: isPrimary, isHovering: isHovering),
+                .background(rowBackground(isSelected: isSelected, isPrimary: isPrimary, isHovering: isHovering && !isSending),
                             in: RoundedRectangle(cornerRadius: Theme.Radius.md))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.md)
                     .stroke(isSelected ? Theme.accentPrimary : .clear, lineWidth: Theme.Stroke.hairline))
@@ -172,6 +172,8 @@ struct RemoteChatPromptCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isSending)
+            // Cevap gönderilince seçenekler pasifleşir (karar 168'in tek pasif değeri).
+            .opacity(isSending ? Theme.Interaction.disabledOpacity : 1)
         }
     }
 
@@ -180,16 +182,16 @@ struct RemoteChatPromptCard: View {
         return isHovering ? Theme.bgElevated.opacity(Self.hoverOpacity) : Theme.bgElevated
     }
 
+    /// Serbest cevap: Lumi'nin metin alanı (kenarlık, odakta accent), 1…4 satır büyür.
     private func otherField(question: Int) -> some View {
-        TextField("Or type an answer…", text: Binding(
-            get: { draft.texts[question] ?? "" },
-            set: { onDraftChange(draft.withText($0, question: question)) }
-        ), axis: .vertical)
-        .textFieldStyle(.plain)
-        .font(Theme.Typography.bodyMono)
-        .lineLimit(1...Self.otherLines)
-        .padding(Theme.Spacing.md)
-        .background(Theme.bgDeep, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
+        LumiTextInput(
+            text: Binding(
+                get: { draft.texts[question] ?? "" },
+                set: { onDraftChange(draft.withText($0, question: question)) }
+            ),
+            placeholder: "Or type an answer…",
+            lines: 1...Self.otherLines
+        )
     }
 
     private func other(_ question: Int) -> String? {

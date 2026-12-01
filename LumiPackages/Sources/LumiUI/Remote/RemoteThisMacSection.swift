@@ -78,9 +78,18 @@ struct RemoteThisMacSection: View {
     private var controllers: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             ForEach(remote.hubControllers) { controller in
-                Label(controller.name, systemImage: "desktopcomputer")
-                    .font(Theme.Typography.labelMono)
-                    .foregroundStyle(Theme.textSecondary)
+                // Sistem `Label` yerine Lumi satırı: ikon sabit kolonda, adlar aynı x'te.
+                HStack(spacing: Theme.Spacing.sm) {
+                    Image(systemName: "desktopcomputer")
+                        .font(Theme.Typography.ui(.label))
+                        .foregroundStyle(Theme.textMuted)
+                        .frame(width: Theme.Row.iconColumn)
+                        .accessibilityHidden(true)
+                    Text(controller.name)
+                        .font(Theme.Typography.labelMono)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
             }
             LumiActionButton(title: "Disconnect All", kind: .destructive) {
                 Task { await remote.disconnectAllControllers() }

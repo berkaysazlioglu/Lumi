@@ -99,33 +99,40 @@ private struct RemoteHubRow: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: activate)
                 .help([hub.name, linkLabel].filter { !$0.isEmpty }.joined(separator: " — "))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityTitle)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { activate() }
         }
     }
 
     private var row: some View {
         HoverReader { isHovering in
             HStack(spacing: Theme.Spacing.md) {
-                Circle()
-                    .fill(hub.isOnline ? Theme.success : Theme.textMuted)
-                    .frame(width: Theme.Spacing.md, height: Theme.Spacing.md)
-                Image(systemName: "desktopcomputer")
-                    .foregroundStyle(Theme.textSecondary)
-                Text(hub.name)
-                    .font(Theme.Typography.mono(.body, weight: .semibold))
-                    .foregroundStyle(hub.isOnline ? Theme.textPrimary : Theme.textMuted)
-                    .lineLimit(1)
-                Spacer(minLength: Theme.Spacing.sm)
-                Text(linkLabel)
-                    .font(Theme.Typography.captionMono)
-                    .foregroundStyle(Theme.textMuted)
+                HStack(spacing: Theme.Spacing.md) {
+                    Circle()
+                        .fill(hub.isOnline ? Theme.success : Theme.textMuted)
+                        .frame(width: Theme.Spacing.md, height: Theme.Spacing.md)
+                    Image(systemName: "desktopcomputer")
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(hub.name)
+                        .font(Theme.Typography.mono(.body, weight: .semibold))
+                        .foregroundStyle(hub.isOnline ? Theme.textPrimary : Theme.textMuted)
+                        .lineLimit(1)
+                    Spacer(minLength: Theme.Spacing.sm)
+                    Text(linkLabel)
+                        .font(Theme.Typography.captionMono)
+                        .foregroundStyle(Theme.textMuted)
+                }
+                // Satırın tıklanan kısmı VoiceOver'da tek düğmedir; bağlantıyı kesmek ayrı kalır.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityTitle)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { activate() }
                 if link == .connected || link == .waitingForHub {
-                    Button {
+                    IconButton(systemName: "xmark.circle", label: "Disconnect from \(hub.name)", role: .destructive) {
                         controller.disconnect(hubId: hub.id)
-                    } label: {
-                        Image(systemName: "xmark.circle")
                     }
-                    .buttonStyle(.borderless)
-                    .help("Disconnect from \(hub.name)")
                 }
             }
             .font(Theme.Typography.ui(.label))
@@ -142,10 +149,16 @@ private struct RemoteHubRow: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             LumiTextInput(text: $passwordDraft, placeholder: "Password for \(hub.name)", autofocus: true,
                           isSecure: true, onSubmit: connectWithPassword)
-            Toggle("Remember password", isOn: $remember)
-                .toggleStyle(.checkbox)
-                .font(Theme.Typography.labelMono)
-                .foregroundStyle(Theme.textSecondary)
+            HStack(spacing: Theme.Spacing.sm) {
+                LumiToggleSwitch(isOn: $remember, label: Self.rememberTitle)
+                // Etiket de anahtarı çevirir; VoiceOver anahtarın kendi etiketini okur.
+                Text(Self.rememberTitle)
+                    .font(Theme.Typography.labelMono)
+                    .foregroundStyle(Theme.textSecondary)
+                    .onTapGesture { remember.toggle() }
+                    .accessibilityHidden(true)
+            }
+            .help("Keep the password in the Keychain and reconnect without asking")
             HStack(spacing: Theme.Spacing.md) {
                 LumiActionButton(title: "Connect", kind: .primary, action: connectWithPassword)
                     .disabled(passwordDraft.isEmpty)
@@ -153,6 +166,13 @@ private struct RemoteHubRow: View {
             }
         }
         .padding(.leading, Theme.Spacing.lg)
+    }
+
+    private static let rememberTitle = "Remember password"
+
+    /// VoiceOver: ad + bağlantı durumu ("Build Mac, connected").
+    private var accessibilityTitle: String {
+        [hub.name, linkLabel].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     private var linkLabel: String {
@@ -214,7 +234,7 @@ private struct RemoteHubTree: View {
                     .foregroundStyle(Theme.textSecondary)
                     .padding(.top, Theme.Spacing.xs)
                 ForEach(project.checkouts) { checkout in
-                    checkoutRow(checkout)
+                    RemoteCheckoutRow(checkout: checkout) { kind in start(checkout, kind) }
                     agents(checkout.agentIds)
                 }
             }
@@ -226,35 +246,6 @@ private struct RemoteHubTree: View {
                 agents(group.agentIds)
             }
         }
-    }
-
-    private func checkoutRow(_ checkout: RemoteCheckoutNode) -> some View {
-        HStack(spacing: Theme.Spacing.sm) {
-            Image(systemName: checkout.kind == "root" ? "house" : "arrow.triangle.branch")
-                .foregroundStyle(Theme.textMuted)
-            Text(checkout.branch.map { "\(checkout.title) · \($0)" } ?? checkout.title)
-                .font(Theme.Typography.labelMono)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: Theme.Spacing.sm)
-            Menu {
-                Button("New Claude") { start(checkout, .claude(model: nil)) }
-                ForEach(ClaudeModelAlias.allCases, id: \.self) { model in
-                    Button("New Claude · \(model.displayName)") { start(checkout, .claude(model: model)) }
-                }
-                Divider()
-                Button("New Bash") { start(checkout, .shell) }
-            } label: {
-                Image(systemName: "plus")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Open a terminal on the hub")
-        }
-        .font(Theme.Typography.ui(.label))
-        .padding(.leading, Theme.Spacing.sm)
     }
 
     @ViewBuilder
@@ -275,6 +266,51 @@ private struct RemoteHubTree: View {
 
     private func start(_ checkout: RemoteCheckoutNode, _ kind: RemoteSessionKind) {
         Task { await controller.startSession(hubId: hubId, checkoutPath: checkout.path, kind: kind) }
+    }
+}
+
+/// Hub ağacında bir checkout: ikon + ad · dal, sağda `+`. Terminal menüsü Lumi
+/// `PopoverMenu`'sünde açılır — native `Menu` sistem görünümüyle açılıyordu.
+private struct RemoteCheckoutRow: View {
+    let checkout: RemoteCheckoutNode
+    let start: (RemoteSessionKind) -> Void
+
+    @State private var showsMenu = false
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Image(systemName: checkout.kind == "root" ? "house" : "arrow.triangle.branch")
+                .foregroundStyle(Theme.textMuted)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(Theme.Typography.labelMono)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: Theme.Spacing.sm)
+            IconButton(systemName: "plus", label: "Open a terminal on the hub", role: .toggle, isActive: showsMenu) {
+                showsMenu.toggle()
+            }
+            .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
+                PopoverMenu(items: menuItems, dismiss: { showsMenu = false })
+            }
+        }
+        .font(Theme.Typography.ui(.label))
+        .padding(.leading, Theme.Spacing.sm)
+    }
+
+    private var title: String {
+        checkout.branch.map { "\(checkout.title) · \($0)" } ?? checkout.title
+    }
+
+    /// Sıra ve eylemler eski native menüyle aynı: Claude, model kısayolları, Bash.
+    private var menuItems: [PopoverMenu.Item] {
+        let models: [PopoverMenu.Item] = ClaudeModelAlias.allCases.map { model in
+            .action("New Claude · \(model.displayName)", icon: "cpu") { start(.claude(model: model)) }
+        }
+        return [.action("New Claude", icon: "sparkles") { start(.claude(model: nil)) }]
+            + models
+            + [.divider, .action("New Bash", icon: "terminal") { start(.shell) }]
     }
 }
 
@@ -299,34 +335,47 @@ private struct RemoteCollapsedAgents: View {
                 if let session = snapshot.session(id) {
                     let ref = RemoteSessionRef(hubId: hubId, sessionId: id)
                     let isSelected = isTerminalPage && controller.selectedSession == ref
+                    let state = AgentActivityState(
+                        status: TerminalStatus(rawValue: session.status) ?? .idle,
+                        isAwaitingDecision: session.awaitingDecision)
+                    let name = "\(session.repoName) / \(RemoteAgentRow.title(of: session))"
                     HoverReader { isHovering in
                         VStack(spacing: 0) {
                             TerminalIdentityIcon(provider: session.provider)
-                            AgentActivityIcon(state: AgentActivityState(
-                                status: TerminalStatus(rawValue: session.status) ?? .idle,
-                                isAwaitingDecision: session.awaitingDecision), size: .caption)
+                            AgentActivityIcon(state: state, size: .caption)
                         }
                         .frame(width: Theme.Row.control, height: Theme.Row.control)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.sm)
                             .fill(isSelected || isHovering ? Theme.bgElevated : Color.clear))
                         .contentShape(Rectangle())
-                        .onTapGesture {
-                            controller.select(ref)
-                            showTerminal()
-                        }
-                        .help("\(session.repoName) / \(session.title?.isEmpty == false ? session.title! : (session.provider?.rawValue.capitalized ?? "Shell"))")
+                        .onTapGesture { open(ref) }
+                        .help(name)
+                        // Yalnız ikonlar görünür: VoiceOver adı ve durumu okur.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(name), \(state.title)")
+                        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { open(ref) }
                     }
                 }
             }
         }
     }
+
+    private func open(_ ref: RemoteSessionRef) {
+        controller.select(ref)
+        showTerminal()
+    }
 }
 
+/// Bağlı hub'ın ajan satırı: tık aynayı açar; sağ tık Lumi `PopoverMenu`'sü
+/// (karar 53 deseni — native `contextMenu` sistem görünümüyle açılıyordu).
 private struct RemoteAgentRow: View {
     let session: RemoteSessionInfo
     let isSelected: Bool
     let select: () -> Void
     let close: () -> Void
+
+    @State private var showsMenu = false
 
     var body: some View {
         HoverReader { isHovering in
@@ -335,7 +384,7 @@ private struct RemoteAgentRow: View {
                     status: TerminalStatus(rawValue: session.status) ?? .idle,
                     isAwaitingDecision: session.awaitingDecision))
                 TerminalIdentityIcon(provider: session.provider)
-                Text(title)
+                Text(Self.title(of: session))
                     .font(Theme.Typography.labelMono)
                     .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
                     .lineLimit(1)
@@ -348,16 +397,27 @@ private struct RemoteAgentRow: View {
                 .fill(isSelected ? Theme.bgElevated : (isHovering ? Theme.bgElevated.opacity(Self.hoverOpacity) : Color.clear)))
             .contentShape(Rectangle())
             .onTapGesture(perform: select)
-            .contextMenu {
-                Button("Close Terminal", role: .destructive, action: close)
+            .onRightClick { showsMenu = true }
+            .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
+                PopoverMenu(items: [
+                    .action(Self.closeTitle, icon: "xmark", isDestructive: true, action: close),
+                ], dismiss: { showsMenu = false })
             }
+            // Sağ tık menüsü VoiceOver'dan açılmaz: eylemleri öğenin kendisinde.
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { select() }
+            .accessibilityAction(named: Self.closeTitle, close)
         }
     }
 
-    private var title: String {
+    /// Ajan satırının ve daraltılmış ikonun ortak başlığı.
+    static func title(of session: RemoteSessionInfo) -> String {
         if let title = session.title, !title.isEmpty { return title }
         return session.provider?.rawValue.capitalized ?? "Shell"
     }
+
+    private static let closeTitle = "Close Terminal"
 
     private static let hoverOpacity = 0.5
 }
