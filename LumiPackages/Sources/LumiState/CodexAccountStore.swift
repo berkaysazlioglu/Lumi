@@ -1,6 +1,9 @@
 import LumiKit
 import Observation
 
+/// Codex hesapları + aktif seçim (karar 78). Aynı anda tek eylem koşar
+/// (`activity`); seçim değişince yeni terminallerin `CODEX_HOME`'u ve
+/// kullanım sorgusu `onSelectionChanged` ile güncellenir.
 @Observable
 @MainActor
 public final class CodexAccountStore {
@@ -17,6 +20,8 @@ public final class CodexAccountStore {
     public private(set) var systemDefaultEmail: String?
     public private(set) var activity: Activity = .idle
 
+    /// Kullanıcı süren login'i iptal etti; akışın hatası toast olmaz.
+    @ObservationIgnored private var isCancellingLogin = false
     @ObservationIgnored private let service: any CodexAccountServicing
     @ObservationIgnored private let toasts: ToastStore
     @ObservationIgnored private let onSelectionChanged: @MainActor (String) -> Void
@@ -53,15 +58,21 @@ public final class CodexAccountStore {
         await selectionDidChange(title: "Account added")
     }
 
+    /// İptalin doğurduğu login hatası toast olmaz (bkz. `ClaudeAccountStore`).
     public func cancelPendingLogin() async {
         guard isSigningIn else { return }
+        isCancellingLogin = true
         await service.cancelPendingLogin()
     }
 
     public func reauthenticate(_ account: CodexAccount) async {
-        _ = await run(.reauthenticating(accountID: account.id)) { [service] in
+        let succeeded = await run(.reauthenticating(accountID: account.id)) { [service] in
             try await service.reauthenticate(accountID: account.id)
         }
+        guard succeeded else { return }
+        // Etkin hesapsa kullanım sorgusu yeni kimlik bilgisiyle tazelenir.
+        if selection == .account(account.id) { onSelectionChanged(await service.selectedHome()) }
+        toasts.show(.success, title: "Signed in again", message: "\(account.email) has fresh credentials.")
     }
 
     public func removeAccount(_ account: CodexAccount) async {
@@ -99,8 +110,18 @@ public final class CodexAccountStore {
     ) async -> Bool {
         guard !isBusy else { return false }
         self.activity = activity
-        defer { self.activity = .idle }
-        return await toasts.reporting { [weak self] in self?.apply(try await operation()) }
+        isCancellingLogin = false
+        defer {
+            self.activity = .idle
+            isCancellingLogin = false
+        }
+        do {
+            apply(try await operation())
+            return true
+        } catch {
+            if !isCancellingLogin { toasts.reporting { throw error } }
+            return false
+        }
     }
 
     private func apply(_ snapshot: CodexAccountsSnapshot) {
