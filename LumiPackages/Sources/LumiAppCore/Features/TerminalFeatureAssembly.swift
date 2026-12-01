@@ -64,14 +64,8 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             icon: CustomViewRoute.icon,
             makeView: { _ in AnyView(CustomViewRouteView()) }
         ))
-        registries.toolbar.register(ToolbarItemDescriptor(
-            id: ToolbarItemID("route.allTerminals"),
-            region: .center,
-            order: ShellToolbarItems.Order.routeTitle,
-            isVisible: { $0.navigation.activeRoute == AllTerminalsRoute.route },
-            makeView: {
-                AnyView(RouteTitleToolbarItem(title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon))
-            }
+        registries.toolbar.register(.routeTitle(
+            for: .allTerminals, title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon
         ))
         // Karar 135: Custom View route'unun başlığı view'ın adıdır.
         registries.toolbar.register(ToolbarItemDescriptor(

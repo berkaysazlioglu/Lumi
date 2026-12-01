@@ -64,18 +64,12 @@ final class PromptsFeatureAssembly: FeatureAssembly, ShellContributing {
             icon: section.icon,
             makeView: { [weak self] _ in
                 guard let store = self?.prompts, let chats = self?.chats else {
-                    return AnyView(TasksRouteView(section: section))
+                    return AnyView(RouteUnavailableView(title: section.title))
                 }
                 return AnyView(PromptsScreen(store: store, chats: chats))
             }
         ))
-        registries.toolbar.register(ToolbarItemDescriptor(
-            id: ToolbarItemID("route.\(section.rawValue)"),
-            region: .center,
-            order: ShellToolbarItems.Order.routeTitle,
-            isVisible: { $0.navigation.activeRoute == .content(section.routeID) },
-            makeView: { AnyView(TasksRouteToolbarItem(section: section)) }
-        ))
+        registries.toolbar.register(.routeTitle(for: section.routeID, title: section.title, icon: section.icon))
         registerOverlay(.promptTags, into: registries, isPresented: { $0.isTagEditorPresented }) {
             AnyView(PromptTagsOverlay(store: $0))
         }

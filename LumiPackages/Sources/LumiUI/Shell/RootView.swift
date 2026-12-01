@@ -80,7 +80,14 @@ struct AppShellView: View {
     }
 }
 
-/// Hiç repo tab'ı açık değilken orta alan (route `.none`).
+/// Orta alanın çözümlenemeyen route'u: route `.none` (yükleme öncesi) ya da
+/// diskte kalmış, artık kayıtlı olmayan bir route kimliği.
+///
+/// Kullanıcı buraya normal akışta düşmez — son checkout kapanınca ve hiçbir
+/// şey hatırlanmıyorken route All Terminals'a döner (karar 119'un evi). Yine
+/// de gelinirse çıkmaz değildir: iki kapı All Terminals ve ⌘O'dur. Eski
+/// "Open a repo and start a terminal" metni karar 65 (Projects) ve karar 108
+/// (serbest terminal) öncesindendi.
 public struct WelcomeView: View {
     @Shell private var shell
 
@@ -91,14 +98,20 @@ public struct WelcomeView: View {
             Text("Lumi")
                 .font(Theme.Typography.mono(.display, weight: .semibold))
                 .foregroundStyle(Theme.accentPrimary)
-            Text("Open a repo and start a terminal")
+            Text("Pick a project or see all of your terminals")
                 .font(Theme.Typography.mono(.base))
                 .foregroundStyle(Theme.textMuted)
-            Button("Go to Project") {
-                shell.dialogs.isRepoSelectorOpen = true
+            HStack(spacing: Theme.Spacing.md) {
+                Button(AllTerminalsRoute.title) {
+                    shell.navigation.setRoute(AllTerminalsRoute.route)
+                }
+                .buttonStyle(.bordered)
+                Button("Go to Project") {
+                    shell.dialogs.isRepoSelectorOpen = true
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.accentVivid)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accentVivid)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

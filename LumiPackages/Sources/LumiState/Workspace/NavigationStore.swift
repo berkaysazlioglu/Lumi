@@ -104,11 +104,13 @@ public final class NavigationStore {
 
     /// K34: repo-dışı route diskte `activeRoute` ile yaşar ve `activeTab`'ı
     /// EZER (repo tab'ındayken `activeRoute` null yazıldığı için çakışma olmaz).
+    /// İkisi de boşsa (tüm tab'ları kapatıp çıkan eski sürüm) karar 119'un evi
+    /// All Terminals açılır — `.none` Welcome çıkmazı değil.
     private static func restoreRoute(from state: UIState, resolvedTab: String?) -> WorkspaceRoute {
         if let raw = state.activeRoute, !raw.isEmpty {
             return .content(ContentRouteID(rawValue: raw))
         }
-        return WorkspaceRoute(repoPath: resolvedTab)
+        return resolvedTab.map(WorkspaceRoute.repo) ?? .content(.allTerminals)
     }
 
     private func resolveActiveTab(_ stored: String?, repos: [Repo]) -> String? {
@@ -146,12 +148,19 @@ public final class NavigationStore {
     }
 
     public func setRoute(_ route: WorkspaceRoute) {
+        transition(to: route)
+        persist()
+        refreshToolsRepo()
+    }
+
+    /// Route değişiminin TEK yolu (`setRoute` ve `closeTab`): son checkout
+    /// hafızası, yüzey sözleşmesi ve geçmiş bildirimi birlikte işler. Persist
+    /// ve sağ panel hedefi çağıranın sırasıyla yapılır.
+    private func transition(to route: WorkspaceRoute) {
         let previous = activeRoute
         activeRoute = route
         rememberCheckout(route.repoPath)
         applySurfaceTransition(from: previous, to: route)
-        persist()
-        refreshToolsRepo()
         if previous != route { onRouteChanged?() }
     }
 
@@ -174,6 +183,8 @@ public final class NavigationStore {
             terminals.activateSurface(scope) // cross-store yan etki
             if previous.contentRouteID != nil, previous.terminalScope == nil {
                 // Terminaller detach edilmişti: canlı view'lar yeniden oturtulur.
+                // `.none` yalnız yükleme öncesi durumdur (kapanış artık All
+                // Terminals'a döner), oradan çıkışta detach edilmiş view yoktur.
                 viewProvider?.refreshAttachedViews()
             }
             return
@@ -253,21 +264,23 @@ public final class NavigationStore {
         return nil
     }
 
+    /// Tab'ı kapatır ve checkout'un terminallerini öldürür.
+    ///
+    /// Kapanan AKTİF checkout'un yerine kalan son tab geçer; hiç tab
+    /// kalmadıysa route artık `.none`'a (eski "Open a repo" Welcome çıkmazı —
+    /// serbest terminaller yaşarken bile) değil, karar 119'un evi All
+    /// Terminals'a döner. Geçiş `setRoute` ile aynı yoldan (`transition`)
+    /// gider: yüzey sözleşmesi, son checkout hafızası ve geçmiş bildirimi
+    /// eskiden burada elle ve eksik tekrarlanıyordu.
     public func closeTab(_ repoPath: String) {
         let previousTools = toolsRepoPath
         let wasActive = activeRoute.repoPath == repoPath
         openTabs.removeAll { $0 == repoPath }
         if wasActive {
-            // Kapanan aktifse listenin SON tab'ı aktif olur
-            activeRoute = WorkspaceRoute(repoPath: openTabs.last)
-            if let tab = activeRoute.repoPath {
-                terminals.activateSurface(.repo(tab))
-            } else {
-                terminals.focus(nil)
-            }
+            transition(to: openTabs.last.map(WorkspaceRoute.repo) ?? .content(.allTerminals))
         }
+        releaseFocus(ifIn: repoPath)
         terminals.closeAll(in: repoPath)
-        if wasActive { onRouteChanged?() }
         persist()
         // Hedef kapanan repo idiyse `(repoPath, yeni)` duyurulur (odak
         // değişimi bunu zaten yapmış olabilir); değilse kapanan repo yine
@@ -277,6 +290,29 @@ public final class NavigationStore {
             onActiveRepoChanged?(repoPath, nil)
         }
         onTabClosed?(repoPath)
+    }
+
+    /// Birden çok checkout'u kapatır (proje kaldırma, worktree düşmesi).
+    /// Aktif checkout EN SON kapanır: aksi hâlde her kapanış yerine "son
+    /// tab"ı öne alıyordu — kapanmak üzere olan kardeş checkout'lar sırayla
+    /// aktif olup izleniyor, taranıyor ve git'i yükleniyordu.
+    public func closeTabs(_ repoPaths: [String]) {
+        let open = repoPaths.filter { openTabs.contains($0) }
+        let active = open.filter { $0 == activeRepoPath }
+        for path in open.filter({ $0 != activeRepoPath }) + active {
+            closeTab(path)
+        }
+    }
+
+    /// Kapanan checkout'un terminalleri `.exited` gelene dek listede durur.
+    /// Ekrandaki yüzey (All Terminals / Custom View, ya da kapanıştan sonra
+    /// geçilen All Terminals) onları da kapsıyorsa odak ölmekte olan karta
+    /// düşer: sağ panel kapanan checkout'u hedefler (izleme + git yüklemesi)
+    /// ve komşu zinciri ölü kartlarda dolaşırdı. Odak bırakılır.
+    private func releaseFocus(ifIn repoPath: String) {
+        guard let scope = activeRoute.terminalScope,
+              terminals.activeTerminalRepoPath(in: scope) == repoPath else { return }
+        terminals.focus(nil)
     }
 
     // MARK: - Köprüler

@@ -146,11 +146,8 @@ public final class NavigationHistory {
             }
         }
         if let id = location.terminalID, let scope = location.route.terminalScope {
-            // `ShellContext.focusAgent` ile aynı: minimize edilmişse geri gelir,
-            // yüzey maximize modundaysa solo kart hedefe döner (karar 82).
-            let switchesMaximized = layout.maximizedTerminal(in: scope) != nil
-            terminals.restoreAndFocus(id)
-            if switchesMaximized { layout.maximize(id, in: scope) }
+            // Projects'ten ajan seçimiyle aynı kural (karar 82): tek kaynak.
+            TerminalNavigator(navigation: navigation, terminals: terminals, layout: layout).focus(id, on: scope)
         }
         layout.setProjectToolsTab(location.toolsTab)
     }

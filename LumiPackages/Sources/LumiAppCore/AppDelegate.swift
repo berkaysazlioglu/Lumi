@@ -50,7 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController = MainWindowController(config: composition.registry.config)
         unPresenter?.onClick = { [weak self] terminalID in
             Self.logger.log("notification clicked \(LumiLog.short(terminalID), privacy: .public)")
-            self?.shared.terminals.restoreAndFocus(terminalID)
+            // Terminalin yüzeyine gidilir (başka checkout / Tasks'tayken yalnız
+            // odak vermek kartı ekrana getirmiyordu) — toast ve ⌃Tab ile aynı kural.
+            self?.shared.terminalNavigator.reveal(terminalID)
             self?.windowController.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }

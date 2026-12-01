@@ -64,28 +64,20 @@ final class TasksFeatureAssembly: FeatureAssembly, ShellContributing {
             sizing: .fit,
             makeView: { AnyView(TasksPanelItem()) }
         ))
-        // Her bölüm orta alanın bir route'u + o route'un toolbar öğesidir. Remote
-        // route'unu `RemoteFeatureAssembly` kaydeder (docs/design/08).
-        for section in [TasksPanelSection.tasks] {
-            registries.routes.register(ContentRouteDescriptor(
-                id: section.routeID,
-                title: section.title,
-                icon: section.icon,
-                makeView: { [weak self] _ in
-                    guard section == .tasks, let store = self?.tasks else {
-                        return AnyView(TasksRouteView(section: section))
-                    }
-                    return AnyView(TasksScreen(store: store))
-                }
-            ))
-            registries.toolbar.register(ToolbarItemDescriptor(
-                id: ToolbarItemID("route.\(section.rawValue)"),
-                region: .center,
-                order: ShellToolbarItems.Order.routeTitle,
-                isVisible: { $0.navigation.activeRoute == .content(section.routeID) },
-                makeView: { AnyView(TasksRouteToolbarItem(section: section)) }
-            ))
-        }
+        // Tasks route'u + başlığı (karar 137). Remote route'unu
+        // `RemoteFeatureAssembly` (docs/design/08), Prompts'u
+        // `PromptsFeatureAssembly` kaydeder.
+        let section = TasksPanelSection.tasks
+        registries.routes.register(ContentRouteDescriptor(
+            id: section.routeID,
+            title: section.title,
+            icon: section.icon,
+            makeView: { [weak self] _ in
+                guard let store = self?.tasks else { return AnyView(RouteUnavailableView(title: section.title)) }
+                return AnyView(TasksScreen(store: store))
+            }
+        ))
+        registries.toolbar.register(.routeTitle(for: section.routeID, title: section.title, icon: section.icon))
         registerSheet(.taskConnect, into: registries, isPresented: { $0.connectFlow != nil }) {
             AnyView(TaskConnectOverlay(store: $0))
         }
