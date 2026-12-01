@@ -69,6 +69,8 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             region: .center,
             order: ShellToolbarItems.Order.routeTitle,
             isVisible: { $0.navigation.activeRoute == AllTerminalsRoute.route },
+            // Dar pencerede kontroller için yer açar; sol panel route'u vurgular.
+            dropsWhenNarrow: true,
             makeView: {
                 AnyView(RouteTitleToolbarItem(title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon))
             }
@@ -79,6 +81,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             region: .center,
             order: ShellToolbarItems.Order.routeTitle,
             isVisible: { $0.activeCustomViewName != nil },
+            dropsWhenNarrow: true,
             makeView: { AnyView(CustomViewTitleToolbarItem()) }
         ))
         // Üretim bölgesi (Faz 6.4): grid ayarı, Edit ve birincil CTA her

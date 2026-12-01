@@ -29,9 +29,12 @@ public enum ShellToolbarItems {
         public static let arrangeTerminals = -5
         public static let gridSettings = 0
         public static let newTerminal = 10
-        /// Repo-dışı bir route'un kendi başlığı (karar 55) — grid/CTA o
-        /// route'ta zaten görünmez, yani sıra çakışmaz.
-        public static let routeTitle = 20
+        /// Repo-dışı bir route'un kendi başlığı (karar 55) — grubun BAŞINDA.
+        /// Karar 103'ten beri All Terminals / Custom View'da başlık Edit +
+        /// grid + New <Provider> ile yan yana durur; eski 20 sırası başlığı
+        /// birincil CTA'nın sağına, kotaların dibine itiyordu. Tasks/Remote'ta
+        /// başlık tek öğedir, sıra fark etmez.
+        public static let routeTitle = -30
 
         /// Usage göstergeleri en solda: `AgentProvider.allCases` sırasında,
         /// sağlayıcı başına 10 adım.

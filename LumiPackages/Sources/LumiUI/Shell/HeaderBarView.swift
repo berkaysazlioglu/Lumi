@@ -16,7 +16,10 @@ import SwiftUI
 ///
 /// Focus mode'da header hiç çizilmez (`AppShellView`); bu view o kararı bilmez.
 struct HeaderBarView: View {
-    static let height: CGFloat = TopBarMetrics.height
+    /// `var`: `let` ilk erişimdeki ölçekte donar ve arayüz zoom'u (karar 61)
+    /// bar'ı atlar — traffic light'lar ve kenar overlay'leri ise canlı
+    /// `TopBarMetrics.height`'ı okuduğu için zoom sonrası hizadan çıkarlardı.
+    static var height: CGFloat { TopBarMetrics.height }
 
     let registry: ToolbarRegistry
 
@@ -25,12 +28,13 @@ struct HeaderBarView: View {
     var body: some View {
         // Karar 55: üç parça panellerle hizalıdır — sol parça sol panel, sağ
         // parça sağ panel genişliğinde; orta parça kalanı alır ve içeriği
-        // (grid ayarı + New <Provider>) sağa yaslanır.
+        // (grid ayarı + New <Provider>) sağa yaslanır. Dar pencerede orta
+        // parça yoğunluk kademelerine iner (`ToolbarDensity`).
         HStack(spacing: 0) {
             region(.leading)
                 .frame(width: leadingWidth, alignment: .leading)
-            region(.center)
-                .padding(.trailing, TopBarMetrics.regionGap)
+            centerRegion
+                .padding(.horizontal, TopBarMetrics.regionGap)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             region(.trailing)
                 .frame(width: trailingWidth, alignment: .trailing)
@@ -43,9 +47,9 @@ struct HeaderBarView: View {
         // WindowDragArea'ya geçsin (pencere sürükleme + çift-tık zoom).
         .background(Theme.bgSurface.allowsHitTesting(false))
         .background(WindowDragArea())
-        .overlay(alignment: .bottom) {
-            Theme.border.frame(height: Theme.scaled(1))
-        }
+        // Alt ayraç bar'ın İÇİNDE çizilmez: kabuk (`AppShellView`) ve focus
+        // mode reveal'i bar'ın altına kendi hairline'ını koyar; ikisi birden
+        // 2pt'lik kalın bir çizgi çiziyordu.
     }
 
     /// Yuva gizliyken `nil` (doğal genişlik) — hizalanacak panel yoktur.
@@ -62,9 +66,26 @@ struct HeaderBarView: View {
         return CGFloat(shell.layout.width(for: slot))
     }
 
-    private func region(_ region: ToolbarRegion) -> some View {
+    /// Üretim bölgesi sığdığı ilk yoğunluk kademesinde çizilir
+    /// (`ToolbarDensity`): metin kırpılmaz, bölge sol parçanın üstüne taşmaz.
+    /// Sol dolgu bu yüzden vardır — en dar kademe de sığmazsa taşma
+    /// `ViewThatFits`'in ölçtüğü alanın içinde kalsın.
+    private var centerRegion: some View {
+        ViewThatFits(in: .horizontal) {
+            centerRegion(.regular)
+            centerRegion(.compact)
+            centerRegion(.minimal)
+        }
+    }
+
+    private func centerRegion(_ density: ToolbarDensity) -> some View {
+        region(.center, density: density)
+            .environment(\.toolbarDensity, density)
+    }
+
+    private func region(_ region: ToolbarRegion, density: ToolbarDensity = .regular) -> some View {
         HStack(spacing: region.spacing) {
-            ForEach(registry.items(in: region, context: shell)) { item in
+            ForEach(registry.items(in: region, context: shell, density: density)) { item in
                 item.makeView()
             }
         }

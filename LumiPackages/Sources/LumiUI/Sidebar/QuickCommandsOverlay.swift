@@ -2,26 +2,16 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Projenin hızlı komut düzenleyicisi (karar 92): proje satırının sağ tık
-/// menüsündeki `Actions…`. Settings kabuğunun dili — solda komut listesi,
-/// sağda seçili komutun formu.
+/// Projenin hızlı komut düzenleyicisi (karar 92): top bar'daki `Actions`
+/// listesinin `Add/Manage Actions…` girişi (karar 96). Settings kabuğunun
+/// dili — solda komut listesi, sağda seçili komutun formu.
 ///
-/// Düzenlemeler kaydedilene kadar modal yerel TASLAKLARDIR: komutlar arasında
-/// gezinmek yarım kalan düzenlemeyi kaybetmez, Save ile config'e yazılır.
-/// Modal kapanınca kaydedilmemiş taslaklar atılır.
-///
-/// Karar 93: listenin başında projenin tek `Start App` girişi sabit durur —
-/// kayıtlı değilse boş bir taslak açılır, gövdesi boşaltılıp kaydedilirse
-/// silinir.
+/// Taslak durumu `QuickCommandDrafts`'tadır (saf değer tipi); bu view yalnız
+/// çizer ve diske yazmayı `QuickCommandStore`'a iletir. Modal kapanınca
+/// kaydedilmemiş taslaklar atılır (karar 92).
 public struct QuickCommandsOverlay: View {
     @Shell private var shell
-    @State private var selectedID: String?
-    /// Düzenlenmiş (ya da hiç kaydedilmemiş) komutların taslakları.
-    @State private var drafts: [String: ProjectQuickCommand] = [:]
-    /// Kaydedilmemiş yeni komutlar, eklenme sırasıyla.
-    @State private var newIDs: [String] = []
-    /// Kayıtlı Start App yoksa bu oturumda açılan boş taslağın kimliği.
-    @State private var startAppDraftID: String?
+    @State private var drafts = QuickCommandDrafts()
 
     public init() {}
 
@@ -32,6 +22,11 @@ public struct QuickCommandsOverlay: View {
     private var projectPath: String? {
         guard case .quickCommands(let path) = shell.dialogs.active else { return nil }
         return path
+    }
+
+    /// Projenin kayıtlı komutları — her çizimde store'dan okunur.
+    private func saved(_ projectPath: String) -> QuickCommandDrafts.Saved {
+        QuickCommandDrafts.Saved(commands: shell.quickCommands.commands(for: projectPath))
     }
 
     public var body: some View {
@@ -57,7 +52,10 @@ public struct QuickCommandsOverlay: View {
             }
             .frame(width: Self.panelWidth, height: Self.panelHeight)
         }
-        .onAppear(perform: selectInitialCommand)
+        .onAppear {
+            guard let projectPath else { return }
+            drafts.selectInitial(in: saved(projectPath), projectPath: projectPath)
+        }
     }
 
     // MARK: - Başlık
@@ -82,9 +80,11 @@ public struct QuickCommandsOverlay: View {
         .padding(.vertical, Theme.Spacing.xl)
     }
 
+    /// Karar 96: komutlar checkout sağ tıkından top bar'a taşındı — alt yazı
+    /// hâlâ kaldırılmış sağ tık menüsünü gösteriyordu.
     private var subtitle: String {
         let name = projectPath.flatMap { shell.repos.repo(at: $0)?.name } ?? "this project"
-        return "Commands for \(name) — run them from any checkout's right-click menu"
+        return "Commands for \(name) — run them from the top bar in any of its checkouts"
     }
 
     private var divider: some View {
@@ -94,36 +94,25 @@ public struct QuickCommandsOverlay: View {
     // MARK: - Liste
 
     private func commandList(projectPath: String) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-            startAppRow(projectPath: projectPath)
+        let saved = saved(projectPath)
+        return VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+            startAppRow(projectPath: projectPath, saved: saved)
             Text("ACTIONS")
                 .font(Theme.Typography.ui(.caption, weight: .semibold))
                 .foregroundStyle(Theme.textMuted)
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.top, Theme.Spacing.lg)
-            HoverReader { isHovering in
-                Button { addCommand(projectPath: projectPath) } label: {
-                    Label("New Action", systemImage: "plus")
-                        .font(Theme.Typography.mono(.body, weight: .medium))
-                        .foregroundStyle(isHovering ? Theme.textPrimary : Theme.textSecondary)
-                        .padding(Theme.Spacing.md)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(isHovering ? Theme.bgElevated : .clear)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+            newActionButton(projectPath: projectPath)
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                    ForEach(rows(projectPath: projectPath)) { command in
+                    ForEach(drafts.rows(in: saved)) { command in
                         QuickCommandListRow(
                             title: command.name,
                             icon: "bolt",
-                            isSelected: selectedID == command.id,
-                            hasChanges: hasChanges(command.id),
+                            isSelected: drafts.selectedID == command.id,
+                            hasChanges: drafts.hasChanges(command.id, in: saved),
                             isGenerating: shell.quickCommands.isGenerating(command.id)
-                        ) { selectedID = command.id }
+                        ) { drafts.selectedID = command.id }
                     }
                 }
             }
@@ -133,57 +122,52 @@ public struct QuickCommandsOverlay: View {
         .padding(.vertical, Theme.Spacing.xl)
     }
 
-    /// Kaydedilmiş action'lar (taslaklarıyla) + kaydedilmemiş yeniler.
-    private func rows(projectPath: String) -> [ProjectQuickCommand] {
-        let saved = shell.quickCommands.actions(for: projectPath).map { drafts[$0.id] ?? $0 }
-        return saved + newIDs.compactMap { drafts[$0] }
+    private func newActionButton(projectPath: String) -> some View {
+        HoverReader { isHovering in
+            Button { drafts.addAction(projectPath: projectPath) } label: {
+                Label("New Action", systemImage: "plus")
+                    .font(Theme.Typography.mono(.body, weight: .medium))
+                    .foregroundStyle(isHovering ? Theme.textPrimary : Theme.textSecondary)
+                    .padding(Theme.Spacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(isHovering ? Theme.bgElevated : .clear)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 
-    private func startAppRow(projectPath: String) -> some View {
-        let id = startAppID(projectPath: projectPath)
+    private func startAppRow(projectPath: String, saved: QuickCommandDrafts.Saved) -> some View {
+        let id = drafts.startAppID(in: saved)
+        let hasChanges = drafts.hasChanges(id, in: saved)
         return QuickCommandListRow(
             title: QuickCommandRole.startAppName,
             icon: "play.fill",
-            detail: shell.quickCommands.startApp(for: projectPath) == nil && !hasChanges(id) ? "Not set" : nil,
-            isSelected: selectedID == id,
-            hasChanges: hasChanges(id),
+            detail: saved.startApp == nil && !hasChanges ? "Not set" : nil,
+            isSelected: drafts.selectedID == id,
+            hasChanges: hasChanges,
             isGenerating: shell.quickCommands.isGenerating(id)
-        ) { selectStartApp(projectPath: projectPath) }
-    }
-
-    /// Kayıtlı Start App'in ya da bu oturumun boş taslağının kimliği.
-    private func startAppID(projectPath: String) -> String {
-        shell.quickCommands.startApp(for: projectPath)?.id ?? startAppDraftID ?? ""
-    }
-
-    private func selectStartApp(projectPath: String) {
-        if let saved = shell.quickCommands.startApp(for: projectPath) {
-            selectedID = saved.id
-            return
-        }
-        if let startAppDraftID, drafts[startAppDraftID] != nil {
-            selectedID = startAppDraftID
-            return
-        }
-        let draft = ProjectQuickCommand.startApp(projectPath: projectPath)
-        drafts[draft.id] = draft
-        startAppDraftID = draft.id
-        selectedID = draft.id
+        ) { drafts.selectStartApp(in: saved, projectPath: projectPath) }
     }
 
     // MARK: - Detay
 
     @ViewBuilder
     private func detail(project: Repo) -> some View {
-        if let selectedID, let command = draft(selectedID) {
+        let saved = saved(project.path)
+        if let selectedID = drafts.selectedID, let command = drafts.command(selectedID, in: saved) {
             QuickCommandEditorView(
-                command: Binding(get: { draft(selectedID) ?? command }, set: { drafts[selectedID] = $0 }),
+                command: Binding(
+                    get: { drafts.command(selectedID, in: self.saved(project.path)) ?? command },
+                    set: { drafts.update($0) }
+                ),
                 project: project,
-                isSaved: saved(selectedID) != nil,
-                hasChanges: hasChanges(selectedID),
-                onSave: { save(selectedID) },
-                onDiscard: { discard(selectedID) },
-                onDelete: { delete(selectedID) },
+                isSaved: saved.command(selectedID) != nil,
+                hasChanges: drafts.hasChanges(selectedID, in: saved),
+                onSave: { save(selectedID, projectPath: project.path) },
+                onDiscard: { drafts.discard(selectedID) },
+                onDelete: { delete(selectedID, projectPath: project.path) },
                 onGenerate: { generate(selectedID, project: project) }
             )
             .id(selectedID)
@@ -205,92 +189,40 @@ public struct QuickCommandsOverlay: View {
                 .font(Theme.Typography.labelMono)
                 .foregroundStyle(Theme.textMuted)
                 .multilineTextAlignment(.center)
-            LumiActionButton(title: "New Action", kind: .primary) { addCommand(projectPath: projectPath) }
+            LumiActionButton(title: "New Action", kind: .primary) { drafts.addAction(projectPath: projectPath) }
         }
         .padding(Theme.Spacing.xxxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: - Taslak işlemleri
+    // MARK: - Diske yazan eylemler
 
-    private func saved(_ id: String) -> ProjectQuickCommand? {
-        shell.quickCommands.commands.first { $0.id == id }
-    }
-
-    private func draft(_ id: String) -> ProjectQuickCommand? {
-        drafts[id] ?? saved(id)
-    }
-
-    private func hasChanges(_ id: String) -> Bool {
-        guard let draft = drafts[id] else { return false }
-        guard let saved = saved(id) else {
-            // Boş Start App taslağı değişiklik değildir — "Not set" der.
-            guard draft.role == .startApp else { return true }
-            return !draft.script.isEmpty || !draft.request.isEmpty
-        }
-        return draft != saved
-    }
-
-    /// Önce kayıtlı Start App, yoksa ilk action, o da yoksa boş Start App.
-    private func selectInitialCommand() {
-        guard let projectPath else { return }
-        if shell.quickCommands.startApp(for: projectPath) == nil,
-           let first = shell.quickCommands.actions(for: projectPath).first {
-            selectedID = first.id
-        } else {
-            selectStartApp(projectPath: projectPath)
-        }
-    }
-
-    private func addCommand(projectPath: String) {
-        let command = ProjectQuickCommand(projectPath: projectPath, name: "", script: "")
-        drafts[command.id] = command
-        newIDs.append(command.id)
-        selectedID = command.id
-    }
-
-    private func save(_ id: String) {
-        guard let command = drafts[id] else { return }
+    private func save(_ id: String, projectPath: String) {
+        guard let command = drafts.drafts[id] else { return }
         Task {
             guard await shell.quickCommands.save(command) else { return }
-            // Kayıt sırasında kullanıcı yazmaya devam ettiyse taslak korunur.
-            if drafts[id] == command { drafts[id] = nil }
-            newIDs.removeAll { $0 == id }
-            // Boşaltılan Start App silindi (karar 93): yerine boş taslak.
-            if command.role == .startApp, saved(id) == nil, let projectPath {
-                startAppDraftID = nil
-                selectStartApp(projectPath: projectPath)
-            }
+            drafts.didSave(command, in: saved(projectPath), projectPath: projectPath)
         }
     }
 
-    private func discard(_ id: String) {
-        drafts[id] = nil
-    }
-
-    private func delete(_ id: String) {
-        let isSaved = saved(id) != nil
-        let isStartApp = draft(id)?.role == .startApp
-        drafts[id] = nil
-        newIDs.removeAll { $0 == id }
-        if isStartApp {
+    private func delete(_ id: String, projectPath: String) {
+        switch drafts.remove(id, in: saved(projectPath)) {
+        case .startApp(let deleteSaved):
             // Start App girişi listede kalır: boş bir taslakla yeniden seçilir.
-            startAppDraftID = nil
             Task {
-                if isSaved { await shell.quickCommands.delete(id: id) }
-                if let projectPath { selectStartApp(projectPath: projectPath) }
+                if deleteSaved { await shell.quickCommands.delete(id: id) }
+                drafts.selectStartApp(in: saved(projectPath), projectPath: projectPath)
             }
-            return
+        case .action(let deleteSaved):
+            guard deleteSaved else { return }
+            Task { await shell.quickCommands.delete(id: id) }
         }
-        selectedID = projectPath.flatMap { path in rows(projectPath: path).first { $0.id != id }?.id }
-        guard isSaved else { return }
-        Task { await shell.quickCommands.delete(id: id) }
     }
 
     /// Sonuç, istek hangi taslak için yapıldıysa ona yazılır — kullanıcı bu
     /// arada başka bir komuta geçmiş olabilir.
     private func generate(_ id: String, project: Repo) {
-        guard let command = draft(id) else { return }
+        guard let command = drafts.command(id, in: saved(project.path)) else { return }
         let request = QuickCommandGenerationRequest(
             projectPath: project.path, projectName: project.name,
             description: command.request, currentScript: command.script,
@@ -298,84 +230,18 @@ public struct QuickCommandsOverlay: View {
         )
         Task {
             guard let script = await shell.quickCommands.generate(draftID: id, request: request),
-                  var latest = draft(id) else { return }
+                  var latest = drafts.command(id, in: saved(project.path)) else { return }
             latest.script = script
             if latest.name.trimmingCharacters(in: .whitespaces).isEmpty {
                 latest.name = QuickCommandNaming.suggestedName(from: command.request)
             }
-            drafts[id] = latest
+            drafts.update(latest)
         }
     }
 
     private func dismiss() {
         guard let projectPath else { return shell.dialogs.dismiss() }
         shell.dialogs.dismiss(.quickCommands(projectPath: projectPath))
-    }
-}
-
-/// Sol listedeki satır: ad (boşsa `Untitled`), kaydedilmemiş değişiklik
-/// noktası ve üretim sürerken ilerleme göstergesi.
-private struct QuickCommandListRow: View {
-    let title: String
-    let icon: String
-    /// Adın yanında soluk ek bilgi ("Not set").
-    var detail: String?
-    let isSelected: Bool
-    let hasChanges: Bool
-    let isGenerating: Bool
-    let action: () -> Void
-
-    var body: some View {
-        HoverReader { isHovering in
-            Button(action: action) {
-                HStack(spacing: Theme.Spacing.sm) {
-                    Image(systemName: icon)
-                        .font(Theme.Typography.ui(.label))
-                        .foregroundStyle(isSelected ? Theme.accentPrimary : Theme.textMuted)
-                        .accessibilityHidden(true)
-                    Text(displayTitle)
-                        .font(Theme.Typography.mono(.body, weight: .medium))
-                        .foregroundStyle(foreground(isHovering: isHovering))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if let detail {
-                        Text(detail)
-                            .font(Theme.Typography.captionMono)
-                            .foregroundStyle(Theme.textMuted)
-                    }
-                    Spacer(minLength: 0)
-                    if isGenerating {
-                        ProgressView().controlSize(.mini)
-                    } else if hasChanges {
-                        Circle().fill(Theme.warning)
-                            .frame(width: Theme.Spacing.sm, height: Theme.Spacing.sm)
-                            .help("Unsaved changes")
-                    }
-                }
-                .padding(Theme.Spacing.md)
-                .background(background(isHovering: isHovering))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .accessibilityLabel(hasChanges ? "\(displayTitle), unsaved changes" : displayTitle)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var displayTitle: String {
-        let trimmed = title.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? "Untitled" : trimmed
-    }
-
-    private func foreground(isHovering: Bool) -> Color {
-        if isSelected { return Theme.accentPrimary }
-        return isHovering ? Theme.textPrimary : Theme.textSecondary
-    }
-
-    private func background(isHovering: Bool) -> Color {
-        if isSelected { return Theme.accentVivid.opacity(0.08) }
-        return isHovering ? Theme.bgElevated : .clear
     }
 }
 
