@@ -22,11 +22,10 @@ struct HiddenWorktreesRow: View {
                     .foregroundStyle(Theme.textMuted)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Button("Show") { Task { await shell.workspaces.showHiddenWorktrees(for: projectPath) } }
-                    .buttonStyle(.plain)
-                    .font(Theme.Typography.captionMono)
-                    .foregroundStyle(Theme.accentPrimary)
-                    .accessibilityLabel("Show \(hidden.count) other worktrees")
+                SidebarTextButton(title: "Show", isPrimary: true) {
+                    Task { await shell.workspaces.showHiddenWorktrees(for: projectPath) }
+                }
+                .accessibilityLabel("Show \(hidden.count) other worktrees")
             }
             .padding(.leading, Theme.Spacing.xl)
             .padding(.trailing, Theme.Spacing.sm)

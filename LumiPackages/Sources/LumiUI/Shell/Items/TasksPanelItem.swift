@@ -23,16 +23,24 @@ public struct TasksPanelItem: View {
     private static var minContentHeight: CGFloat { Theme.scaled(208) }
 
     @Shell private var shell
+    /// Karar 151/162: bölümün sürükleme oturumu (Projects'le ortak bileşen).
+    @State private var reorder = SidebarReorderController(scope: "navigation")
 
     public init() {}
 
     public var body: some View {
+        let items = items
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
             ForEach(items, id: \.self) { item in
                 itemRow(item)
             }
         }
+        .animation(Theme.Motion.standardEase, value: items)
+        // Kap boş alanı da kapsar: son satırın altına bırakmak sona taşır.
         .frame(maxWidth: .infinity, minHeight: Self.minContentHeight, alignment: .top)
+        .sidebarReorderContainer(reorder, order: items.map(\.key)) { key, target in
+            shell.moveSidebarNavigationItem(key, onto: target)
+        }
         .padding(Theme.Spacing.lg)
     }
 
@@ -50,14 +58,14 @@ public struct TasksPanelItem: View {
                 route: AllTerminalsRoute.route,
                 count: shell.terminals.totalCount
             )
-            .sidebarNavigationReorder(item, title: AllTerminalsRoute.title)
+            .sidebarNavigationReorder(item, title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon)
         case .customView(let id):
             if let view = shell.terminals.customViews.view(id) {
                 CustomViewRow(view: view, item: item)
             }
         case .section(let section):
             row(title: section.title, icon: section.icon, route: .content(section.routeID))
-                .sidebarNavigationReorder(item, title: section.title)
+                .sidebarNavigationReorder(item, title: section.title, icon: section.icon)
         }
     }
 

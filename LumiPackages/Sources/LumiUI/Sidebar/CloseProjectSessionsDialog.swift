@@ -5,6 +5,10 @@ import SwiftUI
 /// Proje / checkout sağ tık ▸ `Close All Sessions` onayı (karar 158–159).
 /// Hedefin terminalleri (minimize edilmişler dahil) kapanır; çalışan ajanlar
 /// da durur.
+///
+/// Lumi'nin ortak onay dialogu (`ConfirmDialog`, karar 118): koyu panel,
+/// `LumiActionButton`'lar, Esc / dışarı tıklama iptal, Return onay — sistem
+/// `.bordered` kapsülleri sol panelin öteki dialoglarından ayrışıyordu.
 public struct CloseProjectSessionsDialogOverlay: View {
     @Shell private var shell
 
@@ -12,33 +16,14 @@ public struct CloseProjectSessionsDialogOverlay: View {
 
     public var body: some View {
         if let dialog = shell.dialogs.closeProjectSessionsDialog {
-            ModalOverlay(onDismiss: shell.cancelCloseProjectSessions) {
-                Panel(variant: .modal) {
-                    content(dialog).padding(Theme.Spacing.xxl).frame(width: Self.width)
-                }
-            }
-        }
-    }
-
-    private static var width: CGFloat { Theme.scaled(440) }
-
-    private func content(_ dialog: CloseProjectSessionsDialogState) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-            Text("Close All Sessions")
-                .font(Theme.Typography.titleMono)
-                .foregroundStyle(Theme.textPrimary)
-            Text(Self.message(dialog))
-                .font(Theme.Typography.bodyMono)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer(minLength: 0)
-                Button("Cancel", action: shell.cancelCloseProjectSessions).buttonStyle(.bordered)
-                Button("Close All", action: shell.confirmCloseProjectSessions)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.error)
-                    .keyboardShortcut(.defaultAction)
-            }
+            ConfirmDialog(
+                icon: "xmark.square",
+                iconColor: Theme.error,
+                title: "Close All Sessions",
+                message: Self.message(dialog),
+                cancel: .init(title: "Cancel", perform: shell.cancelCloseProjectSessions),
+                actions: [.init(title: "Close All", kind: .destructive, perform: shell.confirmCloseProjectSessions)]
+            )
         }
     }
 

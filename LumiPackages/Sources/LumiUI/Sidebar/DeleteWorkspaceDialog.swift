@@ -43,18 +43,27 @@ public struct DeleteWorkspaceDialogOverlay: View {
                     .foregroundStyle(Theme.error)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
+            // `LumiActionButton` (karar 58/118): sistem `.bordered` kapsülleri
+            // koyu panelde sol panelin öteki dialoglarından ayrışıyordu. Silme
+            // geri alınamaz; Return'e bağlanmaz, Esc iptaldir.
+            HStack(spacing: Theme.Spacing.md) {
                 Spacer(minLength: 0)
-                Button("Cancel", action: shell.cancelDeleteWorkspace).buttonStyle(.bordered)
-                Button(shell.workspaces.canForceDelete ? "Force Delete" : "Delete") {
+                LumiActionButton(title: "Cancel", action: shell.cancelDeleteWorkspace)
+                    .keyboardShortcut(.cancelAction)
+                LumiActionButton(title: Self.confirmTitle(
+                    isDeleting: shell.workspaces.isDeleting, canForce: shell.workspaces.canForceDelete
+                ), kind: .destructive) {
                     Task { await shell.confirmDeleteWorkspace(force: shell.workspaces.canForceDelete) }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.error)
-                .disabled(shell.workspaces.isDeleting)
             }
         }
         .disabled(shell.workspaces.isDeleting)
+    }
+
+    /// Silme sürerken buton ne olduğunu söyler (eskiden yalnız sönüktü).
+    static func confirmTitle(isDeleting: Bool, canForce: Bool) -> String {
+        if isDeleting { return "Deleting…" }
+        return canForce ? "Force Delete" : "Delete"
     }
 
     private func message(_ dialog: DeleteWorkspaceDialogState) -> String {
