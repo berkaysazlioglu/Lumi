@@ -126,6 +126,36 @@ public struct FavoriteFilesDialogState: Equatable, Sendable {
     }
 }
 
+/// Settings ▸ General ▸ Project Paths satırını kaldırma onayı. Etkilenen
+/// projeler dialog açılırken bir kez çözülür (`projectNames(removedWith:from:)`).
+public struct RemoveProjectPathDialogState: Equatable, Sendable {
+    public let entry: AdditionalPath
+    /// Kaldırılınca Projects panelinden düşecek projelerin adları.
+    public let affectedProjects: [String]
+
+    public init(entry: AdditionalPath, affectedProjects: [String]) {
+        self.entry = entry
+        self.affectedProjects = affectedProjects
+    }
+
+    /// Yolun kaldırılmasıyla keşiften düşecek projeler (saf). Kök: o kökün
+    /// altında bulunan projeler; tekil repo: yalnız kendisi — başka bir kökün
+    /// altında da bulunduysa (keşif ilk kaynağı yazar) projede kalır.
+    public static func projectNames(removedWith entry: AdditionalPath, from projects: [Repo]) -> [String] {
+        projects.filter { project in
+            switch (entry.type, project.source) {
+            case (.root, .additionalRoot(let path, _)):
+                return AdditionalPath.isSameFolder(path, entry.path)
+            case (.repo, .standalone):
+                return AdditionalPath.isSameFolder(project.path, entry.path)
+            default:
+                return false
+            }
+        }
+        .map(\.name)
+    }
+}
+
 /// Karar 120: proje görünümü modalı. `projectPath` düzenlenen projedir —
 /// açılışta sağ tıklanan proje; modal içindeki listeden başka projeye geçmek
 /// durumu `DialogRouter.selectProjectAppearance` ile değiştirir.
@@ -167,8 +197,27 @@ public enum ActiveDialog: Equatable, Sendable {
     case quit(terminalCount: Int)
     /// Karar 118: `Restart to Update` onayı.
     case installUpdate(InstallUpdateDialogState)
+    /// Settings ▸ General: proje yolunu (kök / tekil repo) kaldırma onayı.
+    case removeProjectPath(RemoveProjectPathDialogState)
+    /// Remote ▸ Mobile (Settings ▸ Remote ve Remote route'u): telefon
+    /// eşleştirme token'ını yenileme onayı — eşleşmiş telefonlar düşer.
+    case regenerateMobileToken
 
     public var isPresented: Bool { self != .none }
+
+    /// Settings'in İÇİNDEN açılan onaylar: Settings açıkken sunulunca onu
+    /// kapatmaz, üstüne biner; onay kapanınca Settings'e dönülür. Önceden
+    /// tek alanlık `active` Settings'i siliyordu — hesap silme onayı Settings'i
+    /// kapatıyor, kullanıcı onaydan sonra pencerede kalıyordu. Quit bilinçli
+    /// olarak dışarıda: iptali `.terminateLater`'ı yanıtlamak zorundadır.
+    public var stacksOverSettings: Bool {
+        switch self {
+        case .removeProjectPath, .regenerateMobileToken, .removeClaudeAccount, .removeCodexAccount, .installUpdate:
+            true
+        default:
+            false
+        }
+    }
 
     /// Terminal girdisini bloklaması gereken overlay'ler (Faz 6.5
     /// `OverlayDescriptor.blocksTerminalInput` bunun yerine geçecek).
@@ -178,7 +227,7 @@ public enum ActiveDialog: Equatable, Sendable {
         case .repoSelector, .sidebarProjectSelector, .createWorkspace, .quickCommands, .favoriteFiles, .projectAppearance, .settings,
              .onboarding, .closeTab,
              .deleteWorkspace, .closeProjectSessions, .deleteAgentSession, .removeClaudeAccount, .removeCodexAccount,
-             .quit, .installUpdate: true
+             .quit, .installUpdate, .removeProjectPath, .regenerateMobileToken: true
         }
     }
 }
@@ -187,7 +236,15 @@ public enum ActiveDialog: Equatable, Sendable {
 @Observable
 @MainActor
 public final class DialogRouter {
-    public private(set) var active: ActiveDialog = .none
+    public private(set) var active: ActiveDialog = .none {
+        // Settings yalnız Settings'e ait bir onayın altında kalabilir; `active`
+        // başka bir yoldan (quit, proje görünümü) değişse de bayrak sızmaz.
+        didSet { if !active.stacksOverSettings { isSettingsBeneath = false } }
+    }
+
+    /// Açık onay Settings'in üstünde mi (`ActiveDialog.stacksOverSettings`):
+    /// Settings altta çizilmeye devam eder ve onay kapanınca geri gelir.
+    public private(set) var isSettingsBeneath = false
 
     /// RepoSelector grup collapse durumu — session-local, persist edilmez
     /// (collapsedGroups paritesi). Dialog kapansa da korunur.
@@ -229,6 +286,11 @@ public final class DialogRouter {
 
     public var removeCodexAccountDialog: RemoveCodexAccountDialogState? {
         guard case .removeCodexAccount(let state) = active else { return nil }
+        return state
+    }
+
+    public var removeProjectPathDialog: RemoveProjectPathDialogState? {
+        guard case .removeProjectPath(let state) = active else { return nil }
         return state
     }
 
@@ -279,9 +341,22 @@ public final class DialogRouter {
         return requestedSettingsTab
     }
 
+    /// Settings ekranda mı — kendisi açık ya da üstünde ona ait bir onay var.
+    /// Yazma yalnız Settings'in kendisini açar/kapatır (`dismiss(.settings)`
+    /// üstte onay varken etkisizdir).
     public var isSettingsOpen: Bool {
-        get { isPresenting(.settings) }
+        get { isPresenting(.settings) || isSettingsBeneath }
         set { setPresented(.settings, newValue) }
+    }
+
+    /// Settings'in kapatma yolları (✕, Esc, dışarı tıklama): üstte Settings'e
+    /// ait bir onay açıksa önce yalnız o kapanır.
+    public func dismissSettings() {
+        if isSettingsBeneath {
+            dismiss(active)
+        } else {
+            dismiss(.settings)
+        }
     }
 
     public var isOnboardingActive: Bool {
@@ -299,20 +374,25 @@ public final class DialogRouter {
 
     // MARK: - Sunum
 
+    /// Settings açıkken Settings'e ait bir onay sunulursa Settings altta kalır
+    /// (`stacksOverSettings`); başka her dialog Settings'in yerini alır.
     public func present(_ dialog: ActiveDialog) {
+        let keepsSettings = dialog.stacksOverSettings && isSettingsOpen
         active = dialog
+        isSettingsBeneath = keepsSettings
     }
 
+    /// Ne açıksa kapatır — altta bekleyen Settings dahil.
     public func dismiss() {
         active = .none
     }
 
     /// Yalnız BELİRTİLEN dialog açıksa kapatır — bayrak adaptörlerinin
     /// (`isSettingsOpen = false`) başka bir modalı yanlışlıkla kapatmasını
-    /// engeller.
+    /// engeller. Onay Settings'in üstündeyse Settings'e dönülür.
     public func dismiss(_ dialog: ActiveDialog) {
         guard active == dialog else { return }
-        active = .none
+        active = isSettingsBeneath ? .settings : .none
     }
 
     // MARK: - Quit akışı

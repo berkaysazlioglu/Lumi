@@ -6,7 +6,6 @@ struct TerminalSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .terminal
 
     private static var fontFamilyWidth: CGFloat { Theme.scaled(260) }
-    private static var fontSizeWidth: CGFloat { Theme.scaled(140) }
 
     @Shell private var shell
 
@@ -82,12 +81,20 @@ struct TerminalSettingsTab: SettingsTabContent {
         )
     }
 
+    /// Her aile listede (ve seçiliyken alanda) kendi yüzüyle çizilir:
+    /// mono aileler adlarıyla birbirinden ayırt edilemiyordu.
     private var fontFamilyDropdown: some View {
         LumiDropdown(
             options: TerminalFontFamilyOptions.make(
                 installed: LumiFonts.availableMonospaceFamilies,
                 current: current.terminalFontFamily
-            ).map { .init(value: $0.value, label: $0.label) },
+            ).map { option in
+                .init(
+                    value: option.value,
+                    label: option.label,
+                    font: option.previewFamily.map { TerminalFontPreview.font(family: $0) }
+                )
+            },
             selection: Binding(
                 get: { current.terminalFontFamily },
                 set: { shell.settings.setTerminalFontFamily($0) }
@@ -97,20 +104,18 @@ struct TerminalSettingsTab: SettingsTabContent {
         .accessibilityLabel("Terminal font family")
     }
 
+    /// Native `Stepper` yerine Lumi'nin adımlayıcısı: değer okların arasında,
+    /// alanlarla aynı kabukta.
     private var fontSizeStepper: some View {
-        Stepper(
-            "\(current.terminalFontSize) px",
+        LumiStepper(
             value: Binding(
                 get: { current.terminalFontSize },
                 set: { shell.settings.setTerminalFontSize($0) }
             ),
-            in: AppConfig.terminalFontSizeRange
+            range: AppConfig.terminalFontSizeRange,
+            format: { "\($0) px" },
+            label: "Terminal font size"
         )
-        .font(Theme.Typography.bodyMono)
-        .foregroundStyle(Theme.textPrimary)
-        .frame(width: Self.fontSizeWidth, alignment: .leading)
-        .accessibilityLabel("Terminal font size")
-        .accessibilityValue("\(current.terminalFontSize) points")
     }
 }
 

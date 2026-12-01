@@ -46,6 +46,10 @@ public extension OverlayID {
     static let installUpdateDialog = OverlayID("installUpdateDialog")
     /// Karar 161: ⌃Tab terminal değiştiricisi.
     static let terminalSwitcher = OverlayID("terminalSwitcher")
+    /// Settings ▸ General: proje yolunu kaldırma onayı.
+    static let removeProjectPathDialog = OverlayID("removeProjectPathDialog")
+    /// Remote ▸ Mobile: eşleştirme token'ını yenileme onayı.
+    static let regenerateMobileTokenDialog = OverlayID("regenerateMobileTokenDialog")
 }
 
 /// Kabuğun üstüne binen bir katmanın tanımı (K33, Faz 6.5).
@@ -55,19 +59,35 @@ public extension OverlayID {
 /// açık mı?" sorusunun elle `||` listesi kalkar — cevap `DialogRouter.active`
 /// ile descriptor'ların `isPresented` predikatlarından türer.
 public struct OverlayDescriptor: Identifiable {
+    /// Çizim katmanı. Aynı katmandakiler kayıt sırasıyla üst üste biner;
+    /// `.dialog` katmanı her zaman `.standard`'ın üstündedir.
+    ///
+    /// Settings'e ait onaylar (`ActiveDialog.stacksOverSettings`) Settings
+    /// açıkken onun ÜSTÜNDE çizilmelidir, ama feature'ların overlay'leri
+    /// kabuğunkilerden (Settings dahil) önce kaydedilir — kayıt sırası tek
+    /// başına z-sırasını belirleseydi onay Settings'in altında kalırdı.
+    public enum Layer: Sendable {
+        case standard
+        /// Onay dialogları: modalların, toast'ların ve Settings'in üstünde.
+        case dialog
+    }
+
     public let id: OverlayID
     public let alignment: Alignment
+    public let layer: Layer
     public let isPresented: @MainActor (ShellContext) -> Bool
     public let makeView: @MainActor () -> AnyView
 
     public init(
         id: OverlayID,
         alignment: Alignment = .center,
+        layer: Layer = .standard,
         isPresented: @escaping @MainActor (ShellContext) -> Bool,
         makeView: @escaping @MainActor () -> AnyView
     ) {
         self.id = id
         self.alignment = alignment
+        self.layer = layer
         self.isPresented = isPresented
         self.makeView = makeView
     }
@@ -89,9 +109,12 @@ public struct OverlayRegistry {
 
     public var all: [OverlayDescriptor] { descriptors }
 
+    /// Çizim sırası (alttan üste): önce `.standard`, sonra `.dialog`; katman
+    /// içinde kayıt sırası.
     @MainActor
     public func presented(in context: ShellContext) -> [OverlayDescriptor] {
-        descriptors.filter { $0.isPresented(context) }
+        let presented = descriptors.filter { $0.isPresented(context) }
+        return presented.filter { $0.layer == .standard } + presented.filter { $0.layer == .dialog }
     }
 }
 

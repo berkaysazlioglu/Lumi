@@ -42,6 +42,8 @@ final class AppUpdateFeatureAssembly: FeatureAssembly, ShellContributing {
     func registerShellItems(into registries: ShellRegistries) {
         registries.overlays.register(OverlayDescriptor(
             id: .installUpdateDialog,
+            // Settings ▸ About'tan da açılır: Settings'in üstünde çizilir.
+            layer: .dialog,
             isPresented: { $0.dialogs.installUpdateDialog != nil },
             makeView: { AnyView(InstallUpdateDialogOverlay()) }
         ))

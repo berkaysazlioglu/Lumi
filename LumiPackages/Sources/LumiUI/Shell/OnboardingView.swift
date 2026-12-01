@@ -6,16 +6,23 @@ import SwiftUI
 /// bloklar, warn bloklamaz; tamamlanınca config yazılır ve Lumi All
 /// Terminals'ta açılır (karar 119 — projeler kökü artık sorulmaz).
 ///
+/// Sağlayıcı sorulmaz: Lumi Claude Code için kurulmuştur, kontroller Claude
+/// için koşar (`OnboardingStore.provider`). Kontroller Lumi'nin kendi
+/// butonlarıdır (`LumiActionButton`); native `.bordered` /
+/// `.borderedProminent` kapsüller ve segmented `Picker` kalktı.
+///
 /// Akış/kural/check yürütme `OnboardingStore`'dadır (refactor 5.8); bu view
 /// saf render + intent'tir.
 struct OnboardingView: View {
     let store: OnboardingStore
 
+    private static var contentWidth: CGFloat { Theme.scaled(460) }
+
     var body: some View {
         VStack(spacing: Theme.Spacing.xxl) {
             Spacer()
             stepContent
-                .frame(maxWidth: Theme.scaled(460))
+                .frame(maxWidth: Self.contentWidth)
             Spacer()
             footer
         }
@@ -42,21 +49,12 @@ struct OnboardingView: View {
             Text("Manage multiple Claude Code sessions from one panel")
                 .font(Theme.Typography.mono(.base))
                 .foregroundStyle(Theme.textSecondary)
-            Picker("", selection: providerBinding) {
-                Text("Claude").tag(AgentProvider.claude)
-                Text("Codex").tag(AgentProvider.codex)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: Theme.scaled(240))
-            .labelsHidden()
-            Text("AI provider — can be changed later in Settings")
+                .multilineTextAlignment(.center)
+            Text("Next, Lumi checks that Claude Code and its tools are ready on this Mac.")
                 .font(Theme.Typography.mono(.caption))
                 .foregroundStyle(Theme.textMuted)
+                .multilineTextAlignment(.center)
         }
-    }
-
-    private var providerBinding: Binding<AgentProvider> {
-        Binding(get: { store.provider }, set: { store.provider = $0 })
     }
 
     private var checksStep: some View {
@@ -71,11 +69,10 @@ struct OnboardingView: View {
             ForEach(store.checks) { check in
                 checkRow(check)
             }
-            Button("Re-run Checks") {
+            LumiBrowseButton(icon: "arrow.clockwise", label: "Re-run Checks") {
                 Task { await store.runChecks() }
             }
-            .buttonStyle(.bordered)
-            .disabled(store.isRunningChecks)
+            .settingsEnabled(!store.isRunningChecks)
         }
         .task {
             await store.runChecksIfNeeded()
@@ -97,10 +94,9 @@ struct OnboardingView: View {
             }
             Spacer()
             if check.status == .fail, check.isFixable {
-                Button("Fix") {
+                LumiBrowseButton(icon: "wrench.and.screwdriver", label: "Fix") {
                     store.fix(check)
                 }
-                .buttonStyle(.bordered)
             }
         }
         .padding(.vertical, Theme.Spacing.xs)
@@ -123,21 +119,21 @@ struct OnboardingView: View {
     // MARK: - Footer / akış
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: Theme.Spacing.md) {
             if !store.isFirstStep {
-                Button("Back") { store.back() }
-                    .buttonStyle(.bordered)
+                LumiActionButton(title: "Back") { store.back() }
             }
             Spacer()
-            Button(store.isLastStep ? "Launch Dashboard" : "Next") {
+            // Return ilerletir (native `.borderedProminent` de varsayılan
+            // eylem gibi duruyordu ama klavyeye bağlı değildi).
+            LumiActionButton(title: store.isLastStep ? "Launch Dashboard" : "Next", kind: .primary) {
                 if store.isLastStep {
                     store.complete()
                 } else {
                     store.advance()
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accentVivid)
+            .keyboardShortcut(.defaultAction)
             .disabled(!store.canAdvance)
         }
         .padding(Theme.Spacing.xxl)

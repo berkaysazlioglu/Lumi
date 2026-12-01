@@ -154,17 +154,6 @@ final class OnboardingStoreTests: XCTestCase {
         XCTAssertEqual(fixture.store.checks.map(\.id), ["git"])
     }
 
-    /// Kontroller welcome adımında SEÇİLEN sağlayıcıya göre koşar
-    /// (claude/codex CLI kontrolünün fail/warn ayrımı buna bağlı).
-    func testRunChecksUsesSelectedProvider() async {
-        let fixture = makeFixture()
-        fixture.store.provider = .codex
-
-        await fixture.store.runChecks()
-
-        XCTAssertEqual(fixture.system.runChecksCalls, [.codex])
-    }
-
     func testFixOpensCheckFixURL() {
         let fixture = makeFixture()
         let url = URL(string: "https://example.com/install")!
@@ -194,13 +183,13 @@ final class OnboardingStoreTests: XCTestCase {
 
     // MARK: - Tamamlama
 
+    /// Sağlayıcı sorulmaz; tamamlama Claude yazar (bkz. `OnboardingClaudeOnlyTests`).
     func testCompleteWritesProviderAndOnboardingFlagThenFiresCallback() async {
         let fixture = makeFixture()
-        fixture.store.provider = .codex
 
         fixture.store.complete()
 
-        XCTAssertEqual(fixture.settings.current.aiProvider, .codex)
+        XCTAssertEqual(fixture.settings.current.aiProvider, .claude)
         XCTAssertTrue(fixture.settings.current.onboardingCompleted)
         XCTAssertEqual(fixture.settings.current.projectsRoot, "", "karar 119: kök sorulmaz")
         XCTAssertEqual(fixture.completions.count, 1)

@@ -13,7 +13,9 @@ import SwiftUI
 struct PopoverMenu: View {
     enum Item {
         case action(String, icon: String? = nil, isDestructive: Bool = false, isEnabled: Bool = true, action: () -> Void)
-        case toggle(String, isOn: Bool, isEnabled: Bool = true, action: () -> Void)
+        /// `font`: satır başlığını kendi yüzüyle çizer (font ailesi seçicisinin
+        /// önizlemesi); `nil` → menünün yüzü.
+        case toggle(String, isOn: Bool, isEnabled: Bool = true, font: Font? = nil, action: () -> Void)
         case section(String)
         case divider
         /// Tıklanamayan bilgi satırı (yükleniyor / hata / sonuç yok).
@@ -37,7 +39,9 @@ struct PopoverMenu: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxxs) {
             // Konum bazlı kimlik: menü içeriği sabit sırada gelir, ayraçların adı yok.
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                row(item, index: index)
+                // Açık kimlik: saran `ScrollViewReader` seçili satıra kayabilsin
+                // (`LumiDropdown`).
+                row(item, index: index).id(index)
             }
         }
         .padding(Theme.Spacing.sm)
@@ -74,10 +78,10 @@ struct PopoverMenu: View {
                 title: title, icon: icon, trailingCheck: nil,
                 isDestructive: isDestructive, isEnabled: isEnabled
             ) { dismiss(); action() }
-        case .toggle(let title, let isOn, let isEnabled, let action):
+        case .toggle(let title, let isOn, let isEnabled, let font, let action):
             PopoverMenuRow(
                 title: title, icon: nil, trailingCheck: isOn,
-                isDestructive: false, isEnabled: isEnabled, action: action
+                isDestructive: false, isEnabled: isEnabled, titleFont: font, action: action
             )
         case .section(let title):
             Text(title.uppercased())
@@ -109,7 +113,11 @@ private struct PopoverMenuRow: View {
     let trailingCheck: Bool?
     let isDestructive: Bool
     let isEnabled: Bool
+    /// Başlığın kendi yüzü (font önizlemesi); `nil` → satırın yüzü.
+    var titleFont: Font?
     let action: () -> Void
+
+    private static var rowFont: Font { Theme.Typography.ui(.body) }
 
     var body: some View {
         Button(action: action) {
@@ -120,7 +128,10 @@ private struct PopoverMenuRow: View {
                         .frame(width: Theme.Row.iconColumn)
                         .accessibilityHidden(true)
                 }
-                Text(title).lineLimit(1)
+                // `.font(nil)` ortam yüzünü silerdi: varsayılan satırın kendisi.
+                Text(title)
+                    .font(titleFont ?? Self.rowFont)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 if let trailingCheck {
                     Image(systemName: "checkmark")
@@ -129,7 +140,7 @@ private struct PopoverMenuRow: View {
                         .accessibilityHidden(true)
                 }
             }
-            .font(Theme.Typography.ui(.body))
+            .font(Self.rowFont)
             .padding(.horizontal, Theme.Spacing.md)
             .frame(height: Theme.Row.compact + Theme.Spacing.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
