@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dispatcher = MenuActionDispatcher()
     private let bridges = AppLifecycleBridges()
     private let mouseNavigation = MouseNavigationMonitor()
+    private let terminalSwitcher = TerminalSwitcherMonitor()
     private var harness: P1Harness?
     private var isShutdownComplete = false
     /// Menüde KURULU olan indeksli kısayol düzeni (karar 62). Config yan
@@ -103,6 +104,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return !shared.dialogs.isInputBlockingOverlayOpen && !isTerminalSurfaceCovered
             },
             perform: { [dispatcher] in dispatcher.perform($0) }
+        )
+        // Karar 161: ⌃Tab en son kullanılan terminaller arasında geçer.
+        let shell = composition.shell.context
+        terminalSwitcher.start(
+            store: shell.terminalSwitcher,
+            isEnabled: { [weak self] in
+                guard let self else { return false }
+                return !shared.dialogs.isInputBlockingOverlayOpen && !isTerminalSurfaceCovered
+            },
+            switchTo: { [weak shell] in shell?.switchToTerminal($0) }
         )
 
         Task { @MainActor in
@@ -344,6 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.stop()
         bridges.stop()
         mouseNavigation.stop()
+        terminalSwitcher.stop()
         await composition.container.shutdown()
         isShutdownComplete = true
         Self.logger.log("shutdownAndReply: replying terminate")

@@ -45,6 +45,8 @@ final class LiveServiceRegistry: ServiceRegistry {
     let viewProvider: any TerminalViewProviding
     /// Karar 144: terminal içi arama — canlı view'ların sahibi registry'dir.
     let terminalSearch: any TerminalSearching
+    /// Karar 161: ⌃Tab değiştiricisinin ekran önizlemesi.
+    let terminalScreens: any TerminalScreenReading
     let highlighter: any SyntaxHighlighting
     let markdownParser: any MarkdownParsing = SwiftMarkdownParser()
     let notifications: any NotificationServicing
@@ -173,6 +175,7 @@ final class LiveServiceRegistry: ServiceRegistry {
         terminal = manager
         viewProvider = manager.viewRegistry
         terminalSearch = manager.viewRegistry
+        terminalScreens = manager.viewRegistry
     }
 
     /// Kullanım göstergesi TTL'i — design/05 §cache.

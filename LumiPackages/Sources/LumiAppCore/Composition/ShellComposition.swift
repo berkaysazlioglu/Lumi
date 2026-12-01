@@ -78,6 +78,12 @@ struct ShellComposition {
             codexAccounts: codexAccounts.codexAccounts,
             terminalLinks: terminalLinks.makeStore(shared: shared, repo: repo),
             terminalSearch: TerminalSearchStore(engine: registry.terminalSearch, terminals: shared.terminals),
+            terminalSwitcher: TerminalSwitcherStore(
+                recency: shared.recency,
+                terminals: shared.terminals,
+                navigation: shared.navigation,
+                screens: registry.terminalScreens
+            ),
             terminalChat: TerminalChatStore(source: registry.terminalChatSource, terminals: shared.terminals),
             computerAwake: statusBar.computerAwake,
             resourceUsage: statusBar.resourceUsage,
@@ -174,6 +180,11 @@ struct ShellComposition {
             id: .settings,
             isPresented: { $0.dialogs.isSettingsOpen },
             makeView: { AnyView(SettingsOverlay()) }
+        ))
+        registries.overlays.register(OverlayDescriptor(
+            id: .terminalSwitcher,
+            isPresented: { $0.terminalSwitcher.isVisible },
+            makeView: { AnyView(TerminalSwitcherOverlay()) }
         ))
         registries.overlays.register(OverlayDescriptor(
             id: .toasts,

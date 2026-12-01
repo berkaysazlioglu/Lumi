@@ -102,6 +102,8 @@ public final class ShellContext {
     public let terminalLinks: TerminalLinkActionStore
     /// Terminal içi arama çubukları (karar 144) — ⌘F.
     public let terminalSearch: TerminalSearchStore
+    /// ⌃Tab terminal değiştiricisi (karar 161).
+    public let terminalSwitcher: TerminalSwitcherStore
     /// Terminal kartlarının chat görünümü (karar 154).
     public let terminalChat: TerminalChatStore
     /// Alt bar store'ları (karar 43).
@@ -157,6 +159,7 @@ public final class ShellContext {
         codexAccounts: CodexAccountStore,
         terminalLinks: TerminalLinkActionStore,
         terminalSearch: TerminalSearchStore? = nil,
+        terminalSwitcher: TerminalSwitcherStore? = nil,
         terminalChat: TerminalChatStore? = nil,
         computerAwake: ComputerAwakeStore,
         resourceUsage: ResourceUsageStore,
@@ -197,6 +200,8 @@ public final class ShellContext {
         self.codexAccounts = codexAccounts
         self.terminalLinks = terminalLinks
         self.terminalSearch = terminalSearch ?? TerminalSearchStore(terminals: terminals)
+        self.terminalSwitcher = terminalSwitcher
+            ?? TerminalSwitcherStore(recency: TerminalRecency(), terminals: terminals, navigation: navigation)
         self.terminalChat = terminalChat ?? TerminalChatStore(terminals: terminals)
         self.computerAwake = computerAwake
         self.resourceUsage = resourceUsage
@@ -472,11 +477,29 @@ public final class ShellContext {
         if activeCustomView(containing: meta.id) == nil {
             navigation.openTerminalSurface(for: meta.repoPath)
         }
+        focusOnActiveSurface(meta.id)
+    }
+
+    /// Karar 161: ⌃Tab değiştiricisinin seçimi. Terminal açık yüzeyde
+    /// (repo / All Terminals / Custom View) zaten varsa yüzey değişmez;
+    /// yoksa Projects'ten ajan seçimiyle aynı yoldan gidilir.
+    public func switchToTerminal(_ id: TerminalID) {
+        guard let meta = terminals.meta(for: id) else { return }
+        if let scope = activeTerminalScope, terminals.contains(meta, in: scope) {
+            focusOnActiveSurface(id)
+        } else {
+            focusAgent(meta)
+        }
+    }
+
+    /// Minimize edilmişse geri getirir; yüzey maximize modundaysa solo kart
+    /// hedefe döner (karar 82).
+    private func focusOnActiveSurface(_ id: TerminalID) {
         guard let scope = navigation.activeRoute.terminalScope else { return }
         let shouldSwitchMaximizedTerminal = layout.maximizedTerminal(in: scope) != nil
-        terminals.restoreAndFocus(meta.id)
+        terminals.restoreAndFocus(id)
         if shouldSwitchMaximizedTerminal {
-            layout.maximize(meta.id, in: scope)
+            layout.maximize(id, in: scope)
         }
     }
 

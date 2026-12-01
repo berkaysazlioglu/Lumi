@@ -48,6 +48,8 @@ public extension OverlayID {
     static let orchestratorFlights = OverlayID("orchestratorFlights")
     /// Karar 118: `Restart to Update` onayı (Cancel / Install on Quit / Restart Now).
     static let installUpdateDialog = OverlayID("installUpdateDialog")
+    /// Karar 161: ⌃Tab terminal değiştiricisi.
+    static let terminalSwitcher = OverlayID("terminalSwitcher")
 }
 
 /// Kabuğun üstüne binen bir katmanın tanımı (K33, Faz 6.5).
