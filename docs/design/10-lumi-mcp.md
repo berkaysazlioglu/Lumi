@@ -9,10 +9,9 @@ Lumi'de üç loopback MCP sunucusu vardır; üçü de aynı yönlendiriciyi (`MC
 | Sunucu | Kime | Araçlar | Teslim |
 |---|---|---|---|
 | `LumiToolsServer` (bu doküman) | Her Lumi Claude terminali | `LumiTools.specs` | Gömülü `lumi` modu + terminal ortamı |
-| `LumiMCPServer` (karar 114/123) | Yalnız orchestrator Codex'i | `OrchestratorTools.specs` | `launch.sh` ortamı |
 | `TaskAgentMCPServer` (karar 137) | Yalnız task'e bağlı terminal | `get_task`, `submit_for_review` | Terminal başına token'lı `--mcp-config` |
 
-Birleştirilmezler: orchestrator'ın sözleşmesi "yalnız Claude terminalleri, işi kendin yapma"dır ve auto modda koşar; task ajanının token'ı tek bir task'e bağlıdır. Claude terminallerinin gördüğü sunucu ise TEKTİR — karar 143'ün `lumi-remote` sunucusu ve modu buna katıldı.
+Birleştirilmezler: task ajanının token'ı tek bir task'e bağlıdır. (Orchestrator'ın `LumiMCPServer`'ı karar 162 ile kalktı; ortak yönlendirici `MCPRequestRouter` `LumiServices/Loopback`'tedir.) Claude terminallerinin gördüğü sunucu ise TEKTİR — karar 143'ün `lumi-remote` sunucusu ve modu buna katıldı.
 
 ## Teslim
 

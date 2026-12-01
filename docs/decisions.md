@@ -294,6 +294,8 @@ Explorer, Orca'nın kompakt proje araç çubuğu, Names/Contents ad ve içerik a
 Agent History, Claude/Codex yerel JSONL kayıtlarının metadata ve sınırlı baş/son örneklerini okuyarak seçili projenin oturumlarını listeler. I/O LumiServices'te, cache/yükleme LumiState'te, sunum LumiUI'dadır. Resume komutu yalnız doğrulanmış session ID ile oluşturulur. Source Control seçili dizinin `git rev-parse --is-inside-work-tree` sonucuna göre görünür (ilk commit'i olmayan repo dahil); mevcut dosya seçimi/commit ve diff altyapısını kullanır. Bu karar eski panel sunumu kapsamını değiştirir; mevcut config dosyası biçimini değiştirmez.
 
 ### 40. Source Control > History: commit graph + Create PR (2026-09-05)
+
+> **Not (karar 165, 2026-12-01):** dal başına `git log` yüklemesi (`commitsByBranch`) store'dan kaldırıldı — tüketicisi olan Commits görünümü karar 39'da kalkmıştı.
 History sekmesi Orca modeline geçti: veri kaynağı **tek** `git log HEAD --topo-order --decorate=full -z` çağrısıdır (`GitReading.history`, limit 200). Parent'lar (`%P`) ve ref dekorasyonları (`%D`) commit modeline girer; lane/renk hesabı saf `LumiKit/CommitGraph` içinde yapılır (Orca `buildGitHistoryViewModels` portu), çizim `CommitGraphLaneCanvas` (SwiftUI `Canvas`) ile olur. Palet 5 basamaklıdır ve indeks 0 checkout edilmiş branch'e ayrılmıştır; round-robin bu basamağı atlar. Orca'dan tek bilinçli sapma: parent'sız (root) commit yalnız kendi lane'ini kapatır, yandaki bağımsız tepeyi düşürmez.
 
 Branch başına ayrı `git log` (`commits(repoPath:branch:)`) **kaldırılmadı** — Commits görünümü ve `commitsByBranch` cache'i onu kullanmaya devam eder; History artık ona bağlı değildir. Ref rozetleri satır başına en fazla 2 + "+N" gösterir; sıralama checkout edilmiş ref → yerel branch → uzak branch → tag'dir ve `refs/remotes/*/HEAD` rozet üretmez. Commit satırının sağ tık menüsü: Open Commit, Copy Commit Hash / Short Hash / Commit Message ve — remote GitHub ise — Open on GitHub. Remote normalizasyonu (`ssh`/`scp`/`https` → `owner/repo`) saf `GitRemote` fonksiyonundadır; GitHub dışı host'ta eylem görünmez.
@@ -1174,6 +1176,8 @@ Kullanıcı isteği: Both'a kaydırma senkronu; ayrıca "edit yapınca view'un y
 
 ### 114. Orchestrator — tüm ajan terminallerini yöneten sohbet (2026-10-02)
 
+> **Geri alındı (karar 162, 2026-12-01).** Orchestrator kaldırıldı. Yürürlükte kalanlar: 2026-10-06 ekinin `Other` gruplaması (`ProjectTree.snapshot`/`looseGroups`, telefon `projects` payload'ının `others` anahtarı) ve `TerminalEvent.interruptInferred` sinyali (karar 104).
+
 Kullanıcı isteği: top bar'da bir butonla açılan, içinde kendi system prompt'umuzla çalışan bir Claude olan ve Lumi'deki tüm Claude terminallerini yöneten bir "main" sohbet; "X chat'ine şunu yaz", "yeni terminal aç", "şu projeyi özetle" gibi istekler, terminali biten chat'in özetinin buraya düşmesi. Plan onaylı kararlar: popup pencerenin %80'i; v1'de yazma işlemleri onaylı; model sonnet (orchestrator) + haiku (özet). Faz faz ilerler.
 
 **Faz 1 — sohbet kabuğu.**
@@ -1353,6 +1357,8 @@ Karar 43'ün IOKit assertion'ları (`PreventUserIdleSystemSleep` + `PreventSyste
 
 ### 123. Orchestrator Codex'e geçti — popup'ta etkileşimli terminal, yalnız MCP, onaysız (2026-10-23)
 
+> **Geri alındı (karar 162, 2026-12-01).**
+
 Kullanıcı isteği: orchestrator'ın view'ı etkileşimli bir **Codex terminali** olsun, kullanıcı onunla doğrudan konuşsun; system prompt dinamik olsun (MCP araçları ve aktif projeler içinde), yazma eylemleri onay beklemesin, orchestrator **yalnız MCP araçlarını** kullanabilsin (terminal açma / terminale mesaj gönderme dışında iş yapmasın); monitoring izlenen terminallerin haiku özetlerinin toplandığı yeri dinlesin (Faz 2). Karar 114'ün Faz 1 (stream-json Claude chat), Faz 3 (onay kapısı) ve Faz 5'i (`ask_project`) bu kararla değişti; MCP sunucusu, araç yürütücüsü, izleme listesi ve haiku özetleri aynen kaldı.
 
 **Faz 1 — Codex terminal orchestrator.**
@@ -1378,6 +1384,8 @@ Kullanıcı isteği: orchestrator'ın view'ı etkileşimli bir **Codex terminali
 
 ### 124. Orchestrator docked panelde — orta alan ile sağ panel arasında, popup ikinci sunum (2026-10-23)
 
+> **Geri alındı (karar 162, 2026-12-01).** `innerRight` yuvası ve `One Right Panel at a Time` (`exclusiveRight`) kalktı.
+
 Karar 123'ün %80'lik popup'ı terminallerin tamamını örtüyordu; orchestrator'la konuşurken ajanları izlemek mümkün değildi. Sağ panele 4. sekme olarak eklemek düşünüldü ve reddedildi. Sağ panel checkout'a bağlı (All Terminals'ta ve proje yokken gizli), orchestrator ise projeler üstü; sekme olunca Explorer/diff ile aynı anda kullanılamazdı; 340px de Codex TUI'si için dar kalıyordu.
 
 - **Yeni yuva `PanelSlot.innerRight`.** Kabuk `sol · orta alan · innerRight · sağ` olarak çizilir. Yuvanın tek öğesi `PanelItemID.orchestrator`'dır (`OrchestratorPanel`; `OrchestratorFeatureAssembly` kaydeder, repo'ya bağlı `isAvailable` yoktur). Varsayılan genişlik `PanelLayout.orchestratorPanelWidth = 460`, varsayılan görünürlük kapalı. Sürükleyerek yeniden boyutlandırma yok (kabuk resize sunmuyor). Yuva auto-reveal'e girmez (`PanelRevealOverlay.slots` yalnız sol/sağ). Generic yuva toggle'ı da yoktur (`slotPresentations`'ta bilerek yer almaz); toggle orchestrator'ın top bar butonudur.
@@ -1389,6 +1397,8 @@ Karar 123'ün %80'lik popup'ı terminallerin tamamını örtüyordu; orchestrato
 
 ### 125. Sol, sağ ve orchestrator panelleri sürüklenerek boyutlandırılır (2026-10-23)
 
+> **Not (karar 162, 168 — 2026-12-01):** orchestrator yuvası (`innerRight`) kalktı; sol ve sağ panelin kuralları geçerli. Dar pencerede panellerin sığdırılması karar 168'de.
+
 - **Tutamaç.** Docked yan yuvaların orta alana bakan kenarında 6px'lik bir şerit (`PanelResizeHandle`) var: sol yuvada sağ kenar, `innerRight` ve `right`'ta sol kenar. AppKit ile yazıldı (cursor rect + `mouseDown`/`mouseDragged`), çünkü terminal `anyEvent` fare modundayken `.mouseMoved` ve SwiftUI hover'ı güvenilmez (karar 67/69). Şerit yalnız yuvanın kendi kenarını kaplar, terminalin üstüne taşmaz. Hover'da ve sürüklerken accent renkli bir çizgi görünür. Çift tık o yuvayı varsayılan genişliğine döndürür.
 - **Auto-reveal'de düzenleme yok.** Tutamaç yalnız `PanelHostView.Presentation.docked` iken çizilir. `LayoutStore.previewWidth` da yuva sabit değilse (gizli, overlay ya da focus mode) hiçbir şey yapmaz.
 - **Sınırlar.** Yuva başına `PanelLayout.widthRange(for:)`: sol 200…480, sağ 300…640, orchestrator 360…800 (alt yuva 180…640). Eski genel `minWidth`/`maxWidth` kalktı. Sağ yuvanın alt sınırı bilerek 280'in üstünde: K42 migration'ı diskteki 280'i eski default sayıyor, sürüklemeyle bu değer üretilememeli. Ayrıca orta alana en az `minContentWidth = 360` kalır; diğer görünür yan yuvalar düşülür, kabuk genişliği `AppShellView`'dan `LayoutStore.containerWidth`'e bildirilir. Pencere çok darsa yuvanın alt sınırı kazanır. Diskteki aralık dışı eski değerler okunurken aralığa oturtulur.
@@ -1397,6 +1407,8 @@ Karar 123'ün %80'lik popup'ı terminallerin tamamını örtüyordu; orchestrato
 - Testler: `PanelLayoutTests` (yuva aralıkları, eski değerin oturtulması, orta alan payı, gizli yuvaların paya girmemesi, reset), `LayoutStoreTests` (bellekte önizleme + tek yazım, docked olmayan yuvada yok sayma, orta alan sınırı, reset).
 
 ### 126. Orchestrator ışık süzmeleri — ne yaptığı ekranda görünür (2026-10-23)
+
+> **Geri alındı (karar 162, 2026-12-01).** Işık süzmeleri ve `.flightAnchor` kayıtları silindi.
 
 Kullanıcı isteği: orchestrator bir terminale prompt gönderdiğinde ya da terminal açtığında kullanıcı "bu terminale neden prompt girildi?" diye şaşırmasın. Orchestrator'dan hedefe eğimli bir yolla ışık süzülsün. Ters yönde de uçsun: orchestrator projeleri ya da terminalleri okuduğunda ve izlenen bir terminalin özeti ona döndüğünde ışık terminalden/projeden orchestrator'a gelsin. Işık yalnız bir yerden bir yere uçar; kalkış ve iniş noktasında hiçbir şey olmaz (hedef view'lara dokunulmaz).
 
@@ -1709,6 +1721,8 @@ Kullanıcı isteği: "left paneldeki şeylerin state'ini tutmuyor, hangi project
 
 ### 151. Sol üst bölümün satırları sürükle-bırakla sıralanır (2026-11-12)
 
+> **Not (karar 163, 2026-12-01):** sürükleme yükü artık `SidebarNavigationItem.key` metni değil listeye özel bir UTType'tır (satır öteki listeye ya da başka uygulamaya bırakılamaz); hedef çerçevesinin yerini yuva çizgisi ve animasyonlu yer değişimi aldı.
+
 Kullanıcı isteği: "left panel'in ilk section'ında yani all terminals, tasks, views bölümünde view'ları reorder yapabilmek istiyor … yalnız view'lar özelinde değil, o section'daki tüm tab'ler arasında bir reorder ekle".
 
 - **Kapsam.** Sıralama bölümün bütün satırları arasındadır: All Terminals, her Custom View, Tasks, Remote (`SidebarNavigationItem`). View'lar kendi aralarında gruplu kalmaz; herhangi bir satırın arasına girebilir.
@@ -1839,3 +1853,73 @@ Kullanıcı isteği: Dia tarayıcısındaki gibi ⌃Tab (macOS ⌘Tab / Windows 
 - **Panel.** Ekranın ortasında hafif karartma üstünde modal panel; kart başına ekranın son 18 satırından metin önizlemesi (değiştirici açıldığı anki görünür alan — renkler değil düz metin, gizli/başka repo'daki terminaller için de çalışsın diye görüntü yakalanmaz) + kart header'ıyla aynı durum / kimlik ikonu / ad + checkout etiketi; seçili kart proje rengi (yoksa accent) kenarlık alır. En fazla 5 sütun. Hover seçmez (panel imlecin altında açılınca seçim kaymasın); karta tık geçer, karartmaya tık vazgeçer.
 - **Geçiş.** `ShellContext.switchToTerminal`: terminal açık yüzeyde (repo / All Terminals / Custom View) zaten varsa yüzey değişmez, yoksa Projects'ten ajan seçimiyle (`focusAgent`) aynı yoldan gidilir — minimize edilmiş terminal geri gelir, maximize modunda solo kart hedefe döner (karar 82).
 - Yer: `LumiKit/Commands/TerminalSwitcherInput` (saf tuş eşlemesi), `LumiKit/Protocols/TerminalScreenReading` + `LumiTerminal/TerminalViewRegistry+Screen`, `LumiState/Workspace/TerminalRecency`, `LumiState/TerminalSwitcherStore`, `LumiUI/Terminal/Switcher/TerminalSwitcherOverlay` (`OverlayID.terminalSwitcher`), `LumiAppCore/TerminalSwitcherMonitor`. Testler: `TerminalSwitcherInputTests`, `TerminalSwitcherStoreTests`, `TerminalRecencyTests`.
+
+### 162. Orchestrator ve ışık uçuşları kaldırıldı (2026-12-01)
+
+Kullanıcı isteği: "orchestrator sistemini tamamen kaldırsın. onunla eklenen mcp sparkle'larını / animasyonlarını kaldırsın." Karar 114 (Faz 1–5 ve 2026-10-02 eki), 123, 124 ve 126 geri alındı; karar 125'in orchestrator yuvasına ait kısmı düştü.
+
+- **Kalkanlar.** Codex orchestrator terminali ve ayrı terminal yöneticisi (`orchestratorTerminal`), `~/.lumi/orchestrator/launch.sh` üretimi (`CodexOrchestratorLauncher`), dinamik talimat (`OrchestratorPrompt`), açılışta arka planda sürdürme, popup, docked panel, top bar butonu ve ⌘J (`toggleOrchestrator`), `MONITOR` bölmesi ve Activity paneli, `OrchestratorActivityFeed`/`OrchestratorActivityMonitor`, `OrchestratorWatchList`, haiku özetleri (`TerminalDigestCoordinator`, `ClaudeDigestService`), orchestrator'ın MCP sunucusu (`LumiMCPServer`) ve yürütücüsü (`OrchestratorToolbox`). Settings ▸ Agent ▸ Orchestrator ▸ `Activity Summaries`, Settings ▸ Appearance ▸ `Orchestrator Panel` / `One Right Panel at a Time`, Lumi araçlarının `panels.orchestrator` / `panels.onlyOneRightPanel` ayarları, `LumiError.digestFailed`/`.orchestratorQueueFailed` ve `LumiPaths.orchestratorDir` de kalktı.
+- **Işık uçuşları (karar 126).** `OrchestratorFlights`, `FlightAnchorRegistry`, `.flightAnchor(...)` (terminal kartı, Projects proje/checkout/ajan satırları, `Other` grupları, `.projectsViewport`) ve `OrchestratorFlightOverlay` silindi. Lumi araç sunucusu (karar 155) uçuş tetiklemiyordu.
+- **Kabuk.** `PanelSlot.innerRight`, `PanelItemID.orchestrator`, `PanelLayout.exclusiveRightPanels` ve `PanelSlot.rightEdgePartner` kalktı; kabuk yeniden `sol · orta alan · sağ`, sol ve sağ panel birbirinden bağımsız açılır.
+- **Persistence (karar 9).** `orchestratorDigestsEnabled`, `orchestratorCodexThreadID`, `orchestratorWatchedSessions` ve `orchestratorActivityCollapsed` artık okunmaz ve yazılmaz; `ConfigService`'in sığ birleştirmesi sayesinde bilinmeyen anahtar olarak diskte korunur. `panelLayout` içindeki `innerRight` kayıtları ve `exclusiveRight` okumada sessizce düşer, nesne bir sonraki yazımda onlarsız yazılır. Lumi `~/.lumi/orchestrator` dizinine dokunmaz (kullanıcı elle silebilir).
+- **Ortak altyapı kalır.** `MCPRequestRouter` (artık `LumiServices/Loopback`), `LoopbackHTTPListener`, `TerminalTranscriptReading`, `ProjectTree.snapshot`/`looseGroups`, `TerminalEvent.interruptInferred` (karar 104), ✨ commit mesajı üretimi (karar 47). Ortak araç tipleri nötr adlar aldı: `MCPToolSpec`, `MCPToolResult`, `MCPToolHandling`, `LumiToolFormat`, `LumiToolSupport.normalizedPath`; sunucu adı `LumiTools.serverName`. `ClaudePrintEnvelope` `LumiServices/Prompts`'a taşındı.
+- Testler: orchestrator testleri silindi; `LegacyOrchestratorStateTests`, `PanelLayoutPersistenceTests` (innerRight / exclusiveRight geriye uyum), `MCPRequestRouterTests`.
+
+### 163. Projeler Projects panelinde sürükle-bırakla sıralanır; sol panelin sıralamaları tek bileşende (2026-12-01)
+
+Kullanıcı isteği: "left panel'de drag and drop ile reorder yapamıyorum projeleri, bazı şeyler çok amatörce duruyor".
+
+- **Etkileşim.** Proje başlık satırı tutulup sürüklenir; tık açıp kapatmaya, sağ tık ve hover eylemleri çalışmaya devam eder. İmleci izleyen görüntü proje ikonu + rengi + adıdır. Bırakılacak yer satır aralığında accent bir çizgiyle (solda halka) gösterilir; yuva imlecin altındaki grubun orta noktasından okunur (üst yarı = grubun üstü). Sırayı değiştirmeyecek yuvada çizgi çizilmez ve bırakma reddedilir. Bırakınca gruplar animasyonla yer değiştirir; telefondan gelen sıra da aynı animasyonla iner. İmleç listenin kenarına gelince liste satır satır kayar. Aramada sıralama kapalıdır (karar 132 paritesi). `Other` sıralanmaz; üstüne bırakmak projeyi sona taşır.
+- **Klavye / VoiceOver.** Proje menüsünde `Move ▸ Move Up / Move Down / Move to Top / Move to Bottom`; uçlarda ilgili yön kapalı, tek projede alt menü yok.
+- **Kayıt.** `sidebarProjectPaths` telefonun `reorder_projects` kuralıyla yazılır (`ProjectOrder.moving` + `applying`, `ProjectWorkspaceStore.moveProject`); görünmeyen favoriler yerinde kalır. Panel yeni sırayı hemen gösterir, kayıt başarısızsa eski sıra geri gelir ve `Projects could not be reordered` uyarısı çıkar. Format değişmedi. ⌃1–⌃9 (karar 65), Appearance… listesi ve telefonun `projects` yayını (karar 91) yeni sırayı izler.
+- **Ortak bileşen.** Sol üst bölüm (karar 151) aynı bileşene geçti: `SidebarReorderController`, `sidebarReorderContainer`/`Frame`/`Handle`, `SidebarDragPreview`; saf hesap `SidebarReorder`'dadır (`slot`, `target`, `indicatorY`, `scrollStep`). Bırakma hedefi listenin kabıdır (LazyVStack içinde satır başına hedeften güvenilir). Yük listeye özel bir UTType'tır; satır öteki listeye, terminale ya da başka uygulamaya bırakılamaz.
+- **Sol panel cilası.** Custom View satırının sağ tıkı `PopoverMenu` (karar 53 deseni); `Close All Sessions` `ConfirmDialog`, `Delete Workspace` `LumiActionButton` (silerken `Deleting…`, Esc iptal, Return silmeye bağlı değil); oluşturma satırı ve `Show` ortak `SidebarTextButton`; proje seçicide tek vurgu (imleç hareket edince seçim oraya taşınır); Create Workspace'te Return oluşturur; Projects araması açılınca odaklanır, Esc kapatır; proje, checkout ve `Other` satırları hover zemini alır; daraltılmış "N agents" özeti en acil ajanı gösterir (`CheckoutRow.mostUrgent`) ve tek ajanı tekrarlamaz; yeni view toast metni düzeltildi.
+- Yer: `LumiState/SidebarReorder`, `ProjectWorkspaceStore+Order`, `LumiUI/Sidebar/SidebarReorderList`, `ProjectsPanel+Menu`, `CheckoutModels`, `Shell/Items/SidebarNavigationReorder`. Testler: `SidebarReorderTests`, `ProjectReorderTests`, `SidebarReorderControllerTests`, `SidebarNavigationMoveTests`, `ProjectReorderBroadcastTests`, `ProjectMoveMenuTests`.
+
+### 164. Orta alan geçişleri tek sözleşmede; bildirimler terminalin yüzeyine gider (2026-12-01)
+
+Kullanıcı isteği: "o anki gördüğüm view logic'i — bazen terminal var bazen task view var — SOLID prensiplerine uygun şekilde kusursuz çalışmalı."
+
+- **Terminale gitmenin tek kural seti `TerminalNavigator`'dır (LumiState).** Projects ajan satırı `goToAgent` kullanır (Custom View üyesi view'da kalır, serbest terminal All Terminals'a, diğerleri kendi checkout'una gider). ⌃Tab, toast ve OS bildirimi tıklaması `reveal` kullanır: kart açık yüzeydeyse yüzey değişmez, değilse `goToAgent` yolundan gidilir. Toast/bildirim tıklaması önceden yalnız odak veriyordu; başka checkout'taki ya da Tasks/Remote'tayken gelen "Claude finished" kartı ekrana gelmiyordu. `NavigationHistory` aynı odak kuralını kullanır (karar 82).
+- **Tab kapanışı `setRoute` ile aynı geçişten geçer** (`transition(to:)`). Kalan son tab açılır; hiç tab kalmadıysa `.none` Welcome yerine All Terminals açılır (karar 119'un evi); kayıtlı route da tab da yoksa açılış All Terminals'tır. Kapanan checkout'un hâlâ listede duran kartı odaktaysa odak bırakılır (`releaseFocus(ifIn:)`). `NavigationStore.closeTabs` aktif checkout'u en son kapatır; proje kaldırma, worktree düşmesi ve Lumi araçlarının `remove_project`'i kardeş checkout'ları ara adımda öne almaz. Kayıt formatı değişmedi.
+- **Onaylar.** Close Tab / Remove Project onayı Lumi'nin `ConfirmDialog`'udur (kabukta native `confirmationDialog` kalmadı); metin tekil/çoğul uyumlu.
+- **Boş durumlar.** `WelcomeView` yalnız çözülemeyen route içindir ve `All Terminals` / `Go to Project` sunar; route görünümü kurulamazsa `RouteUnavailableView` ("coming soon" kalktı). Route başlıkları tek `ToolbarItemDescriptor.routeTitle(for:title:icon:dropsWhenNarrow:)` ile kaydedilir.
+- **ShellContext bölündü** (773 → ~270 satır, public API aynı): `+NavTerminals`, `+NavProjects`, `+NavCheckouts`, `+CoreFiles`, `+CoreDialogs`, `+CoreSourceControl`, `+CoreActions`; `TasksRouteViews.swift` → `Items/ContentRouteChrome.swift`.
+- Testler: `TerminalNavigatorTests`, `ShellNavigationIntentTests`, `NavigationStoreTests` (kapanış, `closeTabs`, açılış yedeği).
+
+### 165. Sağ proje paneli sağlamlaştırma (2026-12-01)
+
+- **Panel eylemleri hedef checkout'u açıkça taşır** (`ShellContext+ToolsPanel`: `presentFile/presentDiff/presentCommit/reveal/trash(_:in:)`, `refreshProjectTools`). Karar 136 paneli All Terminals ve Custom View'a açtığından beri bu eylemler `activeRepoPath` nil olduğu için orada sessizce hiçbir şey yapmıyordu. Gizli hedefli eski kopyalar kaldırıldı; FileViewer'ın `Reveal in Finder`'ı viewer'ın kendi checkout'unu kullanır.
+- **Yarışlar.** Git / Plastic okumalarında "son başlayan istek kazanır" (`LatestRequestTokens`); `evict` uçuştaki yanıtları ve çok adımlı yüklemenin kalan adımlarını geçersiz kılar (`EvictionEpochs`); Plastic'te yükleniyor durumu sayaçla tutulur.
+- **Gereksiz tarama.** Dosya izleyicisinin her tik'inde dal başına `git log` koşan ölü yükleme (`commitsByBranch`, `expandedBranches`) kaldırıldı (karar 40 notu).
+- **Durumlar.** "Yükleniyor" ile "boş" ayrıdır (`isChangesLoaded`/`isHistoryLoaded`/`isStatusLoaded`); detached HEAD başlıkta `HEAD detached at <sha7>` (`GitHeadState`). Plastic History graph'ı store'da bir kez kurulur. Agent History'de tarama sürerken gelen yenileme takip taraması doğurur, silinen satır hemen düşer; filtre store'dadır. İçerik araması aynı soruda eski sonucu tutar (stale-while-revalidate). Changes / History bölümü checkout değişiminde korunur.
+- **Tutarlılık.** Ortak `ToolsSearchField` (Esc temizler), `ToolsLoadingRow`, `ToolsErrorText`, `ToolsPasteboard`; sağ tık menüleri aynı sırada (aç → kopyala → Finder); Explorer çift tıkı tek tıkı geciktirmez, `New File…` yalnız listenin boş alanında; Delete Session `ConfirmDialog`. `PlasticSourceControlView` (→ `PlasticChangesView`, `PlasticHistoryView`) ve `AgentHistoryView` (→ `AgentHistorySessionRow`) bölündü.
+- Testler: `ProjectToolsLoadRaceTests`, `ProjectToolsPanelIntentTests`.
+
+### 166. Top bar dar pencerede kademeli sıkışır; zoom, ayraç ve gösterge düzeltmeleri (2026-12-01)
+
+- **Yoğunluk kademeleri.** Orta bölge `ViewThatFits` ile `ToolbarDensity` kademelerine iner: `regular` → `compact` (Files / Actions / Start App / Edit ikona iner, All Terminals'ta `New <Provider>` konum etiketini düşürür; anlam help ve VoiceOver'da kalır) → `minimal` (ek olarak `dropsWhenNarrow` öğeler düşer — bugün yalnız All Terminals / Custom View başlığı). Kontroller hiçbir kademede düşmez; sol ve sağ bölge değişmez. Route başlığı `Order.routeTitle = -30` ile üretim grubunun başındadır.
+- **Zoom (karar 61) kaçakları.** `ToolbarRegion.spacing` ve `HeaderBarView.height` ölçeği izler. Header'ın iç alt çizgisi kalktı; tek ayraç kabuğunkidir, focus mode reveal kendi ayracını çizer. Focus mode reveal'in iptal yarışı kapandı.
+- **Start App** başlatılırken ve başarıdan sonraki 2 sn aynı checkout'ta kapalıdır (`Starting…`) — karar 93'ün `open -n`'i çift tıkta iki kopya açıyordu.
+- **Göstergeler.** Kullanım ve DeepSeek store'larında yalnız en yeni isteğin sonucu yazılır; DeepSeek `clear()` uçuştaki isteği geçersizler. Popover'daki refresh butonu bekleme bitince kendini açar (`refreshAvailableAt`). İki gösterge ortak chip'i paylaşır; hata yalnız popover altbilgisinde görünür.
+- **Diğer.** Resource Manager popover'ı kaybolunca örneklemeyi bırakır; update kartının kapatma alanı 20pt; Edit/Done rengi; panel ve focus toggle'ları VoiceOver'a durumunu söyler. `QuickCommandsOverlay` (`QuickCommandDrafts`) ve `ShellToolbarItems` (`ShellToolbarItemViews`) bölündü. Persistence formatı değişmez.
+- Testler: `ToolbarDensityTests`, `QuickCommandDraftsTests`, `FavoriteFilesMenuMetricsTests`, `QuickCommandLaunchGuardTests`, `UsageStoreFreshnessTests`, `ShellToolbarCompositionTests`.
+
+### 167. Settings — tek düzen, tek sekme kaydı, yarışmayan yazımlar (2026-12-01)
+
+- **Yazma yarışı.** Her disk yazımı ara durum taşıyan bir `configChanged` olayı doğuruyor ve iyimser `current`'ı eziyordu (Session ▸ Prompt'ta harf düşüyordu, hızlı toggle'lar bir an geri sıçrıyordu). `SettingsStore` diske ulaşmamış yazımları sayar (`pendingWrites`); sayaç sıfır değilken olay, `refresh()` ve açılış okuması `current`'a dokunmaz, son yazım bitince disk yeniden okunur (dış değişiklik de gelir). Alan düzeyinde `updateUsageIndicators(mutate)`.
+- **Düzen.** About dışındaki her sekme `SettingsPage` (başlık = sekme adı) ile kurulur; gruplar `SettingsSection`, bool ayarlar `SettingsToggleField` (anahtar sağda), diğerleri `LumiField`; pasif butonlar `.settingsEnabled()` (`Theme.Interaction.disabledOpacity`). `SettingsLayoutTests` kilitler.
+- **Sekme kaydı.** `SettingsTab.descriptor` tek kayıttır (başlık, ikon, içerik); sekme eklemek = bir dosya + bir case + bir satır. Sekme değişince kaydırma başa döner; Settings her açılışta config'i diskten yeniden okur.
+- **Sekmeler.** Terminal: font ailesi `LumiDropdown`, kurulu olmayan aile `(not installed)`, Cursor Shape ve Cursor Blink ayrı. Agent: DeepSeek kendi dosyasında (`DeepSeekSettingsSection`), reddedilen anahtarın nedeni görünür; hub paylaşımında askıya alınan mod açılamaz. Usage: DeepSeek bakiye anahtarı API key olmadan açılmaz. General: diskte olmayan proje yolu `Folder not found`. Accounts: Re-authenticate geri bildirim verir ve aktif hesabın kullanım göstergesini tazeler; kullanıcının iptal ettiği giriş hata toast'ı göstermez.
+- **Metin.** İndeksli kısayollar `⌃ Project · ⌘ Terminal` (karar 65); Left Sidebar `Projects panel`; Notifications başlıkları Title Case; Remote/Mobile metinleri İngilizce.
+- Testler: `SettingsStoreWriteRaceTests`, `SettingsLayoutTests`, `DeepSeekStoreKeyValidationTests`, `AccountStoreLoginFlowTests`, `SettingsTabTests`.
+
+### 168. Panel altyapısı — dar pencerede sığdırma, focus mode'da panel toggle, bileşen durumları ve ölçek (2026-12-01)
+
+- **Dar pencere (karar 125 eki).** Pencere görünür docked paneller + `minContentWidth`'ten darsa paneller yalnız ÇİZİMDE, minimumlarının üstündeki paylarıyla orantılı küçülür (`PanelLayout.fittedWidths`); kayıtlı genişlikler değişmez ve pencere genişleyince geri gelir. `LayoutStore.width(for:)` = canlı genişlik, yoksa docked yan panel için sığdırılmış genişlik, yoksa kayıtlı genişlik. Sürükleme öteki panellerin ekrandaki genişliğini düşer, sürüklenen paneli küçültmez; bırakış görünür yan panellerin ekrandaki genişliklerini tek yazımda saklar.
+- **Focus mode'da panel toggle** (⌘B / top bar) focus mode'dan çıkar ve paneli gösterir — önceden görünmeyen panelin kayıtlı görünürlüğünü sessizce çeviriyordu. `setSlotVisible` (Settings, MCP) bu kuralın dışındadır.
+- **Auto-reveal yarışı.** İptal edilen bekleme görevi bir sonrakinin kaydını silmez; tetik şeridi genişliği zoom'u izler.
+- **`LayoutStore` bölündü** (public API aynı): `LayoutStore.swift` (durum, yükleme, persist), `+Panels` (focus mode, yuvalar, genişlik, auto-reveal, tek yazma kapısı `updatePanelLayout`), `+Grid` (grid, maximize, Edit modu).
+- **Bileşenler.** Tek pasif ve basılı değeri (`Theme.Interaction.disabledOpacity` / `pressedOpacity`); `IconButton` durumlarını `HoverButtonStyle`'dan alır, pasif kontrol hover'da yanmaz ve soluklaşır; `LumiSegmented`/`SegmentedModeSwitch` seçili olmayan seçenekte hover verir; `ModalOverlay` `.isModal`; `LumiToggleSwitch` VoiceOver'da anahtardır; `CommitMessageField` odakta accent kenarlık alır; `ConfirmDialog` eylemleri konum kimliği kullanır; `LumiCodeEditor` seçili arayüz fontunu izler (`Theme.monoNSFont`, karar 63).
+- **Zoom (karar 61) kaçakları.** `IconButton.side` varsayılanı, `LumiDropdown` liste sınırı, `Panel`/`Keycap` gölgesi, `Theme.Graph` ölçüleri, bölüm başlığı harf aralığı (`Theme.Typography.sectionTracking`) ve dağınık `static let` ölçüler ölçeği izler. `ComponentTokenLintTests` Components/Form'daki kaçış kalıplarını ve Theme'deki `static let` ölçü token'larını sıfırda kilitler.
+- Testler: `PanelLayoutFittingTests`, `LayoutStorePanelsTests`, `ComponentScaleTests`, `ComponentTokenLintTests`.
