@@ -56,9 +56,9 @@ struct DropdownPanel<Content: View>: NSViewRepresentable {
             let host: NSHostingView<AnyView>
             if let hosting {
                 host = hosting
-                host.rootView = AnyView(content)
+                host.rootView = AnyView(content.lumiScrollIndicators())
             } else {
-                host = NSHostingView(rootView: AnyView(content))
+                host = NSHostingView(rootView: AnyView(content.lumiScrollIndicators()))
                 hosting = host
             }
             let panel = self.panel ?? makePanel(hosting: host, parent: window)

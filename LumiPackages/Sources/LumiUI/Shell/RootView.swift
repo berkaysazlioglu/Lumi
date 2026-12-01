@@ -30,6 +30,8 @@ public struct RootView: View {
             }
         }
         .preferredColorScheme(.dark)
+        // Karar 169: sistemin kalın scrollbar'ı hiçbir listede çizilmez.
+        .lumiScrollIndicators()
     }
 }
 

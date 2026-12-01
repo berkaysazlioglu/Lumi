@@ -32,6 +32,7 @@ private struct CodeTextView: NSViewRepresentable {
         let scrollView = NSTextView.scrollableTextView()
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
+        scrollView.applyLumiScrollerStyle()
         guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
         textView.delegate = context.coordinator
         textView.isRichText = false
@@ -52,6 +53,7 @@ private struct CodeTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        scrollView.applyLumiScrollerStyle()
         guard let textView = scrollView.documentView as? NSTextView else { return }
         // Binding taslak seçimine bağlıdır; eskisini tutmak yazımı yanlış
         // taslağa yönlendirirdi.
