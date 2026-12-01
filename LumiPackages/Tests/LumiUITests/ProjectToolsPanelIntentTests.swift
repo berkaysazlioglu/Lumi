@@ -67,6 +67,26 @@ final class ProjectToolsPanelIntentTests: XCTestCase {
         XCTAssertEqual(shell.fileViewer.repoPath, checkout)
     }
 
+    /// Explorer'ın ↻'u ağacı ve checkout'un git durumunu birlikte tazeler;
+    /// git olmayan checkout'ta git komutu koşmaz (karar 84).
+    func testRefreshProjectToolsReloadsTreeAndGitOnlyForGitCheckouts() async {
+        fixture.stop()
+        let repos = FakeRepoService()
+        await repos.setCapabilities(ProjectCapabilities(isGitRepo: true), for: checkout)
+        await repos.setCapabilities(ProjectCapabilities(), for: "/projects/plain")
+        let git = FakeGitService()
+        fixture = await ShellContextFixture.make(repo: repos, git: git)
+
+        await shell.refreshProjectTools(checkout)
+        await shell.refreshProjectTools("/projects/plain")
+
+        let treeCalls = await repos.fileTreeCalls
+        let statusCalls = await git.statusCallCount
+        XCTAssertEqual(treeCalls, [checkout, "/projects/plain"])
+        XCTAssertEqual(statusCalls, 1, "git olmayan checkout'ta git sorulmaz")
+        XCTAssertTrue(shell.git.isChangesLoaded(checkout))
+    }
+
     func testHeaderTitleNamesEveryHeadState() {
         XCTAssertEqual(SourceControlHeader.title(for: .loading), "Loading…")
         XCTAssertEqual(SourceControlHeader.title(for: .branch("main")), "main")

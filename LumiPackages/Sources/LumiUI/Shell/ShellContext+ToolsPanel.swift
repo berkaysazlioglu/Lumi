@@ -31,4 +31,15 @@ extension ShellContext {
     func trash(_ relativePath: String, in repoPath: String) {
         actions.trash(repoPath, relativePath)
     }
+
+    /// Explorer'ın ↻'u: dosya ağacı + checkout'un kaynak kontrolü — dosya
+    /// izleyicisi köprüsünün tazelediği her şey (`RepoFeatureAssembly`).
+    /// Yetenek bilgisi ağaç taramasında tazelendiği için kapılar ondan sonra
+    /// okunur; Plastic'te yalnız durum sorulur (sunucu sorgusu yok, karar 46).
+    func refreshProjectTools(_ repoPath: String) async {
+        await repos.loadFileTree(repoPath)
+        let capabilities = repos.capabilities[repoPath]
+        if capabilities?.isGitRepo == true { await git.refresh(repoPath) }
+        if capabilities?.isPlasticWorkspace == true { await plastic.refreshStatus(repoPath) }
+    }
 }

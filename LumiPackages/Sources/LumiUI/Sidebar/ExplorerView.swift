@@ -127,8 +127,7 @@ struct ExplorerView: View {
                 let path = repoPath
                 refreshing = true
                 Task {
-                    await shell.repos.loadFileTree(path)
-                    if shell.repos.capabilities[path]?.isGitRepo == true { await shell.git.refresh(path) }
+                    await shell.refreshProjectTools(path)
                     refreshing = false
                 }
             }
