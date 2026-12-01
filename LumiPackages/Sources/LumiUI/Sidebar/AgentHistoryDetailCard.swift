@@ -111,7 +111,7 @@ struct AgentHistoryDetailCard: View {
                         HStack(spacing: Theme.Spacing.sm) {
                             Text("Branch".uppercased())
                                 .font(Theme.Typography.ui(.caption, weight: .medium))
-                                .tracking(0.6)
+                                .tracking(Theme.Typography.sectionTracking)
                                 .foregroundStyle(Theme.textSecondary)
                             Text(branch)
                                 .font(Theme.Typography.mono(.caption))
@@ -149,7 +149,7 @@ struct AgentHistorySection<Content: View>: View {
                     .accessibilityHidden(true)
                 Text(title.uppercased())
                     .font(Theme.Typography.ui(.label, weight: .semibold))
-                    .tracking(0.6)
+                    .tracking(Theme.Typography.sectionTracking)
             }
             .foregroundStyle(Theme.textSecondary)
             content()
@@ -169,7 +169,7 @@ struct AgentHistoryTurnCard: View {
                 Text(turn.role == .user ? "You" : "Agent")
                     .textCase(.uppercase)
                     .font(Theme.Typography.ui(.caption, weight: .semibold))
-                    .tracking(0.6)
+                    .tracking(Theme.Typography.sectionTracking)
                     .foregroundStyle(Theme.textSecondary)
                 Spacer(minLength: 0)
                 if let onCopy {

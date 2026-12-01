@@ -2,45 +2,9 @@ import Foundation
 import LumiKit
 import LumiState
 
-/// Dosya sunumları ve Finder/çöp/tarayıcı yan etkileri: sağ panelin
-/// (Explorer / Source Control) intent'leri, favori dosyalar (karar 107),
+/// Dosya sunumları ve Finder/çöp/tarayıcı yan etkileri: favori dosyalar (karar 107),
 /// yapıştırılan görseller (karar 139) ve terminal link niyetleri (karar 57).
 extension ShellContext {
-    // MARK: - Sağ panel intent'leri (karar 136)
-
-    /// Sağ panelden gelen göreli yolun checkout'u: panelin kendi hedefi
-    /// (`toolsRepoPath`). Repo route'unda aktif repo'dur; All Terminals ve
-    /// Custom View'da seçili terminalin checkout'u. Önceden `activeRepoPath`
-    /// okunuyordu — karar 136 sağ paneli bu yüzeylere açtığından beri orada
-    /// Explorer'da dosyaya tıklamak, diff/commit açmak, Reveal ve Trash
-    /// sessizce hiçbir şey yapmıyordu.
-    private var panelRepoPath: String? { toolsRepoPath }
-
-    public func presentFile(_ filePath: String) {
-        guard let repoPath = panelRepoPath else { return }
-        Task { await fileViewer.presentView(repoPath: repoPath, filePath: filePath) }
-    }
-
-    public func presentDiff(_ filePath: String) {
-        guard let repoPath = panelRepoPath else { return }
-        Task { await fileViewer.presentDiff(repoPath: repoPath, filePath: filePath) }
-    }
-
-    public func presentCommit(_ commit: GitCommit, file: String? = nil) {
-        guard let repoPath = panelRepoPath else { return }
-        Task { await fileViewer.presentCommit(repoPath: repoPath, commit: commit, initialFile: file) }
-    }
-
-    public func reveal(_ relativePath: String) {
-        guard let repoPath = panelRepoPath else { return }
-        actions.reveal(repoPath, relativePath)
-    }
-
-    public func trash(_ relativePath: String) {
-        guard let repoPath = panelRepoPath else { return }
-        actions.trash(repoPath, relativePath)
-    }
-
     // MARK: - Belirli checkout'taki dosyalar
 
     /// Karar 107: favori dosyayı checkout'ta Lumi viewer'ında açar ya da

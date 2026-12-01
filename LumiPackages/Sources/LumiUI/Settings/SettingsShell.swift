@@ -68,7 +68,7 @@ struct SettingsShell: View {
             IconButton(
                 systemName: "xmark",
                 label: "Close settings",
-                side: 28,
+                side: Theme.scaled(28),
                 cornerRadius: Theme.Radius.md,
                 action: close
             )

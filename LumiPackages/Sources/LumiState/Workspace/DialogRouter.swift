@@ -264,9 +264,9 @@ public final class DialogRouter {
         set { setPresented(.repoSelector, newValue) }
     }
 
-    /// Settings açılırken istenen sekme (karar 56: "Manage Accounts…").
-    /// Panel onu bir kez okuyup tüketir — kapanıp yeniden açılınca kullanıcı
-    /// en son baktığı sekmede kalsın.
+    /// Settings açılırken istenen sekme (karar 56: "Manage Accounts…",
+    /// karar 102: menüdeki About). Panel onu bir kez okuyup tüketir; istek
+    /// yoksa Settings her açılışta General'de başlar (karar 102).
     public private(set) var requestedSettingsTab: String?
 
     public func openSettings(tab: String? = nil) {

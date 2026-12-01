@@ -78,7 +78,7 @@ struct GeneralSettingsTab: SettingsTabContent {
                 systemName: "xmark",
                 label: "Remove \(entry.path)",
                 size: .tiny,
-                side: 24
+                side: Theme.scaled(24)
             ) {
                 shell.settings.removeAdditionalPath(id: entry.id)
             }

@@ -51,14 +51,14 @@ public struct RemoteRouteView: View {
             RemotePageScroll {
                 LumiSectionTitle(
                     title: "Mobile",
-                    description: "Telefondan bağlan: QR'ı Lumi mobil uygulamasında okut. Aynı ayarlar Settings ▸ Remote'ta da var.")
+                    description: "Connect from your phone: scan the QR code in the Lumi mobile app. The same settings are also in Settings ▸ Remote.")
                 RemoteMobilePane(remote: remote)
             }
         case .thisMac:
             RemotePageScroll {
                 LumiSectionTitle(
                     title: "This Mac",
-                    description: "Bu Mac'i aynı sunucudaki diğer Mac'lerle paylaş ya da onların terminallerine bağlan.")
+                    description: "Share this Mac with other Macs on the same server, or connect to their terminals.")
                 VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
                     RemoteServerSection(remote: remote, directoryIssue: controller.directoryIssue)
                     if remote.hasServer { RemoteThisMacSection(remote: remote) }

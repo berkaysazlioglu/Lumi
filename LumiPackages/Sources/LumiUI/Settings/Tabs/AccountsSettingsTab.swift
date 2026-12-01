@@ -121,7 +121,8 @@ struct AccountsSettingsTab: SettingsTabContent {
                         ))
                     }
                 }
-                .settingsEnabled(!store.isBusy)
+                // IconButton pasif hâlini kendisi soluklaştırır (Theme.Interaction).
+                .disabled(store.isBusy)
             }
         )
     }

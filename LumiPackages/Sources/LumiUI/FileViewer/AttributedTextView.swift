@@ -119,7 +119,7 @@ struct AttributedTextView: NSViewRepresentable {
     private static func typingAttributes(of text: NSAttributedString) -> [NSAttributedString.Key: Any] {
         let font = text.length > 0 ? text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil
         return [
-            .font: font ?? NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
+            .font: font ?? Theme.monoNSFont(size: NSFont.systemFontSize),
             .foregroundColor: Theme.NS.textPrimary,
         ]
     }

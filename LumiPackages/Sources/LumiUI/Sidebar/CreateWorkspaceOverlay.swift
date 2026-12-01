@@ -173,7 +173,7 @@ public struct CreateWorkspaceOverlay: View {
                 Text("Copy Library").font(Theme.Typography.bodyMono).foregroundStyle(Theme.textPrimary)
             }
                 .disabled(shell.workspaces.source?.hasLibrary != true || shell.workspaces.source?.libraryCopyBlockedReason != nil)
-                .opacity(shell.workspaces.source?.hasLibrary == true && shell.workspaces.source?.libraryCopyBlockedReason == nil ? 1 : 0.45)
+                .opacity(shell.workspaces.source?.hasLibrary == true && shell.workspaces.source?.libraryCopyBlockedReason == nil ? 1 : Theme.Interaction.disabledOpacity)
             if let reason = shell.workspaces.source?.libraryCopyBlockedReason {
                 Text(reason).font(Theme.Typography.labelMono).foregroundStyle(Theme.textMuted)
             }

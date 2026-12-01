@@ -31,37 +31,12 @@ final class ShellNavigationIntentTests: XCTestCase {
         XCTAssertNil(shell.activeRepoPath)
     }
 
-    private func waitForViewer() async throws {
-        let deadline = Date().addingTimeInterval(2)
-        while !shell.fileViewer.isPresented, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
+    // MARK: - Sağ panel hedefi (karar 136)
 
-    // MARK: - Sağ panel intent'leri (karar 136)
-
-    /// Karar 136 sağ paneli All Terminals'a açtı ama Explorer'daki tık
-    /// `activeRepoPath`'e (nil) bakıp sessizce hiçbir şey yapmıyordu.
-    func testPresentFileOnAllTerminalsOpensTheSelectedTerminalsCheckout() async throws {
-        try await selectAlphaOnAllTerminals()
-
-        shell.presentFile("README.md")
-        try await waitForViewer()
-
-        XCTAssertTrue(shell.fileViewer.isPresented)
-        XCTAssertEqual(shell.fileViewer.repoPath, "/r/alpha")
-    }
-
-    func testPresentDiffOnAllTerminalsUsesThePanelTarget() async throws {
-        try await selectAlphaOnAllTerminals()
-
-        shell.presentDiff("README.md")
-        try await waitForViewer()
-
-        XCTAssertEqual(shell.fileViewer.repoPath, "/r/alpha")
-    }
-
-    func testRevealAndTrashOnAllTerminalsCarryThePanelTarget() async throws {
+    /// Panel görünümleri kendi checkout'larını açıkça verir (dosya/diff/commit
+    /// testleri `ProjectToolsPanelIntentTests`'te); Finder ve çöp yan etkileri
+    /// de verilen checkout'u taşır — repo route'u olmasa bile.
+    func testRevealAndTrashCarryTheGivenCheckout() async throws {
         var revealed: [String] = []
         var trashed: [String] = []
         let probe = Self.probe(
@@ -69,30 +44,28 @@ final class ShellNavigationIntentTests: XCTestCase {
             reveal: { revealed.append($0 + "|" + $1) },
             trash: { trashed.append($0 + "|" + $1) }
         )
-        probe.navigation.openTab("/r/alpha")
-        let alpha = try await fixture.spawnTerminal(in: "/r/alpha")
         probe.navigation.setRoute(AllTerminalsRoute.route)
-        probe.terminals.focus(alpha.id)
 
-        probe.reveal("Sources/main.swift")
-        probe.trash("Sources/old.swift")
+        probe.reveal("Sources/main.swift", in: "/r/alpha")
+        probe.trash("Sources/old.swift", in: "/r/alpha")
 
         XCTAssertEqual(revealed, ["/r/alpha|Sources/main.swift"])
         XCTAssertEqual(trashed, ["/r/alpha|Sources/old.swift"])
     }
 
+    /// All Terminals'ta panelin hedefi seçili terminalin checkout'udur.
+    func testPanelTargetOnAllTerminalsIsTheSelectedTerminalsCheckout() async throws {
+        try await selectAlphaOnAllTerminals()
+    }
+
     /// Serbest terminal seçiliyken panel hedefi yoktur (karar 108 kapısı) —
-    /// dosya intent'leri ev dizinine düşmez.
-    func testPanelIntentsAreInertForALooseTerminal() async throws {
+    /// panel boş kalır, dosya eylemi ev dizinine düşemez.
+    func testPanelHasNoTargetForALooseTerminal() async throws {
         let home = try await fixture.spawnTerminal(in: "/Users/me")
         shell.navigation.setRoute(AllTerminalsRoute.route)
         shell.terminals.focus(home.id)
 
-        shell.presentFile("README.md")
-        try? await Task.sleep(for: .milliseconds(30))
-
         XCTAssertNil(shell.toolsRepoPath)
-        XCTAssertFalse(shell.fileViewer.isPresented)
     }
 
     // MARK: - Terminale gitme

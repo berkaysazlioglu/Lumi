@@ -72,7 +72,8 @@ struct CodexAccountsSettingsSection: View {
                         )))
                     }
                 }
-                .settingsEnabled(!store.isBusy)
+                // IconButton pasif hâlini kendisi soluklaştırır (Theme.Interaction).
+                .disabled(store.isBusy)
             }
         )
     }

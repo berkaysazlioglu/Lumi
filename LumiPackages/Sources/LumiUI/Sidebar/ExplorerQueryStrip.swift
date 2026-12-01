@@ -94,7 +94,7 @@ struct ExplorerQueryStrip: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
             Text(label.uppercased())
                 .font(Theme.Typography.ui(.caption, weight: .medium))
-                .tracking(0.6)
+                .tracking(Theme.Typography.sectionTracking)
                 .foregroundStyle(Theme.textMuted)
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)

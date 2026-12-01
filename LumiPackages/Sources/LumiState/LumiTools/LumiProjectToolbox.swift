@@ -147,13 +147,12 @@ public final class LumiProjectToolbox: MCPToolHandling {
                 "\(project.name) has \(open.count) open terminal(s). Ask the user, then call again with close_terminals: true to kill them and remove the project."
             )
         }
-        // Karar 65: listeden çıkan projenin açık checkout'ları da kapanır.
-        for checkout in checkouts {
-            if navigation.openTabs.contains(checkout) {
-                navigation.closeTab(checkout)
-            } else {
-                terminals.closeAll(in: checkout)
-            }
+        // Karar 65: listeden çıkan projenin açık checkout'ları da kapanır —
+        // aktif checkout en son (`closeTabs`), tab'ı olmayanların yalnız
+        // terminalleri.
+        navigation.closeTabs(checkouts)
+        for checkout in checkouts where !navigation.openTabs.contains(checkout) {
+            terminals.closeAll(in: checkout)
         }
         await workspaces.removeProject(project)
         guard !workspaces.sidebarProjectPaths.contains(project.path) else {

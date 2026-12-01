@@ -123,12 +123,8 @@ extension View {
     /// kendi pasif stilini çizmiyor, sekmeler kimi yerde soluklaştırıp kimi
     /// yerde soluklaştırmadan kilitliyordu.
     func settingsEnabled(_ isEnabled: Bool) -> some View {
-        disabled(!isEnabled).opacity(isEnabled ? 1 : SettingsDisabledStyle.opacity)
+        disabled(!isEnabled).opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
     }
-}
-
-private enum SettingsDisabledStyle {
-    static let opacity = 0.5
 }
 
 #if DEBUG
