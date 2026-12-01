@@ -13,8 +13,16 @@ public final class SettingsStore: StoreLifecycle {
     @ObservationIgnored private let config: any ConfigServicing
     @ObservationIgnored private let toasts: ToastStore
     @ObservationIgnored private let consumer = EventConsumer(label: "settings")
-    /// Monoton yazım sürümü: geç dönen disk okuması daha yeni bir apply'ı ezmesin.
-    @ObservationIgnored private var applyVersion = 0
+    /// Diske henüz inmemiş yerel yazım sayısı. Sıfırdan büyükken dışarıdan
+    /// gelen değer (`configChanged` olayı, `refresh`) optimistik `current`'ı
+    /// EZMEZ: olay sırayla uygulanan yazımların ARA hâlini taşır — hızlı
+    /// yazılan metin alanında (Session ▸ Prompt) harf kaybına, ardışık
+    /// toggle'larda geri sıçramaya yol açıyordu. Son yazım bitince disk
+    /// okunur; o arada dışarıdan gelen değişiklikler de oradadır.
+    @ObservationIgnored private var pendingWrites = 0
+    /// Olaydan uygulanan her değerde artar: uzlaşma okuması uçarken gelen
+    /// daha yeni bir olay bayat okumayla ezilmesin.
+    @ObservationIgnored private var eventRevision = 0
 
     public init(config: any ConfigServicing, toasts: ToastStore) {
         self.config = config
@@ -30,7 +38,9 @@ public final class SettingsStore: StoreLifecycle {
             guard let self else { return }
             switch event {
             case .configChanged(_, let new):
+                guard pendingWrites == 0 else { return }
                 current = new
+                eventRevision += 1
             case .loadFailed(let file, let detail):
                 // Karar 5: bozuk dosya sessizce defaults'a düşmez, kullanıcı görür.
                 toasts.show(.error, title: "\(file) could not be read",
@@ -45,28 +55,36 @@ public final class SettingsStore: StoreLifecycle {
         consumer.stop()
     }
 
-    /// Modal her açılışta taze config çeker (mount'ta değil).
+    /// Modal her açılışta taze config çeker (mount'ta değil). Yerel yazım
+    /// sürüyorsa bir şey yapmaz — o yazımın uzlaşması diski zaten okuyacak.
     public func refresh() async {
-        current = await config.config()
+        await reconcileWithDisk()
     }
 
     public func apply(_ mutate: @escaping @Sendable (inout AppConfig) -> Void) {
         var copy = current
         mutate(&copy)
         current = copy // UI anında yansır; kalıcı yazım + yan etkiler aşağıda
-        applyVersion += 1
-        let version = applyVersion
+        pendingWrites += 1
         Task { @MainActor in
             await toasts.reporting {
                 try await self.config.updateConfig(mutate)
             }
+            self.pendingWrites -= 1
             // Optimistik değer diskle uzlaşır (servis normalize edebilir, yazım
             // başarısız olabilir; `updated == old` ise event de gelmez).
-            // Araya yeni bir apply girdiyse bayat okuma onu ezmez.
-            let fresh = await self.config.config()
-            guard version == self.applyVersion else { return }
-            self.current = fresh
+            await self.reconcileWithDisk()
         }
+    }
+
+    /// `current`'ı diskteki değere çeker — yalnız bekleyen yerel yazım yokken
+    /// ve okuma sürerken daha yeni bir olay gelmediyse.
+    private func reconcileWithDisk() async {
+        guard pendingWrites == 0 else { return }
+        let revision = eventRevision
+        let fresh = await config.config()
+        guard pendingWrites == 0, revision == eventRevision else { return }
+        current = fresh
     }
 
     // MARK: - Bölüm bazlı güncellemeler (yazım anında TAZE `current`'tan okur)
@@ -170,6 +188,15 @@ public final class SettingsStore: StoreLifecycle {
 
     public func setUsageIndicators(_ indicators: UsageIndicators) {
         apply { $0.usageIndicators = indicators }
+    }
+
+    /// Tek göstergeyi yazım anındaki TAZE değerin üzerinde değiştirir —
+    /// bütün yapıyı body-anı snapshot'ından yazmak (`setUsageIndicators`)
+    /// arada dışarıdan (Lumi MCP) gelen değişikliği ezerdi.
+    public func updateUsageIndicators(
+        _ mutate: @escaping @Sendable (inout UsageIndicators) -> Void
+    ) {
+        apply { mutate(&$0.usageIndicators) }
     }
 
     public func addAdditionalPath(_ path: String, type: AdditionalPath.PathType) {
