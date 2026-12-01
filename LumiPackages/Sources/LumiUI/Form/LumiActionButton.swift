@@ -37,7 +37,7 @@ struct LumiActionButton: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
         }
     }
 

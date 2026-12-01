@@ -28,7 +28,7 @@ struct Panel<Content: View>: View {
         let radius: CGFloat
 
         static func accent(_ color: Color = Theme.accentVivid) -> Glow {
-            Glow(color: color.opacity(0.2), radius: 15)
+            Glow(color: color.opacity(0.2), radius: Theme.scaled(15))
         }
     }
 
@@ -69,9 +69,11 @@ struct Panel<Content: View>: View {
         }
     }
 
+    // Gölge ölçüleri de ölçekle büyür (karar 61): literal 32/16 %200'de
+    // modalın büyüyen gövdesine göre cılız, %80'de ağır kalıyordu.
     private var shadowColor: Color { variant == .modal ? .black.opacity(0.5) : .clear }
-    private var shadowRadius: CGFloat { variant == .modal ? 32 : 0 }
-    private var shadowOffsetY: CGFloat { variant == .modal ? 16 : 0 }
+    private var shadowRadius: CGFloat { variant == .modal ? Theme.scaled(32) : 0 }
+    private var shadowOffsetY: CGFloat { variant == .modal ? Theme.scaled(16) : 0 }
 }
 
 #if DEBUG

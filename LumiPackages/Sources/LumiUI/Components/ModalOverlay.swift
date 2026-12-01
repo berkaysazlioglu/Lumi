@@ -21,7 +21,11 @@ struct ModalOverlay<Content: View>: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onDismiss)
                 .accessibilityHidden(true)
+            // VoiceOver gezinmesi dialogun içinde kalır; arkadaki kabuk
+            // (terminaller, paneller) modal açıkken okunmaz.
             content()
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
         }
         .onExitCommand(perform: onDismiss)
     }

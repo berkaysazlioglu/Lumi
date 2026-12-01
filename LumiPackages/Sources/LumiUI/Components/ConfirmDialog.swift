@@ -74,7 +74,8 @@ struct ConfirmDialog: View {
             Spacer(minLength: 0)
             LumiActionButton(title: cancel.title, kind: cancel.kind, action: cancel.perform)
                 .keyboardShortcut(.cancelAction)
-            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+            // Konum kimliği: iki eylem aynı başlığı taşısa da ForEach karışmaz.
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
                 if index == actions.count - 1 {
                     LumiActionButton(title: action.title, kind: action.kind, action: action.perform)
                         .keyboardShortcut(.defaultAction)

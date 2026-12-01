@@ -1,3 +1,4 @@
+import AppKit
 import LumiKit
 import SwiftUI
 
@@ -25,5 +26,15 @@ public extension Theme {
             return .system(size: size, weight: weight, design: .monospaced)
         }
         return .custom(LumiFonts.uiPostScriptName(for: weight), fixedSize: size)
+    }
+
+    /// `monoFont`'un AppKit karşılığı — `NSTextView` gibi SwiftUI dışı metin
+    /// yüzeyleri de seçili arayüz yüzünü kullansın (karar 63). Yalnız regular
+    /// ve bold ayrımı yapılır; kod alanlarının ihtiyacı budur.
+    static func monoNSFont(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        guard uiFontFamily == .jetBrainsMono, LumiFonts.isBundledUIFontAvailable else {
+            return .monospacedSystemFont(ofSize: size, weight: weight)
+        }
+        return LumiFonts.mono(size: size, weight: weight)
     }
 }

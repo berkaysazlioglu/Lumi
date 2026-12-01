@@ -60,8 +60,9 @@ private struct EdgeRevealZone: View {
 
     @State private var pendingTask: Task<Void, Never>?
 
-    /// Görünmez tetikleme şeridinin genişliği.
-    private static let triggerWidth: CGFloat = Theme.Spacing.md
+    /// Görünmez tetikleme şeridinin genişliği. `var`: `let` ilk erişimdeki
+    /// ölçekte donar (karar 61).
+    private static var triggerWidth: CGFloat { Theme.Spacing.md }
 
     private var edge: Edge { slot == .right ? .trailing : .leading }
 
@@ -106,12 +107,17 @@ private struct EdgeRevealZone: View {
         }
         guard !shell.layout.isSlotRevealed(slot), pendingTask == nil else { return }
         pendingTask = Task { @MainActor in
-            defer { pendingTask = nil }
+            // İptal edilen görev `pendingTask`'a DOKUNMAZ: iptalden sonra
+            // kurulmuş yeni bir görevin kaydını silerse o görev artık iptal
+            // edilemez ve fare kenardan çoktan çıkmışken panel açılır.
+            // Uyku bittikten sonra gelen iptal de aynı nedenle burada düşer.
             do {
                 try await Task.sleep(for: Theme.Motion.sidebarRevealDelay)
             } catch {
                 return
             }
+            guard !Task.isCancelled else { return }
+            pendingTask = nil
             shell.layout.setRevealed(slot, true)
         }
     }

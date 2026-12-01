@@ -82,7 +82,7 @@ struct PopoverMenu: View {
         case .section(let title):
             Text(title.uppercased())
                 .font(Theme.Typography.ui(.caption, weight: .semibold))
-                .tracking(0.6)
+                .tracking(Theme.Typography.sectionTracking)
                 .foregroundStyle(Theme.textMuted)
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.top, Theme.Spacing.sm)
@@ -145,11 +145,9 @@ private struct PopoverMenuRow: View {
             )
         )
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : Self.disabledOpacity)
+        .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
         .accessibilityAddTraits(trailingCheck == true ? .isSelected : [])
     }
-
-    private static let disabledOpacity = 0.4
 }
 
 /// Alt menü satırı: sağda chevron; hover ya da tık alt menüyü açar ve açıkken
@@ -194,7 +192,7 @@ private struct PopoverSubmenuRow: View {
             }
         }
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.4)
+        .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
         .popover(isPresented: $isOpen, arrowEdge: .trailing) {
             PopoverMenu(items: items, dismiss: dismiss)
         }

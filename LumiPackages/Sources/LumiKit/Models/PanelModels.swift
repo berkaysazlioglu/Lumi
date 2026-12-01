@@ -245,9 +245,12 @@ public struct PanelLayout: Equatable, Sendable {
     public func resizedWidth(_ width: Double, for slot: PanelSlot, containerWidth: Double?) -> Double {
         let range = Self.widthRange(for: slot)
         guard let containerWidth else { return Self.clamp(width, to: range) }
-        let others = Self.horizontalSlots
-            .filter { $0 != slot && isVisible($0) }
-            .reduce(0) { $0 + self.width(for: $1) }
+        // Diğer yuvalar EKRANDAKİ genişlikleriyle düşülür (dar pencerede
+        // `fittedWidths` onları daraltmış olabilir) — sürükleme başında kenar
+        // kalıcı değere zıplamasın.
+        let others = fittedWidths(containerWidth: containerWidth)
+            .filter { $0.key != slot }
+            .reduce(0) { $0 + $1.value }
         let upper = max(range.lowerBound, min(range.upperBound, containerWidth - others - Self.minContentWidth))
         return Self.clamp(width, to: range.lowerBound...upper)
     }
