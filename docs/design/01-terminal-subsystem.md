@@ -66,7 +66,7 @@ public final class PTYProcess: @unchecked Sendable {          // PTY/PTYProcess.
 | Parça | Yeri | Sorumluluk |
 |---|---|---|
 | `TerminalSession` | `Session/TerminalSession.swift` | Yaşam döngüsü + kablolama: bir `any PTYControlling`, io queue, `TerminalPipeline`, `TerminalPresentation` sahibi; `TerminalSessionDelegate` üzerinden manager'a status/title/stalled/exit/writeFailed/bell bildirir |
-| `TerminalPipeline` | `Session/TerminalPipeline.swift` | Byte pompasının io-queue yarısı: flow, decoder, OSC, semantik zinciri, inference, status makinesi, silence timer, coalescer, watchdog (`@unchecked Sendable`) |
+| `TerminalPipeline` | `Session/TerminalPipeline.swift` | Byte pompasının io-queue yarısı: flow, decoder, OSC, semantik zinciri, inference, status makinesi, coalescer, watchdog (`@unchecked Sendable`) |
 | `TerminalPresentation` | `Session/TerminalPresentation.swift` | Emülatör view'ına giden **tek** kanal: `feed(_:)`, `redrawFromBuffer()`, `setCursorStyle(_:)`, `setFont(_:)`; hücre boyutu değişince `onLayoutInvalidated` |
 | `TerminalSessionViewDelegate` | `Session/TerminalSessionViewDelegate.swift` | SwiftTerm `TerminalViewDelegate` uyumu (`send`/`sizeChanged`/`setTerminalTitle`/`bell`/`clipboardCopy`/`requestOpenLink`) ayrı bir extension'da |
 
@@ -95,7 +95,7 @@ Terminal başına:
     │           └─ StatusStateMachine / DecisionTracker (BURADA, io queue'da koşar)
     │                 └─ durum değişimi → hopToMain → metadata publish + Notifier
     │              (hook otoritesi bağlıyken — §3.5 — OSC yalnız başlık metnini sürer)
-    → CodexSilenceTimer.touch()              // 3 sn DispatchSourceTimer, aynı queue (hook'suzken)
+    │              (codex hint'inde OSC başlığı durumu hiç sürmez — karar 176)
     → OutputCoalescer.ingest(rawBytes)       // HAM byte — emülatör byte ister
          └─ flush koşulu: ilk byte'tan beri 16ms (yüzey görünmüyorsa 100ms)
             VEYA ≥ AdaptiveBatchBudget.threshold (default 128KB, §3.2)
@@ -153,7 +153,7 @@ Sinyalin UI'a yolu: `TerminalPipeline.onStallChange` → `TerminalSessionDelegat
 Claude Code / Codex, kurulu hook script'i üzerinden her yaşam döngüsü olayını Lumi'nin loopback sunucusuna POST eder ([02 §7.2](./02-services.md)). Olay `TerminalSessionManager.applyAgentHookEvent` → `TerminalSession.applyHookEvent` → **io queue'da** `TerminalPipeline.processHookEvent` yolunu izler; böylece OSC ile hook aynı serial kuyrukta sıralanır, yarışmaz.
 
 - `AgentHookStatusReducer` (`Status/`) saf çeviricidir: olay → `[AgentHookEffect]` (`working` / `turnEnded` / `sessionIdle` / `sessionEnded` / `decisionRequested` / `decisionResolved`). Model: **lider turn + çalışan alt ajan kadrosu**; ikisi de bitmeden `turnEnded` üretilmez. Pipeline etkileri `StatusStateMachine.onTitleChange(isWorking:)` / `reset()` ve `DecisionTracker` çağrılarına indirir — 6 durumlu makine ve odak varyantları değişmez.
-- İlk hook olayıyla `hookReducer.isBound` açılır: OSC title `isWorking`, OSC 9 izin kalıbı, Codex çıktı-sessizliği ve Enter sezgileri **durumu sürmez**; başlık metni akmaya devam eder. `SessionEnd` ve PTY exit otoriteyi bırakır (düz shell'e dönüş → sezgiler geri gelir).
+- İlk hook olayıyla `hookReducer.isBound` açılır: OSC title `isWorking` ve OSC 9 izin kalıbı **durumu sürmez**; başlık metni akmaya devam eder. Codex'in durumu hook'suzken de sezilmez (karar 176): çıktı sessizliği / Enter sezgileri kaldırıldı, codex hint'li terminalde başlık yalnız metindir, OSC 9 turn bildirimi yalnız kimliktir — Codex `SessionStart`'ı ilk turn'e ertelediği için boş Codex chat'i `idle` kalır. `SessionEnd` ve PTY exit otoriteyi bırakır (düz shell'e dönüş → sezgiler geri gelir).
 - `InterruptSettleTimer` (`Status/`, 0.5 s, injectable `OneShotScheduling`): bağlıyken `working` durumda tek başına ESC/Ctrl+C gelirse pencere açılır; hook gelmezse `reducer.inferInterrupt()` (kadro boşsa) turn'ü kapatır. Her hook olayı pencereyi iptal eder.
 - Sağlayıcı kimliği (`TerminalMeta.provider`) pipeline'dan `onProviderChange` ile çıkar: bağlıyken hook sağlayıcısı, değilken `ProviderInferencer` hint'i; yalnız gerçek değişim yayılır (`TerminalEvent.providerChanged`).
 - PTY env'i: `TerminalEnvironment.childEnvironment(hookEndpoint:terminalID:)` `LUMI_TERMINAL_ID` / `LUMI_AGENT_HOOK_PORT` / `LUMI_AGENT_HOOK_TOKEN` yazar; uç nokta yoksa miras kalan üçlü silinir (başka bir Lumi örneğinin portuna post edilmesin).
@@ -204,7 +204,7 @@ drag-drop path (ShellQuoting, karar 11)                              ┘
         │                          //    mouse-report biçimli diziler de düşürülür
         ▼
   ProviderInferencer.observeInput(...)        // ^claude / ^codex hint
-  \r içeriyorsa lastActivityAt; hint==codex ise statusMachine.onUserInput()
+  hook'lar bağlı + working iken Esc / Ctrl+C → InterruptSettleTimer (0.5 s)
         ▼
   ioQueue.async { pty.write(filtered) }       // terminal başına TEK serial queue = toplam sıra
 ```
@@ -253,12 +253,12 @@ Terminal alt sisteminin **tek** uygulama-seviyesi `NSEvent` monitörü budur (Fa
 
 Aşağıdakiler Electron sürümünden **birebir** taşınır:
 
-- **OSC parser semantiği:** `ESC ] cmd ; payload (BEL | ESC \)` (önce gelen sonlandırıcı); OSC 0/2 → title event (✳ U+2733 prefix = Claude idle/`isWorking=false`; `claude` kelime-sınırı → hint; boş title → karar yok; ilk karakter + boşluk strip paritesi); OSC 9 → `turn/task (complete|completed|done|finished)` regex'i ve `waiting for input` / `all idle` / `idle state` literalleri → `codexTurnComplete`; diğer tüm OSC kodları sessizce düşer; 4096-char partial cap; terminal kapanışında buffer temizliği. **Parite üstü ekleme:** `ClaudeSemantics` OSC 9'da "needs your permission" / `\bpermission\b` kalıbını `.permissionRequest` olarak yorumlar (turn-complete DEĞİL) ve zincirde codex'ten önce sınanır — prompt kuyruğu "karar bekliyor"da duraklar, "turn bitti"de akar (`DecisionTracker`).
-- **StatusStateMachine:** 6 durum; `focused × windowFocused` etkin odak; geçiş tablosu (onTitleChange/onOutputActivity/onOutputSilence-3sn/onUserInput/onFocus/onBlur/onWindowFocus/onWindowBlur/onExit/reset) ve "codex hint'i output'la asla düşürülmez" asimetrisi dahil birebir.
+- **OSC parser semantiği:** `ESC ] cmd ; payload (BEL | ESC \)` (önce gelen sonlandırıcı); OSC 0/2 → title event (✳ U+2733 prefix = Claude idle/`isWorking=false`; `claude` kelime-sınırı → hint; boş title → karar yok; ilk karakter + boşluk strip paritesi); OSC 9 → `turn/task (complete|completed|done|finished)` regex'i ve `waiting for input` / `all idle` / `idle state` literalleri → `codexTurnComplete` (karar 176'dan beri yalnız kimlik kanıtı); diğer tüm OSC kodları sessizce düşer; 4096-char partial cap; terminal kapanışında buffer temizliği. **Parite üstü ekleme:** `ClaudeSemantics` OSC 9'da "needs your permission" / `\bpermission\b` kalıbını `.permissionRequest` olarak yorumlar (turn-complete DEĞİL) ve zincirde codex'ten önce sınanır — prompt kuyruğu "karar bekliyor"da duraklar, "turn bitti"de akar (`DecisionTracker`).
+- **StatusStateMachine:** 6 durum; `focused × windowFocused` etkin odak; geçiş tablosu (onTitleChange/onFocus/onBlur/onWindowFocus/onWindowBlur/onExit/reset); Codex'in çıktı/Enter girdileri karar 176 ile kalktı.
 - **Provider inference:** input `^claude/^codex`, output `"openai codex"`/`"claude code"`, OSC kaynaklı hint'ler; codex silence heuristiği yalnız hint==codex iken aktif.
 - **Parite üstü — hook otoritesi (karar 45):** yukarıdaki üç madde yalnız hook bağlı DEĞİLKEN durumu sürer. Claude/Codex hook'u geldiği andan itibaren durumun kaynağı `AgentHookStatusReducer`'dır (§3.5); OSC başlığı yalnız görünen adı günceller. Electron/Orca'daki gibi "başlıktan tahmin" yerine "ajanın söylediği" geçerlidir.
 - **Exit-cleanup sırası (bug'a duyarlı — Faz 1.5'te fiilen uygulandı):**
-  1. io queue'da `TerminalPipeline.prepareForExit()`: watchdog durdur → silence timer iptal → decision tracker sıfırla → coalescer `flushNow()`.
+  1. io queue'da `TerminalPipeline.prepareForExit()`: watchdog durdur → kesme zamanlayıcısı iptal → decision tracker sıfırla → coalescer `flushNow()`.
   2. MainActor'a hop; `isTerminated = true` (oturum kayıttan düşmüş sayılır — bayat status push'u yapısal olarak imkânsız).
   3. io queue'da `TerminalPipeline.finishExit(code:)`: `silenceTimer.cancel()` → `oscParser.reset()` → `statusMachine.onExit(code:)`. **Delegate bildiriminden önce sıraya konur.**
   4. `TerminalSessionDelegate.session(_:didExitWithCode:)` → manager oturumu `sessions`'tan çıkarır, `focusedID`'yi temizler, `viewRegistry.unregister(id)` ve `TerminalEvent.exited(id, code:)` yayınlar.
@@ -279,7 +279,6 @@ Modül klasörleri sorumluluğa göre bölünmüştür: `PTY/`, `Parsing/`, `Flo
 |---|---|---|
 | `StatusStateMachine` | `Status/` | 6 durum, geçiş tablosu birebir; exit-sıralaması guard'ı dahil |
 | `DecisionTracker` | `Status/` | "karar bekleniyor" bayrağı (`.permissionRequest` ↔ turn-complete) |
-| `CodexSilenceTimer` | `Status/` | Injectable scheduler (`OneShotScheduling`); 3 sn; claude-hint'te iptal |
 | `AgentHookStatusReducer` | `Status/` | Hook olayı → etki listesi (karar 45): lider turn + alt ajan kadrosu, karar bayrağı, `SessionStart` kaynak allowlist'i, `background_tasks`, `inferInterrupt` |
 | `InterruptSettleTimer` | `Status/` | ESC/Ctrl+C sonrası 0.5 s hook bekleme penceresi; `isInterruptKeystroke` |
 | `OSCStreamParser` | `Parsing/` | Yalnız `OSCRawEvent(code:payload:)`; 4096-char cap; BEL/ST önceliği; `reset()` |

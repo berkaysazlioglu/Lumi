@@ -15,6 +15,7 @@ struct OSCTitleEvent: Equatable {
 }
 
 enum OSCNotificationKind: Equatable {
+    /// Codex OSC 9 turn bildirimi — yalnız kimlik kanıtı (karar 176).
     case codexTurnComplete
     /// Claude bir araç/komut için izin bekliyor (OSC 9 "needs your permission").
     /// "Bekliyor" değil "karar bekliyor" sinyalidir — kuyruk buna duraklar.

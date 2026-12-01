@@ -15,8 +15,7 @@ final class TerminalSurfaceStateTests: XCTestCase {
         let coalescerScheduler = TestScheduler()
         let pipeline = TerminalPipeline(
             queue: queue,
-            coalescerScheduler: coalescerScheduler,
-            silenceScheduler: TestScheduler()
+            coalescerScheduler: coalescerScheduler
         )
         return (pipeline, coalescerScheduler)
     }

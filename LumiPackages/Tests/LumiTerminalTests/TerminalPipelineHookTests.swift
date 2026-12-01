@@ -9,19 +9,17 @@ final class TerminalPipelineHookTests: XCTestCase {
     private let terminal = TerminalID()
 
     private func makePipeline(initialProvider: AgentProvider? = nil) -> (
-        pipeline: TerminalPipeline, silence: TestScheduler, interrupt: TestScheduler
+        pipeline: TerminalPipeline, interrupt: TestScheduler
     ) {
         let queue = DispatchQueue(label: "lumi.test.pipeline.hooks.\(UUID().uuidString)")
-        let silence = TestScheduler()
         let interrupt = TestScheduler()
         let pipeline = TerminalPipeline(
             queue: queue,
             coalescerScheduler: TestScheduler(),
-            silenceScheduler: silence,
             interruptScheduler: interrupt,
             initialProvider: initialProvider
         )
-        return (pipeline, silence, interrupt)
+        return (pipeline, interrupt)
     }
 
     private func hook(
@@ -33,7 +31,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     // MARK: - Hook → durum
 
     func testHookTurnDrivesWorkingThenWaiting() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         XCTAssertEqual(pipeline.statusMachine.status, .working)
         pipeline.processHookEvent(hook(.stop))
@@ -41,7 +39,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testSessionStartResetsToIdle() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         pipeline.processHookEvent(hook(.stop))
         pipeline.processHookEvent(AgentHookEvent(provider: .claude, terminalID: terminal, kind: .sessionStart, source: "startup"))
@@ -49,7 +47,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testPermissionRequestRaisesDecisionFlagWithoutChangingStatus() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         pipeline.processHookEvent(hook(.permissionRequest, toolName: "Bash"))
         XCTAssertTrue(pipeline.decisionTracker.isAwaitingDecision)
@@ -61,7 +59,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     // MARK: - Otorite: OSC susar
 
     func testOSCTitleNoLongerDrivesStatusOnceBound() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         XCTAssertEqual(pipeline.statusMachine.status, .working)
 
@@ -76,27 +74,56 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testOSCPermissionNotificationIsIgnoredOnceBound() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         _ = pipeline.processOutput(Data("\u{1B}]9;Claude needs your permission\u{07}".utf8))
         XCTAssertFalse(pipeline.decisionTracker.isAwaitingDecision)
     }
 
-    func testCodexSilenceHeuristicIsIgnoredOnceBound() {
-        let (pipeline, silence, _) = makePipeline(initialProvider: .codex)
+    // MARK: - Codex: durum yalnız hook'tan (karar 176)
+
+    /// Hiç prompt yazılmamış Codex chat'i: hook yok (Codex `SessionStart`'ı
+    /// ilk turn'e erteler). Çizim, başlık, odak gidip gelmesi ve Enter kartı
+    /// "bitti, görülmedi"ye çekmez — eskiden her yeniden çizim bir bildirimdi.
+    func testEmptyCodexChatStaysIdleThroughRedrawsAndFocusChanges() {
+        let (pipeline, _) = makePipeline(initialProvider: .codex)
+        let statuses = Recorder<TerminalStatus>()
+        pipeline.onStatusChange = { statuses.append($0) }
+
+        for _ in 0..<3 {
+            _ = pipeline.processOutput(Data("\u{1B}[?25l redraw \u{1B}]0;codex\u{07}".utf8))
+            pipeline.setTabFocused(true)
+            _ = pipeline.processOutput(Data("focus redraw".utf8))
+            pipeline.setTabFocused(false)
+        }
+        _ = pipeline.processInput(Data("\r".utf8))
+
+        XCTAssertEqual(pipeline.statusMachine.status, .idle)
+        XCTAssertTrue(statuses.values.isEmpty, "boş Codex chat'i durum aldı: \(statuses.values)")
+    }
+
+    /// Bitmiş ve görülmüş Codex turn'ü, yeni bir `UserPromptSubmit` gelene
+    /// kadar görülmüş kalır: çıktı, başlık ve Enter onu yeniden "görülmedi"ye
+    /// (dolayısıyla yeni bildirime) çevirmez.
+    func testSeenCodexTurnIsNotRearmedByOutput() {
+        let (pipeline, _) = makePipeline(initialProvider: .codex)
         pipeline.processHookEvent(hook(.userPromptSubmit, provider: .codex))
         pipeline.processHookEvent(hook(.stop, provider: .codex))
         XCTAssertEqual(pipeline.statusMachine.status, .waitingUnseen)
+        pipeline.setTabFocused(true)
+        pipeline.setTabFocused(false)
+        XCTAssertEqual(pipeline.statusMachine.status, .waitingSeen)
 
-        _ = pipeline.processOutput(Data("some output".utf8))
-        XCTAssertEqual(pipeline.statusMachine.status, .waitingUnseen, "çıktı aktivitesi working'e çekmemeli")
-        XCTAssertFalse(silence.isScheduled, "silence timer'a dokunulmamalı")
+        _ = pipeline.processOutput(Data("redraw \u{1B}]0;\u{280B} codex\u{07}".utf8))
         _ = pipeline.processInput(Data("\r".utf8))
-        XCTAssertEqual(pipeline.statusMachine.status, .waitingUnseen, "Enter sezgisi de susar")
+
+        XCTAssertEqual(pipeline.statusMachine.status, .waitingSeen)
+        pipeline.processHookEvent(hook(.userPromptSubmit, provider: .codex))
+        XCTAssertEqual(pipeline.statusMachine.status, .working, "yeni turn yalnız hook'la başlar")
     }
 
     func testHeuristicsResumeAfterSessionEnd() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         pipeline.processHookEvent(hook(.sessionEnd))
         XCTAssertEqual(pipeline.statusMachine.status, .idle)
@@ -109,7 +136,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     // MARK: - Kesme çıkarımı
 
     func testEscapeWhileWorkingSchedulesInterruptAndSettlesToWaiting() {
-        let (pipeline, _, interrupt) = makePipeline()
+        let (pipeline, interrupt) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
 
         _ = pipeline.processInput(Data([0x1B]))
@@ -121,7 +148,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testCtrlCSchedulesInterruptButArrowKeysDoNot() {
-        let (pipeline, _, interrupt) = makePipeline()
+        let (pipeline, interrupt) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
 
         _ = pipeline.processInput(Data("\u{1B}[A".utf8))
@@ -131,7 +158,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testHookArrivalCancelsPendingInterruptInference() {
-        let (pipeline, _, interrupt) = makePipeline()
+        let (pipeline, interrupt) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         _ = pipeline.processInput(Data([0x1B]))
         XCTAssertTrue(interrupt.isScheduled)
@@ -142,7 +169,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testEscapeIsNotAnInterruptWhenUnboundOrNotWorking() {
-        let (pipeline, _, interrupt) = makePipeline()
+        let (pipeline, interrupt) = makePipeline()
         _ = pipeline.processInput(Data([0x1B]))
         XCTAssertFalse(interrupt.isScheduled, "hook yokken çıkarım yok")
 
@@ -155,7 +182,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     /// Final review: kesme çıkarımı etki ürettiğinde ayrık `onInterruptInferred`
     /// sinyali doğar — ve non-working status'ten SONRA (tüketiciler önce status'ü görür).
     func testInferredInterruptSignalsAfterStatusChange() {
-        let (pipeline, _, interrupt) = makePipeline()
+        let (pipeline, interrupt) = makePipeline()
         let log = Recorder<String>()
         pipeline.onStatusChange = { log.append("status:\($0.rawValue)") }
         pipeline.onInterruptInferred = { log.append("interrupt") }
@@ -173,7 +200,7 @@ final class TerminalPipelineHookTests: XCTestCase {
 
     /// Çıkarım etki üretmezse (çalışan alt ajan var) sinyal yok.
     func testNoInterruptSignalWhenInferenceProducesNoEffects() {
-        let (pipeline, _, interrupt) = makePipeline()
+        let (pipeline, interrupt) = makePipeline()
         let signals = Recorder<Bool>()
         pipeline.onInterruptInferred = { signals.append(true) }
         pipeline.processHookEvent(hook(.userPromptSubmit))
@@ -189,7 +216,7 @@ final class TerminalPipelineHookTests: XCTestCase {
 
     /// Lider turn bitmişken (status working değil) zamanlayıcı ateşlenirse sinyal yok.
     func testNoInterruptSignalWhenNotWorking() {
-        let (pipeline, _, interrupt) = makePipeline()
+        let (pipeline, interrupt) = makePipeline()
         let signals = Recorder<Bool>()
         pipeline.onInterruptInferred = { signals.append(true) }
         pipeline.processHookEvent(hook(.userPromptSubmit))
@@ -202,7 +229,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     // MARK: - Sağlayıcı kimliği
 
     func testProviderIsReportedFromHookAndClearedOnSessionEnd() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         let providers = Recorder<AgentProvider?>()
         pipeline.onProviderChange = { providers.append($0) }
 
@@ -214,7 +241,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testProviderIsInferredFromTypedCommandBeforeAnyHook() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         let providers = Recorder<AgentProvider?>()
         pipeline.onProviderChange = { providers.append($0) }
 
@@ -223,7 +250,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testInitialProviderIsNotReReported() {
-        let (pipeline, _, _) = makePipeline(initialProvider: .claude)
+        let (pipeline, _) = makePipeline(initialProvider: .claude)
         let providers = Recorder<AgentProvider?>()
         pipeline.onProviderChange = { providers.append($0) }
 
@@ -233,7 +260,7 @@ final class TerminalPipelineHookTests: XCTestCase {
     }
 
     func testFinishExitResetsHookAuthority() {
-        let (pipeline, _, _) = makePipeline()
+        let (pipeline, _) = makePipeline()
         pipeline.processHookEvent(hook(.userPromptSubmit))
         pipeline.finishExit(code: 0)
         XCTAssertFalse(pipeline.hookReducer.isBound)

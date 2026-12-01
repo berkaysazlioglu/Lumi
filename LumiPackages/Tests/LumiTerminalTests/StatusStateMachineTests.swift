@@ -97,34 +97,6 @@ final class StatusStateMachineTests: XCTestCase {
         XCTAssertEqual(machine.status, .waitingFocused)
     }
 
-    func testUserInputResumesWorkFromWaiting() {
-        machine.onTitleChange(isWorking: true)
-        machine.onTitleChange(isWorking: false)
-        machine.onUserInput()
-        XCTAssertEqual(machine.status, .working)
-    }
-
-    func testUserInputIgnoredFromIdleAndError() {
-        machine.onUserInput()
-        XCTAssertEqual(machine.status, .idle)
-        machine.onExit(code: 3)
-        machine.onUserInput()
-        XCTAssertEqual(machine.status, .error)
-    }
-
-    func testOutputActivityStartsWork() {
-        machine.onOutputActivity()
-        XCTAssertEqual(machine.status, .working)
-    }
-
-    func testOutputSilenceOnlyFromWorking() {
-        machine.onOutputSilence()
-        XCTAssertEqual(machine.status, .idle)
-        machine.onOutputActivity()
-        machine.onOutputSilence()
-        XCTAssertEqual(machine.status, .waitingUnseen)
-    }
-
     func testExitCodes() {
         machine.onTitleChange(isWorking: true)
         machine.onExit(code: 0)
@@ -137,7 +109,6 @@ final class StatusStateMachineTests: XCTestCase {
     func testSameStateTransitionDoesNotFireCallback() {
         machine.onTitleChange(isWorking: true)
         machine.onTitleChange(isWorking: true)
-        machine.onOutputActivity()
         XCTAssertEqual(changes, [.working])
     }
 

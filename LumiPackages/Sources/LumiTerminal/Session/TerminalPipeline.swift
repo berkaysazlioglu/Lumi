@@ -8,9 +8,13 @@ import LumiKit
 /// tüketici (TerminalSession) main'e kendisi sıçrar.
 ///
 /// Durum otoritesi (karar 45): ajan hook olayları (`processHookEvent`) geldiği
-/// andan itibaren `hookReducer.isBound` açılır ve OSC başlığı / Codex çıktı
-/// sessizliği / Enter sezgileri durumu SÜRMEZ — yalnız başlık metnini günceller.
-/// Hook yoksa (düz shell, hook kurulamamış) eski sezgisel yol aynen çalışır.
+/// andan itibaren `hookReducer.isBound` açılır ve OSC başlığı durumu SÜRMEZ —
+/// yalnız başlık metnini günceller. Hook yoksa Claude başlık sezgisiyle sürülür.
+///
+/// Codex'in durumu YALNIZ hook'lardan gelir (karar 176, Orca paritesi): çıktı
+/// sessizliği / Enter / başlık sezgisi yoktur. Codex `SessionStart`'ı ilk
+/// turn'e kadar ertelediği için boş bir Codex chat'i hook almaz; sezgi orada
+/// her yeniden çizimi "çalıştı → bitti" sayıp durmadan bildirim doğuruyordu.
 final class TerminalPipeline: @unchecked Sendable {
     let flow: FlowController
     let statusMachine = StatusStateMachine()
@@ -27,7 +31,6 @@ final class TerminalPipeline: @unchecked Sendable {
     private var inferencer = ProviderInferencer()
     private var inputFilter = PTYInputFilter()
     private let coalescer: OutputCoalescer
-    private let silenceTimer: CodexSilenceTimer
     /// Esc/Ctrl+C sonrası hook gelmezse kesme çıkarımı (Orca
     /// `AGENT_INTERRUPT_SETTLE_MS`).
     private let interruptTimer: InterruptSettleTimer
@@ -55,13 +58,12 @@ final class TerminalPipeline: @unchecked Sendable {
     var onKittyImageFile: (@Sendable (KittyImageFile) -> Void)?
 
     /// Scheduler'lar enjekte edilebilir (varsayılan = io queue üzerinde gerçek
-    /// dispatch timer'ı): orkestrasyon testleri 16 ms / 3 sn beklemeden,
+    /// dispatch timer'ı): orkestrasyon testleri 16 ms / 0,5 sn beklemeden,
     /// deterministik olarak koşar (design/01 §7 "öncelikli test hedefleri").
     init(
         queue: DispatchQueue,
         flow: FlowController = FlowController(),
         coalescerScheduler: OneShotScheduling? = nil,
-        silenceScheduler: OneShotScheduling? = nil,
         interruptScheduler: OneShotScheduling? = nil,
         semantics: [any OSCSemantics] = OSCSemanticsDefaults.all,
         watchdogHeartbeat: (any HeartbeatScheduling)? = nil,
@@ -75,9 +77,6 @@ final class TerminalPipeline: @unchecked Sendable {
             scheduler: coalescerScheduler ?? DispatchOneShotScheduler(queue: queue)
         )
         self.coalescer = coalescer
-        self.silenceTimer = CodexSilenceTimer(
-            scheduler: silenceScheduler ?? DispatchOneShotScheduler(queue: queue)
-        )
         self.interruptTimer = InterruptSettleTimer(
             scheduler: interruptScheduler ?? DispatchOneShotScheduler(queue: queue)
         )
@@ -93,9 +92,6 @@ final class TerminalPipeline: @unchecked Sendable {
 
         coalescer.onFlush = { [weak self] data in
             self?.onFlushBatch?(data)
-        }
-        silenceTimer.onSilence = { [weak self] in
-            self?.statusMachine.onOutputSilence()
         }
         interruptTimer.onSettle = { [weak self] in
             self?.settleInterrupt()
@@ -122,20 +118,12 @@ final class TerminalPipeline: @unchecked Sendable {
         let text = decoder.decode(data)
         if !text.isEmpty {
             inferencer.observeOutput(text)
-            var sawTurnComplete = false
             for raw in oscParser.feed(text) {
                 let events = semantics.interpret(raw, hint: inferencer.hint)
                 OSCTracer.trace(raw: raw, events: events)
                 for event in events {
-                    handle(event, sawTurnComplete: &sawTurnComplete)
+                    handle(event)
                 }
-            }
-            // Codex fallback: turn-complete görülen chunk'ta timer resetlenmez ve
-            // aktivite işlenmez — aksi halde "bitti" sinyali anında geri alınırdı.
-            // Hook otoritesi varken sezgi tamamen susar.
-            if inferencer.hint == .codex, !sawTurnComplete, !hookReducer.isBound {
-                statusMachine.onOutputActivity()
-                silenceTimer.touch()
             }
             reportProviderIfChanged()
         }
@@ -143,41 +131,32 @@ final class TerminalPipeline: @unchecked Sendable {
         return directive == .suspend ? .suspend : .proceed
     }
 
-    private func handle(_ event: OSCEvent, sawTurnComplete: inout Bool) {
+    private func handle(_ event: OSCEvent) {
         switch event {
         case .title(let title):
             if let hint = title.providerHint {
-                applyHint(hint)
+                inferencer.applyOSCHint(hint)
             }
             if let display = title.displayTitle {
                 onDisplayTitle?(display)
             }
-            guard !hookReducer.isBound, let isWorking = title.isWorking else { return }
+            // Codex başlığı (karar 176) iş durumunu taşımaz: ✳ olmayan her
+            // başlık "çalışıyor" sayılırdı — durum yalnız hook'tan gelir.
+            guard !hookReducer.isBound, inferencer.hint != .codex,
+                  let isWorking = title.isWorking else { return }
             statusMachine.onTitleChange(isWorking: isWorking)
             // Çalışmaya dönüş izin promptunun kapandığını gösterir.
             if isWorking { decisionTracker.onWorking() }
         case .notification(let kind):
             switch kind {
             case .codexTurnComplete:
-                sawTurnComplete = true
-                applyHint(.codex)
-                silenceTimer.cancel()
-                guard !hookReducer.isBound else { return }
-                statusMachine.onTitleChange(isWorking: false)
+                // Yalnız kimlik (karar 176): Codex'in durumu hook'lardan gelir.
+                inferencer.applyOSCHint(.codex)
             case .permissionRequest:
                 // "Karar bekliyor" — status'e dokunma; yalnız ayrı sinyali kaldır.
                 guard !hookReducer.isBound else { return }
                 decisionTracker.onPermissionRequest()
             }
-        }
-    }
-
-    /// Hint claude'a dönerse codex silence timer'ı iptal edilir:
-    /// Claude tamamen title-tabanlıdır, timer'a gerek yoktur.
-    private func applyHint(_ hint: AgentHint) {
-        inferencer.applyOSCHint(hint)
-        if inferencer.hint == .claude {
-            silenceTimer.cancel()
         }
     }
 
@@ -187,7 +166,6 @@ final class TerminalPipeline: @unchecked Sendable {
     /// kesme çıkarımı iptal olur — gerçek sinyal geldi.
     func processHookEvent(_ event: AgentHookEvent) {
         interruptTimer.cancel()
-        silenceTimer.cancel()
         let effects = hookReducer.reduce(event)
         apply(effects)
         if case .sessionEnd = event.kind {
@@ -237,7 +215,7 @@ final class TerminalPipeline: @unchecked Sendable {
 
     // MARK: - Yazma yolu
 
-    /// Filtre → inference → \r etkisi. Dönen veri PTY'ye yazılacak veridir;
+    /// Filtre → inference → kesme çıkarımı. Dönen veri PTY'ye yazılacak veridir;
     /// boşsa yazım atlanır (filtre her şeyi söktüyse).
     func processInput(_ data: Data) -> Data {
         InputTracer.trace("write/pre-filter", data)
@@ -246,12 +224,9 @@ final class TerminalPipeline: @unchecked Sendable {
         guard !filtered.isEmpty else { return filtered }
         let text = String(decoding: filtered, as: UTF8.self)
         inferencer.observeInput(text)
-        if hookReducer.isBound {
-            if statusMachine.status == .working, InterruptSettleTimer.isInterruptKeystroke(filtered) {
-                interruptTimer.touch()
-            }
-        } else if text.contains("\r"), inferencer.hint == .codex {
-            statusMachine.onUserInput()
+        if hookReducer.isBound, statusMachine.status == .working,
+           InterruptSettleTimer.isInterruptKeystroke(filtered) {
+            interruptTimer.touch()
         }
         reportProviderIfChanged()
         return filtered
@@ -289,7 +264,6 @@ final class TerminalPipeline: @unchecked Sendable {
     /// kayıttan düşmüş terminale stale status push edilmez.
     func prepareForExit() {
         watchdog.stop()
-        silenceTimer.cancel()
         interruptTimer.cancel()
         decisionTracker.reset()
         coalescer.flushNow()
@@ -301,7 +275,6 @@ final class TerminalPipeline: @unchecked Sendable {
     /// süzülür — bayat push Electron paritesinde de yoktur.
     func finishExit(code: Int32) {
         watchdog.stop()
-        silenceTimer.cancel()
         interruptTimer.cancel()
         oscParser.reset()
         kittyFiles.reset()
