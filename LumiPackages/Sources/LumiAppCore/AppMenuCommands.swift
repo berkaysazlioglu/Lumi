@@ -17,7 +17,6 @@ enum AppMenuCommands {
         openAbout: @escaping () -> Void,
         checkForUpdates: @escaping () -> Void,
         closeActiveProject: @escaping () -> Void,
-        toggleOrchestrator: @escaping () -> Void,
         spawnTerminal: @escaping (TerminalScope, _ command: String?) -> Void,
         newRemoteTerminal: @escaping () -> Bool = { false },
         closeRemoteTerminal: @escaping () -> Bool = { false },
@@ -62,9 +61,6 @@ enum AppMenuCommands {
         dispatcher.register(.openRepoSelector) {
             shared.dialogs.isRepoSelectorOpen = true
         }
-        // Karar 124: panel/popup kuralı `OrchestratorPresentation`'da; store
-        // `SharedStores`'ta olmadığı için aksiyon dışarıdan enjekte edilir.
-        dispatcher.register(.toggleOrchestrator, toggleOrchestrator)
         // Karar 103: terminal gezinmesi aktif YÜZEYE vurur — repo route'unda
         // o checkout, All Terminals'ta o görünümün kart sırası.
         dispatcher.register(.focusNextTerminal) {
@@ -106,7 +102,7 @@ enum AppMenuCommands {
 
     /// Karar 144: ⌘F / ⌘G / ⇧⌘G aktif terminal YÜZEYİNİN seçili terminaline
     /// vurur (⌃⌘M ile aynı hedef). Store `SharedStores`'ta olmadığı için
-    /// dışarıdan enjekte edilir (`toggleOrchestrator` deseni).
+    /// dışarıdan enjekte edilir (`closeActiveProject` deseni).
     private static func registerTerminalSearch(
         in dispatcher: MenuActionDispatcher,
         shared: SharedStores,

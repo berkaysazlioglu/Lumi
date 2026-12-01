@@ -7,7 +7,7 @@ import LumiKit
 /// `SettingsStore.apply`'da toplanır — yan etkiler (menü, hook, gösterge…)
 /// arayüzden yapılan değişiklikle aynı yoldan tetiklenir.
 @MainActor
-public final class LumiSettingsToolbox: OrchestratorToolHandling {
+public final class LumiSettingsToolbox: MCPToolHandling {
     private let settings: SettingsStore
     private let layout: LayoutStore
     private let usageStores: @MainActor () -> [AgentProvider: UsageStore]
@@ -25,7 +25,7 @@ public final class LumiSettingsToolbox: OrchestratorToolHandling {
         self.deepSeekBalance = deepSeekBalance
     }
 
-    public func call(name: String, arguments: Data) async -> OrchestratorToolResult {
+    public func call(name: String, arguments: Data) async -> MCPToolResult {
         let args = LumiToolSupport.arguments(arguments)
         switch name {
         case LumiSettingsTools.getSettings: return getSettings()
@@ -37,12 +37,12 @@ public final class LumiSettingsToolbox: OrchestratorToolHandling {
 
     // MARK: - get_settings / update_settings
 
-    private func getSettings() -> OrchestratorToolResult {
+    private func getSettings() -> MCPToolResult {
         var rows: [String: Any] = [:]
         for setting in LumiSetting.all {
             rows[setting.key] = ["value": read(setting), "accepts": setting.kind.accepts]
         }
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(["settings": rows]))
+        return MCPToolResult(text: LumiToolFormat.json(["settings": rows]))
     }
 
     private func read(_ setting: LumiSetting) -> Any {
@@ -52,7 +52,7 @@ public final class LumiSettingsToolbox: OrchestratorToolHandling {
         }
     }
 
-    private func updateSettings(_ args: [String: Any]) -> OrchestratorToolResult {
+    private func updateSettings(_ args: [String: Any]) -> MCPToolResult {
         guard let patch = args["settings"] as? [String: Any], !patch.isEmpty else {
             return .failure("settings is required: an object of key → value. See get_settings.")
         }
@@ -65,7 +65,7 @@ public final class LumiSettingsToolbox: OrchestratorToolHandling {
                 continue
             }
             guard let value = setting.kind.validated(patch[key] as Any) else {
-                problems.append("\(key): expected \(OrchestratorToolFormat.inline(setting.kind.accepts))")
+                problems.append("\(key): expected \(LumiToolFormat.inline(setting.kind.accepts))")
                 continue
             }
             changes.append((setting, value))
@@ -74,8 +74,8 @@ public final class LumiSettingsToolbox: OrchestratorToolHandling {
             return .failure("Nothing was changed. " + problems.joined(separator: "; ") + ".")
         }
         apply(changes)
-        let summary = changes.map { "\($0.setting.key) = \(OrchestratorToolFormat.inline(read($0.setting)))" }
-        return OrchestratorToolResult(text: "Updated: " + summary.joined(separator: ", ") + ".")
+        let summary = changes.map { "\($0.setting.key) = \(LumiToolFormat.inline(read($0.setting)))" }
+        return MCPToolResult(text: "Updated: " + summary.joined(separator: ", ") + ".")
     }
 
     private func apply(_ changes: [(setting: LumiSetting, value: LumiSettingValue)]) {
@@ -98,7 +98,7 @@ public final class LumiSettingsToolbox: OrchestratorToolHandling {
 
     // MARK: - get_usage
 
-    private func getUsage(_ args: [String: Any]) async -> OrchestratorToolResult {
+    private func getUsage(_ args: [String: Any]) async -> MCPToolResult {
         let stores = usageStores()
         let balance = deepSeekBalance()
         if args["refresh"] as? Bool == true {
@@ -111,7 +111,7 @@ public final class LumiSettingsToolbox: OrchestratorToolHandling {
             payload[provider.rawValue] = Self.usage(store)
         }
         if let balance { payload["deepseek"] = Self.balance(balance) }
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(payload))
+        return MCPToolResult(text: LumiToolFormat.json(payload))
     }
 
     private static func usage(_ store: UsageStore) -> [String: Any] {

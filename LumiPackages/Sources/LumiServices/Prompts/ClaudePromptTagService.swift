@@ -3,7 +3,7 @@ import LumiKit
 
 /// Prompt'ları `claude -p --model haiku` ile sınıflandırır (karar 152).
 ///
-/// Özet servisinin (karar 114) deseni: binary `BinaryLocating` ile çözülür,
+/// Commit mesajı servisinin (karar 47) deseni: binary `BinaryLocating` ile çözülür,
 /// girdi stdin'den gider, araçsız tek tur, kullanıcı ayarları ve Lumi hook'ları
 /// yüklenmez (`--setting-sources ""` — yoksa bu çağrının kendisi de yakalanırdı),
 /// oturum kaydedilmez. Claude Code'un kendi oturumunu kullandığı için

@@ -39,8 +39,6 @@ public enum ShellToolbarItems {
         /// DeepSeek bakiyesi (karar 75) — sağlayıcı göstergelerinden sonra,
         /// focus mode'dan önce.
         public static let deepSeekBalance = 50
-        /// Orchestrator (karar 114) — global kontrollerin başında.
-        public static let orchestrator = 90
         public static let focusMode = 100
         public static let panelToggleBottom = 105
         public static let panelToggleRight = 110
@@ -65,8 +63,6 @@ public enum ShellToolbarItems {
         public let order: Int
     }
 
-    /// `.innerRight` bilerek yoktur (karar 124): o yuvanın toggle'ı
-    /// orchestrator'ın kendi top bar butonudur (⌘J).
     public static let slotPresentations: [PanelSlot: SlotPresentation] = [
         .left: SlotPresentation(
             icon: "sidebar.left",
@@ -168,7 +164,6 @@ private extension PanelSlot {
         case .left: return "Left"
         case .right: return "Right"
         case .bottom: return "Bottom"
-        case .innerRight: return "Orchestrator"
         }
     }
 }

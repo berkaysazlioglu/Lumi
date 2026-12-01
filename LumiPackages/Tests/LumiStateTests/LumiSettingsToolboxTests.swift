@@ -28,11 +28,11 @@ final class LumiSettingsToolboxTests: XCTestCase {
         )
     }
 
-    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> OrchestratorToolResult {
+    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> MCPToolResult {
         await toolbox.call(name: tool, arguments: try! JSONSerialization.data(withJSONObject: args))
     }
 
-    private func object(_ result: OrchestratorToolResult) throws -> [String: Any] {
+    private func object(_ result: MCPToolResult) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any], result.text)
     }
 

@@ -5,7 +5,7 @@ import LumiKit
 /// çağrılarını controller servisine çevirir. Onay kapısı Claude Code'un kendi
 /// araç izni sorusudur; Lumi ayrıca sormaz.
 @MainActor
-public final class RemoteMCPToolbox: OrchestratorToolHandling {
+public final class RemoteMCPToolbox: MCPToolHandling {
     static let defaultMessageLimit = 20
     static let defaultScreenLines = 80
     static let maxLimit = 200
@@ -18,7 +18,7 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
         self.controller = controller
     }
 
-    public func call(name: String, arguments: Data) async -> OrchestratorToolResult {
+    public func call(name: String, arguments: Data) async -> MCPToolResult {
         let args = (try? JSONSerialization.jsonObject(with: arguments)) as? [String: Any] ?? [:]
         do {
             switch name {
@@ -42,26 +42,26 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
 
     // MARK: - Araçlar
 
-    private func listHubs() -> OrchestratorToolResult {
+    private func listHubs() -> MCPToolResult {
         guard controller.directoryState == .connected || !controller.hubs.isEmpty else {
             return .failure("This Mac is not on a Lumi network (Lumi ▸ Remote ▸ Network), or the relay is unreachable.")
         }
         let hubs = controller.hubs.map { hub -> [String: Any] in
             ["name": hub.name, "id": hub.id, "online": hub.isOnline, "connection": Self.describe(controller.linkState(hub.id))]
         }
-        return OrchestratorToolResult(text: Self.json(["hubs": hubs]))
+        return MCPToolResult(text: Self.json(["hubs": hubs]))
     }
 
-    private func connectHub(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func connectHub(_ args: [String: Any]) async throws -> MCPToolResult {
         let hub = try resolveHub(args)
-        if controller.linkState(hub.id) == .connected { return OrchestratorToolResult(text: "Already connected to \(hub.name).") }
+        if controller.linkState(hub.id) == .connected { return MCPToolResult(text: "Already connected to \(hub.name).") }
         let password = (args["password"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         await controller.connect(hubId: hub.id, password: password, remember: false)
         let deadline = ContinuousClock.now + Self.connectTimeout
         while ContinuousClock.now < deadline {
             switch controller.linkState(hub.id) {
             case .connected:
-                return OrchestratorToolResult(text: "Connected to \(hub.name).")
+                return MCPToolResult(text: "Connected to \(hub.name).")
             case .rejected(let reason):
                 if reason == "password_required" {
                     return .failure("password required: ask the user for \(hub.name)'s Lumi hub password.")
@@ -76,7 +76,7 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
         return .failure("Timed out connecting to \(hub.name).")
     }
 
-    private func listTerminals(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func listTerminals(_ args: [String: Any]) throws -> MCPToolResult {
         let hub = try connectedHub(args)
         let snapshot = controller.snapshot(hub.id) ?? RemoteHubSnapshot()
         var projects: [[String: Any]] = []
@@ -93,34 +93,34 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
         let others = snapshot.others.map { group -> [String: Any] in
             ["directory": group.path, "terminals": group.agentIds.compactMap { terminalRow($0, in: snapshot) }]
         }
-        return OrchestratorToolResult(text: Self.json(["hub": hub.name, "projects": projects, "other": others]))
+        return MCPToolResult(text: Self.json(["hub": hub.name, "projects": projects, "other": others]))
     }
 
-    private func readTerminal(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func readTerminal(_ args: [String: Any]) async throws -> MCPToolResult {
         let hub = try connectedHub(args)
         let session = try resolveTerminal(args, hub: hub)
         let header = "\(hub.name) / \(session.repoName) / \(Self.title(session)) — \(Self.status(session))"
         switch try await controller.readTerminal(hubId: hub.id, sessionId: session.id) {
         case .transcript(let messages):
             let limit = Self.limit(args["limit"], default: Self.defaultMessageLimit)
-            return OrchestratorToolResult(text: header + "\n\n" + RemoteMCPFormat.transcript(messages, limit: limit))
+            return MCPToolResult(text: header + "\n\n" + RemoteMCPFormat.transcript(messages, limit: limit))
         case .screen(let text):
             let limit = Self.limit(args["limit"], default: Self.defaultScreenLines)
             let tail = RemoteMCPFormat.screenTail(text, lines: limit)
-            return OrchestratorToolResult(text: header + "\n\nLast screen lines:\n" + (tail.isEmpty ? "(screen is empty)" : tail))
+            return MCPToolResult(text: header + "\n\nLast screen lines:\n" + (tail.isEmpty ? "(screen is empty)" : tail))
         }
     }
 
-    private func sendToTerminal(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func sendToTerminal(_ args: [String: Any]) async throws -> MCPToolResult {
         let hub = try connectedHub(args)
         let session = try resolveTerminal(args, hub: hub)
         guard let text = args["text"] as? String, !text.isEmpty else { throw ToolFailure("text is required.") }
         let submit = args["submit"] as? Bool ?? true
         try await controller.sendText(hubId: hub.id, sessionId: session.id, text: text, submit: submit)
-        return OrchestratorToolResult(text: "Sent to \(Self.title(session)) on \(hub.name)\(submit ? " and pressed Enter" : "").")
+        return MCPToolResult(text: "Sent to \(Self.title(session)) on \(hub.name)\(submit ? " and pressed Enter" : "").")
     }
 
-    private func startTerminal(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func startTerminal(_ args: [String: Any]) async throws -> MCPToolResult {
         let hub = try connectedHub(args)
         guard let path = args["checkout_path"] as? String, !path.isEmpty else { throw ToolFailure("checkout_path is required.") }
         let known = (controller.snapshot(hub.id)?.projects ?? []).flatMap(\.checkouts).map(\.path)
@@ -142,34 +142,34 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
         }
         let prompt = kind == .shell ? "" : (args["prompt"] as? String ?? "")
         let id = try await controller.startSession(hubId: hub.id, checkoutPath: path, kind: kind, prompt: prompt)
-        return OrchestratorToolResult(text: id.map { "Started terminal \($0) on \(hub.name)." } ?? "Started a terminal on \(hub.name).")
+        return MCPToolResult(text: id.map { "Started terminal \($0) on \(hub.name)." } ?? "Started a terminal on \(hub.name).")
     }
 
-    private func closeTerminal(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func closeTerminal(_ args: [String: Any]) async throws -> MCPToolResult {
         let hub = try connectedHub(args)
         let session = try resolveTerminal(args, hub: hub)
         try await controller.closeSession(hubId: hub.id, sessionId: session.id)
-        return OrchestratorToolResult(text: "Closed \(Self.title(session)) on \(hub.name).")
+        return MCPToolResult(text: "Closed \(Self.title(session)) on \(hub.name).")
     }
 
     /// Tek tuş (karar 155): aynanın klavye yoluyla ham bayt olarak gider.
-    private func pressKey(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func pressKey(_ args: [String: Any]) throws -> MCPToolResult {
         let hub = try connectedHub(args)
         let session = try resolveTerminal(args, hub: hub)
         guard let key = (args["key"] as? String).flatMap(TerminalKey.init(rawValue:)) else {
             throw ToolFailure("key must be one of: \(TerminalKey.allCases.map(\.rawValue).joined(separator: ", ")).")
         }
         controller.sendInput(hubId: hub.id, sessionId: session.id, data: Data(key.sequence.utf8))
-        return OrchestratorToolResult(text: "Pressed \(key.rawValue) in \(Self.title(session)) on \(hub.name).")
+        return MCPToolResult(text: "Pressed \(key.rawValue) in \(Self.title(session)) on \(hub.name).")
     }
 
-    private func disconnectHub(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func disconnectHub(_ args: [String: Any]) throws -> MCPToolResult {
         let hub = try resolveHub(args)
         guard controller.linkState(hub.id) != .disconnected else {
-            return OrchestratorToolResult(text: "Not connected to \(hub.name).")
+            return MCPToolResult(text: "Not connected to \(hub.name).")
         }
         controller.disconnect(hubId: hub.id)
-        return OrchestratorToolResult(text: "Disconnected from \(hub.name). Its terminals keep running there.")
+        return MCPToolResult(text: "Disconnected from \(hub.name). Its terminals keep running there.")
     }
 
     // MARK: - Çözümleme
@@ -260,10 +260,10 @@ public final class RemoteMCPToolbox: OrchestratorToolHandling {
     }
 }
 
-/// Okuma çıktısının model dili — orchestrator'ın `read_terminal` biçimiyle aynı.
+/// Okuma çıktısının model dili — yerel `read_terminal` biçimiyle aynı.
 enum RemoteMCPFormat {
     static func transcript(_ messages: [ChatMessage], limit: Int) -> String {
-        OrchestratorToolFormat.transcript(messages, limit: limit)
+        LumiToolFormat.transcript(messages, limit: limit)
     }
 
     static func screenTail(_ text: String, lines: Int) -> String {

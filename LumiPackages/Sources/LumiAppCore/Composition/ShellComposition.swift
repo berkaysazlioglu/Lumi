@@ -43,7 +43,6 @@ struct ShellComposition {
         codexAccounts: CodexAccountsAssembly,
         terminalLinks: TerminalLinkActionsAssembly,
         appUpdate: AppUpdateFeatureAssembly,
-        orchestrator: OrchestratorFeatureAssembly,
         contributors: [any ShellContributing]
     ) -> ShellComposition {
         let registries = makeRegistries(contributors: contributors)
@@ -88,7 +87,6 @@ struct ShellComposition {
             computerAwake: statusBar.computerAwake,
             resourceUsage: statusBar.resourceUsage,
             appUpdate: appUpdate.appUpdate,
-            orchestrator: orchestrator.orchestrator,
             viewProvider: registry.viewProvider,
             highlighter: registry.highlighter,
             markdownParser: registry.markdownParser,

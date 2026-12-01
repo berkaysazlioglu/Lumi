@@ -1,8 +1,8 @@
 import Foundation
 
 /// Projects panelinin `Proje → Checkout → Ajan` ağacı — view'sız, tek kaynak
-/// (karar 91 / 114). Telefonun `projects` anlık görüntüsü, orchestrator'ın
-/// `list_projects` aracı ve panelin `Other` grubu (karar 108) aynı ağaçtan
+/// (karar 91). Telefonun `projects` anlık görüntüsü, Lumi araçlarının
+/// `list_projects`'i (karar 155) ve panelin `Other` grubu (karar 108) aynı ağaçtan
 /// beslenir ki yüzeyler ayrışmasın.
 public struct ProjectTreeNode: Sendable, Equatable {
     public let name: String
@@ -45,7 +45,7 @@ public struct ProjectCheckoutNode: Sendable, Equatable {
 }
 
 /// Ağaç + ağaçtaki hiçbir checkout'a ait olmayan terminallerin `Other`
-/// grupları (karar 108) — telefonun ve orchestrator'ın tek okuması.
+/// grupları (karar 108) — telefonun ve Lumi araçlarının tek okuması.
 public struct ProjectTreeSnapshot: Sendable, Equatable {
     public let projects: [ProjectTreeNode]
     public let others: [LooseTerminalGroup]

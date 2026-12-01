@@ -227,7 +227,7 @@ final class NavigationStoreTests: XCTestCase {
         XCTAssertTrue(store.isLooseTerminalPath("/Users/me"))
     }
 
-    /// Route dışından (orchestrator / telefon) doğan terminalin checkout'u
+    /// Route dışından (Lumi araçları / telefon) doğan terminalin checkout'u
     /// resume filtresine girsin diye tab'ı açılır — route'a ve aktif repo
     /// köprüsüne dokunmadan.
     func testRegisterOpenTabAddsCheckoutWithoutChangingRoute() async throws {

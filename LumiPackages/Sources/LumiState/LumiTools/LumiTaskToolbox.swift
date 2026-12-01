@@ -6,7 +6,7 @@ import LumiKit
 /// `PATCH` gecikmesini beklemeden gönderilir ki araç sonucu sunucunun cevabını
 /// söylesin. Ajana verme, telefonun Start'ıyla aynı köprüden geçer.
 @MainActor
-public final class LumiTaskToolbox: OrchestratorToolHandling {
+public final class LumiTaskToolbox: MCPToolHandling {
     /// Start akışı (proje eşleşmesi + checkout seçimi) — `RemoteTasksBridge`'in `task_start`'ı.
     public typealias AgentStarter = @MainActor (TaskKey, [String: Any]) async -> RemoteTaskCommandOutcome
 
@@ -18,7 +18,7 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         self.startAgent = startAgent
     }
 
-    public func call(name: String, arguments: Data) async -> OrchestratorToolResult {
+    public func call(name: String, arguments: Data) async -> MCPToolResult {
         let args = LumiToolSupport.arguments(arguments)
         do {
             switch name {
@@ -41,9 +41,9 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
 
     // MARK: - Kaynaklar
 
-    private func listSources() -> OrchestratorToolResult {
+    private func listSources() -> MCPToolResult {
         guard tasks.hasSources else {
-            return OrchestratorToolResult(text: "No task source is connected. Connect one with add_task_source.")
+            return MCPToolResult(text: "No task source is connected. Connect one with add_task_source.")
         }
         let rows: [[String: Any]] = tasks.sources.map { state in
             var row: [String: Any] = [
@@ -62,10 +62,10 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
             row["statuses"] = tasks.catalog(of: state.id).statuses.map { ["id": $0.id.rawValue, "name": $0.name, "kind": $0.kind.rawValue] }
             return row
         }
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(["sources": rows]))
+        return MCPToolResult(text: LumiToolFormat.json(["sources": rows]))
     }
 
-    private func addSource(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func addSource(_ args: [String: Any]) async throws -> MCPToolResult {
         let url = try LumiToolSupport.requiredString(args, "url")
         let token = try LumiToolSupport.requiredString(args, "token")
         switch await tasks.connectSource(address: url, token: token, name: LumiToolSupport.string(args, "name") ?? "") {
@@ -73,19 +73,19 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
             throw LumiToolFailure(problem.message)
         case .success(let source):
             let count = tasks.entries.filter { $0.source == source.id }.count
-            return OrchestratorToolResult(text: "Connected \"\(source.name)\" (id \(source.id.rawValue)) — \(count) task(s) loaded.")
+            return MCPToolResult(text: "Connected \"\(source.name)\" (id \(source.id.rawValue)) — \(count) task(s) loaded.")
         }
     }
 
-    private func removeSource(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func removeSource(_ args: [String: Any]) throws -> MCPToolResult {
         let state = try source(try LumiToolSupport.requiredString(args, "source"))
         tasks.removeSource(state.id)
-        return OrchestratorToolResult(text: "Disconnected \"\(state.source.name)\". Its tasks on the server are untouched.")
+        return MCPToolResult(text: "Disconnected \"\(state.source.name)\". Its tasks on the server are untouched.")
     }
 
     // MARK: - Okuma
 
-    private func listTasks(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func listTasks(_ args: [String: Any]) async throws -> MCPToolResult {
         guard tasks.hasSources else { throw LumiToolFailure("No task source is connected. Connect one with add_task_source.") }
         let scope = try LumiToolSupport.string(args, "source").map(source)
         let status = LumiToolSupport.string(args, "status")
@@ -108,10 +108,10 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         if matches.count > limit { payload["more"] = "\(matches.count - limit) more — narrow the filters or raise limit." }
         let offline = tasks.sources.filter { $0.phase != .ready }.map { "\($0.source.name): \(Self.describe($0.phase))" }
         if !offline.isEmpty { payload["sourceProblems"] = offline }
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(payload))
+        return MCPToolResult(text: LumiToolFormat.json(payload))
     }
 
-    private func getTask(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func getTask(_ args: [String: Any]) throws -> MCPToolResult {
         let entry = try task(args)
         var payload = row(entry)
         let item = entry.item
@@ -120,12 +120,12 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         if let due = item.dueDate { payload["dueDate"] = Self.date(due) }
         if let created = item.createdAt { payload["createdAt"] = Self.date(created) }
         if !item.images.isEmpty { payload["images"] = item.images.map(\.url.absoluteString) }
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(payload))
+        return MCPToolResult(text: LumiToolFormat.json(payload))
     }
 
     // MARK: - Yazma
 
-    private func updateTask(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func updateTask(_ args: [String: Any]) async throws -> MCPToolResult {
         let entry = try task(args)
         let key = entry.key
         let info = tasks.info(of: key.source)
@@ -156,10 +156,10 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
             throw LumiToolFailure("The server rejected the change; the task is unchanged. \(latest.failure.summary)")
         }
         guard let updated = tasks.entry(key) else { throw LumiToolFailure("The task no longer exists.") }
-        return OrchestratorToolResult(text: "Updated \(changed.joined(separator: ", ")).\n" + OrchestratorToolFormat.json(row(updated)))
+        return MCPToolResult(text: "Updated \(changed.joined(separator: ", ")).\n" + LumiToolFormat.json(row(updated)))
     }
 
-    private func createTask(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func createTask(_ args: [String: Any]) async throws -> MCPToolResult {
         let state = try sourceOrOnly(args)
         guard let info = state.info, info.supports(.create) else {
             throw LumiToolFailure("\"\(state.source.name)\" does not allow creating tasks.")
@@ -181,18 +181,18 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
         )
         switch await tasks.createTask(draft, in: state.id) {
         case .success(let key):
-            return OrchestratorToolResult(text: "Created task \(key.id) in \"\(state.source.name)\".")
+            return MCPToolResult(text: "Created task \(key.id) in \"\(state.source.name)\".")
         case .failure(let failure):
             throw LumiToolFailure("Couldn't create the task: \(failure.summary)")
         }
     }
 
-    private func startTaskAgent(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func startTaskAgent(_ args: [String: Any]) async throws -> MCPToolResult {
         guard let startAgent else { throw LumiToolFailure("Starting task agents is not available.") }
         let entry = try task(args)
         var payload: [String: Any] = [:]
-        if let project = LumiToolSupport.string(args, "project_path") { payload["projectPath"] = OrchestratorToolbox.normalizedPath(project) }
-        if let checkout = LumiToolSupport.string(args, "checkout_path") { payload["checkoutPath"] = OrchestratorToolbox.normalizedPath(checkout) }
+        if let project = LumiToolSupport.string(args, "project_path") { payload["projectPath"] = LumiToolSupport.normalizedPath(project) }
+        if let checkout = LumiToolSupport.string(args, "checkout_path") { payload["checkoutPath"] = LumiToolSupport.normalizedPath(checkout) }
         if let model = LumiToolSupport.string(args, "model") {
             guard ClaudeModelAlias(rawValue: model) != nil else { throw LumiToolFailure("Unknown model \(model).") }
             payload["model"] = model
@@ -205,7 +205,7 @@ public final class LumiTaskToolbox: OrchestratorToolHandling {
             throw LumiToolFailure("Couldn't start an agent: \(reason)")
         }
         let project = outcome.data?["projectPath"].map { " in \($0)" } ?? ""
-        return OrchestratorToolResult(
+        return MCPToolResult(
             text: "Started a Claude agent on \"\(entry.item.title)\"\(project). The task moved to In Progress; find its terminal with list_terminals."
         )
     }

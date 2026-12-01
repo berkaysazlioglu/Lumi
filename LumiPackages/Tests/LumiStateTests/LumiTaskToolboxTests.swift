@@ -39,11 +39,11 @@ final class LumiTaskToolboxTests: XCTestCase {
         })
     }
 
-    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> OrchestratorToolResult {
+    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> MCPToolResult {
         await toolbox.call(name: tool, arguments: try! JSONSerialization.data(withJSONObject: args))
     }
 
-    private func object(_ result: OrchestratorToolResult) throws -> [String: Any] {
+    private func object(_ result: MCPToolResult) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any], result.text)
     }
 
@@ -74,7 +74,7 @@ final class LumiTaskToolboxTests: XCTestCase {
         XCTAssertEqual(row["state"] as? String, "ready")
         XCTAssertEqual(row["tasks"] as? Int, 3)
         XCTAssertNil(row["token"], "token hiçbir araçtan okunmaz")
-        XCTAssertFalse(OrchestratorToolFormat.json(listed).contains("secret"))
+        XCTAssertFalse(LumiToolFormat.json(listed).contains("secret"))
     }
 
     func testAddRefusesBadAddressFailedVerificationAndDuplicates() async {

@@ -58,13 +58,8 @@ final class LiveServiceRegistry: ServiceRegistry {
     let agentHooks: any AgentHookServing
     let agentHookInstaller: any AgentHookInstalling
     let chatSessions: any ChatSessionServicing
-    let orchestratorTerminal: any TerminalServicing
-    let orchestratorViewProvider: any TerminalViewProviding
-    let orchestratorLauncher: any OrchestratorLaunching
-    let orchestratorControl: any OrchestratorControlServing
     let terminalTranscripts: any TerminalTranscriptReading
     let terminalChatSource: any ChatTranscriptSourcing = TranscriptChatSource()
-    let terminalDigests: any TerminalDigestSummarizing
     let promptLibrary: any PromptLibraryPersisting
     let promptSource: any PromptSourceReading
     let promptTagger: any PromptTagging
@@ -154,16 +149,7 @@ final class LiveServiceRegistry: ServiceRegistry {
         // Stream-json chat lane (Faz 2): child env'inden claude-oturum kimliği
         // temizlenir (AgentChildEnvironment) — nested-oturum transcript hatası.
         chatSessions = ChatSessionService(environment: AgentChildEnvironment.cleaned())
-        // Karar 123: orchestrator Codex'i kendi yöneticisinde — olayları ana
-        // tüketicilere (grid, resume, telefon) hiç ulaşmaz. Global NSEvent
-        // monitörü ana manager'ınkidir (tüm Lumi terminal view'larına uygulanır).
-        let orchestratorManager = TerminalSessionManager(eventMonitor: nil)
-        orchestratorTerminal = orchestratorManager
-        orchestratorViewProvider = orchestratorManager.viewRegistry
-        orchestratorLauncher = CodexOrchestratorLauncher(workingDirectory: paths.orchestratorDir)
-        orchestratorControl = LumiMCPServer(serverVersion: AppAboutInfo.current.version)
         terminalTranscripts = TranscriptChatSource()
-        terminalDigests = ClaudeDigestService()
         promptLibrary = PromptLibraryFile(directory: paths.promptsDir)
         // Aynı actor iki yüzü taşır: tarama önbellekleri ve sohbet silme tek yerde.
         let promptSourceService = ClaudePromptSourceService()

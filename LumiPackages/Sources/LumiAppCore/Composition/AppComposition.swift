@@ -63,14 +63,13 @@ struct AppComposition {
         })
         let terminalLinks = TerminalLinkActionsAssembly()
         let appUpdate = AppUpdateFeatureAssembly()
-        let orchestrator = OrchestratorFeatureAssembly(repo: repo, terminal: terminal)
         let container = AppContainer(
             services: registry,
             shared: shared,
             assemblies: [
                 agentHooks, claudeMods, terminal, notifications, sessionSchedule, usage, repo, codexAccounts,
                 workspaceBoot, statusBar, remote, lumiTools, deepSeek, tasks, claudeAccounts, terminalLinks,
-                appUpdate, orchestrator, prompts,
+                appUpdate, prompts,
             ]
         )
         let shell = ShellComposition.make(
@@ -89,10 +88,9 @@ struct AppComposition {
             codexAccounts: codexAccounts,
             terminalLinks: terminalLinks,
             appUpdate: appUpdate,
-            orchestrator: orchestrator,
             contributors: [
                 tasks, terminal, repo, usage, statusBar, claudeAccounts, codexAccounts, terminalLinks,
-                appUpdate, orchestrator, remote, prompts,
+                appUpdate, remote, prompts,
             ]
         )
         return AppComposition(

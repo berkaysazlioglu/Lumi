@@ -62,10 +62,6 @@ public struct AppConfig: Sendable, Equatable {
     /// (karar 57). Kapalıyken düz tık terminale aittir (seçim/caret) ve link
     /// yalnız ⌘ / ⇧⌘ ile açılır. Additive (karar 9): yoksa açık.
     public var terminalLinkActionsEnabled: Bool
-    /// Karar 114 Faz 4: biten/soru soran ajan terminallerinin orchestrator
-    /// Activity paneline özet olarak düşmesi (uzun mesajlar haiku ile
-    /// özetlenir). Additive (karar 9): yoksa açık.
-    public var orchestratorDigestsEnabled: Bool
     /// New Claude dropdown'unun başında model kısayolları (Fable / Opus /
     /// Sonnet / Haiku — karar 121). Additive (karar 9): yoksa açık.
     public var claudeModelShortcutsEnabled: Bool
@@ -139,7 +135,6 @@ public struct AppConfig: Sendable, Equatable {
         agentHooksEnabled: true,
         indexShortcutStyle: .default,
         terminalLinkActionsEnabled: true,
-        orchestratorDigestsEnabled: true,
         claudeModelShortcutsEnabled: true,
         sidebarAgentsSortedByStatus: false,
         claudeMods: [:],
@@ -176,7 +171,6 @@ public struct AppConfig: Sendable, Equatable {
         agentHooksEnabled: Bool = true,
         indexShortcutStyle: IndexShortcutStyle = .default,
         terminalLinkActionsEnabled: Bool = true,
-        orchestratorDigestsEnabled: Bool = true,
         claudeModelShortcutsEnabled: Bool = true,
         sidebarAgentsSortedByStatus: Bool = false,
         claudeMods: [String: Bool] = [:],
@@ -213,7 +207,6 @@ public struct AppConfig: Sendable, Equatable {
         self.agentHooksEnabled = agentHooksEnabled
         self.indexShortcutStyle = indexShortcutStyle
         self.terminalLinkActionsEnabled = terminalLinkActionsEnabled
-        self.orchestratorDigestsEnabled = orchestratorDigestsEnabled
         self.claudeModelShortcutsEnabled = claudeModelShortcutsEnabled
         self.sidebarAgentsSortedByStatus = sidebarAgentsSortedByStatus
         self.claudeMods = claudeMods

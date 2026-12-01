@@ -41,9 +41,9 @@ public final class TerminalSessionManager: TerminalServicing {
     /// Terminal alt sisteminin tek uygulama-seviyesi NSEvent monitörü (refactor 4.7):
     /// klavye eşlemesi, kart odağı, tekerlek/hover. Enjekte edilir ki testler gerçek
     /// bir global monitör kurmadan (ya da kurulumu doğrulayarak) koşabilsin.
-    /// `nil` = monitör yok: ikinci bir manager (orchestrator, karar 123) ana
-    /// manager'ın monitörünü paylaşır — monitör tüm Lumi terminal view'larına
-    /// first responder / hit-test üzerinden uygulanır, kayda bakmaz.
+    /// `nil` = monitör yok: ikinci bir manager ana manager'ın monitörünü
+    /// paylaşır — monitör tüm Lumi terminal view'larına first responder /
+    /// hit-test üzerinden uygulanır, kayda bakmaz.
     private let eventMonitor: TerminalEventMonitor?
 
     public init(

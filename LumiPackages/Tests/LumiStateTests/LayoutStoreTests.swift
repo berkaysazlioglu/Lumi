@@ -210,7 +210,7 @@ final class LayoutStoreTests: XCTestCase {
     /// yazıldıktan sonra Explorer'a dönüş de yazılır — merge eski sekmeyi
     /// diskte bırakıp açılışta geri getirmesin.
     func testProjectToolsTabPersistsReturnToExplorer() async throws {
-        store.toggleOrchestratorActivity()
+        store.setAutoReveal(.left, true)
         try await waitForPersist()
         var written = await config.uiState()
         XCTAssertNil(written.projectToolsTab, "dokunulmamış varsayılanda anahtar yazılmamalı")
@@ -231,7 +231,7 @@ final class LayoutStoreTests: XCTestCase {
         var state = WorkspaceFixtures.uiState()
         state.projectToolsTab = "explorer"
         store.load(state: state, openTabs: [])
-        store.toggleOrchestratorActivity()
+        store.setAutoReveal(.left, true)
         try await waitForPersist()
         let written = await config.uiState()
         XCTAssertEqual(written.projectToolsTab, "explorer")
@@ -306,31 +306,11 @@ final class LayoutStoreTests: XCTestCase {
         XCTAssertEqual(written.collapsedSidebarProjects, [])
     }
 
-    /// Karar 124: Monitor bölmesi diske iner ve geri yüklenir; açılınca `false`
-    /// yazılır — nil yazılırsa ham-dict merge'i eski `true`'yu diskte bırakıyor
-    /// ve bölme her açılışta daraltılmış dönüyordu.
-    func testOrchestratorActivityCollapsePersistsAndRestores() async throws {
-        XCTAssertTrue(store.isOrchestratorActivityExpanded, "varsayılan açık")
-        store.toggleOrchestratorActivity()
-        try await waitForPersist()
-        var written = await config.uiState()
-        XCTAssertEqual(written.orchestratorActivityCollapsed, true)
-
-        store.load(state: written, openTabs: [])
-        XCTAssertFalse(store.isOrchestratorActivityExpanded)
-
-        store.toggleOrchestratorActivity()
-        try await waitForPersist(minimumCount: 2)
-        written = await config.uiState()
-        XCTAssertEqual(written.orchestratorActivityCollapsed, false, "açık hâl yazılmalı")
-    }
-
-    /// Hiç dokunulmamış Monitor bölmesi anahtar üretmez (karar 9).
-    func testOrchestratorActivityKeyIsAdditive() async throws {
+    /// Hiç dokunulmamış `Other` daraltması anahtar üretmez (karar 9).
+    func testSidebarOtherKeyIsAdditive() async throws {
         store.setProjectToolsTab(.agentHistory)
         try await waitForPersist()
         let written = await config.uiState()
-        XCTAssertNil(written.orchestratorActivityCollapsed)
         XCTAssertNil(written.sidebarOtherCollapsed)
     }
 

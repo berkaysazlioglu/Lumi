@@ -54,11 +54,11 @@ final class LumiTerminalToolboxTests: XCTestCase {
         return meta
     }
 
-    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> OrchestratorToolResult {
+    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> MCPToolResult {
         await toolbox.call(name: tool, arguments: try! JSONSerialization.data(withJSONObject: args))
     }
 
-    private func rows(_ result: OrchestratorToolResult) throws -> [[String: Any]] {
+    private func rows(_ result: MCPToolResult) throws -> [[String: Any]] {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any], result.text)
         return try XCTUnwrap(object["terminals"] as? [[String: Any]])
     }

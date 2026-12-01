@@ -15,7 +15,7 @@ final class ShortcutReferenceTests: XCTestCase {
             "Maximize Terminal", "Find in Terminal", "Find Next", "Find Previous",
             "Toggle Left Sidebar", "Toggle Right Sidebar",
             "Focus Mode", "Zoom In", "Zoom Out", "Actual Size",
-            "Orchestrator", "Settings", "Quit",
+            "Settings", "Quit",
         ]
 
         XCTAssertEqual(actions, expected)

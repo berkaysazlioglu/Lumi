@@ -5,7 +5,7 @@ import LumiKit
 /// ve proje kökü ekler/kaldırır. Kurallar arayüzünkilerle aynıdır (karar 65/119);
 /// tek fark onayın Lumi dialogu değil, aracın `close_terminals` argümanı olmasıdır.
 @MainActor
-public final class LumiProjectToolbox: OrchestratorToolHandling {
+public final class LumiProjectToolbox: MCPToolHandling {
     private let settings: SettingsStore
     private let workspaces: ProjectWorkspaceStore
     private let repos: RepoStore
@@ -37,7 +37,7 @@ public final class LumiProjectToolbox: OrchestratorToolHandling {
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
-    public func call(name: String, arguments: Data) async -> OrchestratorToolResult {
+    public func call(name: String, arguments: Data) async -> MCPToolResult {
         let args = LumiToolSupport.arguments(arguments)
         do {
             switch name {
@@ -57,7 +57,7 @@ public final class LumiProjectToolbox: OrchestratorToolHandling {
 
     // MARK: - list_projects
 
-    private func listProjects() -> OrchestratorToolResult {
+    private func listProjects() -> MCPToolResult {
         let snapshot = ProjectTree.snapshot(
             favoritePaths: workspaces.sidebarProjectPaths,
             repos: repos.repos,
@@ -97,7 +97,7 @@ public final class LumiProjectToolbox: OrchestratorToolHandling {
         var payload: [String: Any] = ["projects": projects, "roots": roots.map(\.path)]
         if !others.isEmpty { payload["other"] = others }
         if !available.isEmpty { payload["available"] = available }
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(payload))
+        return MCPToolResult(text: LumiToolFormat.json(payload))
     }
 
     /// Proje olabilecek klasörler: yönetilen workspace'ler kendi projelerinin altındadır.
@@ -112,10 +112,10 @@ public final class LumiProjectToolbox: OrchestratorToolHandling {
 
     // MARK: - add_project / remove_project
 
-    private func addProject(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func addProject(_ args: [String: Any]) async throws -> MCPToolResult {
         let path = try LumiToolSupport.path(args)
         if workspaces.sidebarProjectPaths.contains(path), repos.repo(at: path) != nil {
-            return OrchestratorToolResult(text: "\(path) is already in Projects.")
+            return MCPToolResult(text: "\(path) is already in Projects.")
         }
         if let record = workspaces.records.first(where: { $0.path == path }) {
             throw LumiToolFailure("\(path) is a workspace of \(record.projectPath); it already appears under that project.")
@@ -132,10 +132,10 @@ public final class LumiProjectToolbox: OrchestratorToolHandling {
         guard await workspaces.addProject(repo) else {
             throw LumiToolFailure("Lumi could not add \(repo.name) to Projects.")
         }
-        return OrchestratorToolResult(text: "Added \(repo.name) (\(path)) to Projects.")
+        return MCPToolResult(text: "Added \(repo.name) (\(path)) to Projects.")
     }
 
-    private func removeProject(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func removeProject(_ args: [String: Any]) async throws -> MCPToolResult {
         let path = try LumiToolSupport.path(args)
         guard let project = workspaces.addedProjects.first(where: { $0.path == path }) else {
             throw LumiToolFailure("\(path) is not a project in Projects; use a project path from list_projects.")
@@ -160,16 +160,16 @@ public final class LumiProjectToolbox: OrchestratorToolHandling {
             throw LumiToolFailure("Lumi could not remove \(project.name) from Projects.")
         }
         let closed = open.isEmpty ? "" : " Closed \(open.count) terminal(s)."
-        return OrchestratorToolResult(text: "Removed \(project.name) from Projects.\(closed)")
+        return MCPToolResult(text: "Removed \(project.name) from Projects.\(closed)")
     }
 
     // MARK: - add_project_root / remove_project_root
 
-    private func addProjectRoot(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func addProjectRoot(_ args: [String: Any]) async throws -> MCPToolResult {
         let path = try LumiToolSupport.path(args)
         guard directoryExists(path) else { throw LumiToolFailure("\(path) is not an existing folder.") }
         if let existing = settings.current.additionalPaths.first(where: { AdditionalPath.isSameFolder($0.path, path) }) {
-            guard existing.type != .root else { return OrchestratorToolResult(text: "\(path) is already a project root.") }
+            guard existing.type != .root else { return MCPToolResult(text: "\(path) is already a project root.") }
             throw LumiToolFailure("\(path) is already added as a single project; it cannot also be a root.")
         }
         settings.addAdditionalPath(path, type: .root)
@@ -180,17 +180,17 @@ public final class LumiProjectToolbox: OrchestratorToolHandling {
             "found": found.map { ["name": $0.name, "path": $0.path] },
             "note": "Add the wanted folders to Projects with add_project.",
         ]
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(payload))
+        return MCPToolResult(text: LumiToolFormat.json(payload))
     }
 
-    private func removeProjectRoot(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func removeProjectRoot(_ args: [String: Any]) async throws -> MCPToolResult {
         let path = try LumiToolSupport.path(args)
         guard let root = roots.first(where: { AdditionalPath.isSameFolder($0.path, path) }) else {
             throw LumiToolFailure("\(path) is not a project root; see `roots` in list_projects.")
         }
         settings.removeAdditionalPath(id: root.id)
         await rescan()
-        return OrchestratorToolResult(text: "Removed project root \(root.path). Its projects left the Projects panel.")
+        return MCPToolResult(text: "Removed project root \(root.path). Its projects left the Projects panel.")
     }
 
     /// Kök değişikliği config yan etkisini beklemeden uygulanır: araç sonucu yeni

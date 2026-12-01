@@ -23,8 +23,8 @@ public enum LumiTaskTools {
     private static let peopleArgument = #"{"type":"array","items":{"type":"string"},"description":"Names or ids from the source's users, or \"me\"."}"#
     private static let priorityEnum = #"{"type":"string","enum":["none","low","medium","high","urgent"]}"#
 
-    public static let specs: [OrchestratorToolSpec] = [
-        OrchestratorToolSpec(
+    public static let specs: [MCPToolSpec] = [
+        MCPToolSpec(
             name: listTaskSources,
             description: """
             List the task sources connected in Lumi ▸ Tasks: id, name, address, connection state, task \
@@ -33,7 +33,7 @@ public enum LumiTaskTools {
             """,
             inputSchema: LumiTools.emptySchema
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: addTaskSource,
             description: """
             Connect a task source: the user's own server speaking the Lumi Tasks Protocol. Lumi verifies \
@@ -43,7 +43,7 @@ public enum LumiTaskTools {
             """,
             inputSchema: #"{"type":"object","properties":{"url":{"type":"string","description":"Server address."},"token":{"type":"string","description":"API token for that server."},"name":{"type":"string","description":"Display name. Defaults to the server's own name."}},"required":["url","token"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: removeTaskSource,
             description: """
             Disconnect a task source from Lumi and forget its token. Tasks on the server are untouched. \
@@ -51,7 +51,7 @@ public enum LumiTaskTools {
             """,
             inputSchema: #"{"type":"object","properties":{"source":{"type":"string","description":"Source name or id from list_task_sources."}},"required":["source"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: listTasks,
             description: """
             List tasks, freshly fetched from the sources: id, title, status, priority, assignees, project, \
@@ -61,12 +61,12 @@ public enum LumiTaskTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","status":"# + statusArgument + #","query":{"type":"string"},"assignee":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200,"description":"Default 50."}},"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: getTask,
             description: "Read one task in full: description, fields, link, images and the agent working on it.",
             inputSchema: #"{"type":"object","properties":{"# + sourceArgument + "," + taskArgument + #"},"required":["task_id"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: updateTask,
             description: """
             Change a task: status, title, priority or its assignees. People are names or ids from the \
@@ -77,12 +77,12 @@ public enum LumiTaskTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + sourceArgument + "," + taskArgument + #","status":"# + statusArgument + #","title":{"type":"string"},"priority":"# + priorityEnum + #","assignees":"# + peopleArgument + #","add_assignees":"# + peopleArgument + #","remove_assignees":"# + peopleArgument + #"},"required":["task_id"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: createTask,
             description: "Create a task in a source that allows it, optionally assigned to people (names, ids or \"me\"). Returns the new task id.",
             inputSchema: #"{"type":"object","properties":{"# + sourceArgument + #","title":{"type":"string"},"body":{"type":"string"},"status":"# + statusArgument + #","priority":"# + priorityEnum + #","assignees":"# + peopleArgument + #"},"required":["title"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: startTaskAgent,
             description: """
             Hand a task to a new Claude agent, as Lumi's Start button does: the task moves to In \

@@ -79,10 +79,6 @@ public extension ShellContext {
                 terminals: shared.terminals, terminalService: terminal, sampler: PreviewProcessSampler()
             ),
             appUpdate: .preview,
-            orchestrator: OrchestratorStore(
-                terminal: terminal, viewProvider: viewProvider, launcher: PreviewOrchestratorLauncher(),
-                config: config, workingDirectory: "/tmp/lumi-orchestrator"
-            ),
             viewProvider: viewProvider,
             highlighter: PreviewHighlighter(),
             markdownParser: PreviewMarkdownParser(),
@@ -675,14 +671,5 @@ private struct PreviewAppUpdateInstaller: AppUpdateInstalling {
     func scheduleInstall(_ update: StagedAppUpdate, relaunch: Bool) async throws {}
     func consumeInstallFailure() async -> String? { nil }
     func discardStaged(except keep: StagedAppUpdate?) async {}
-}
-
-/// Süreçsiz sahte orchestrator başlatıcısı (karar 123).
-struct PreviewOrchestratorLauncher: OrchestratorLaunching {
-    func prepare(_ request: OrchestratorLaunchRequest) async throws -> OrchestratorLaunchPlan {
-        OrchestratorLaunchPlan(command: "codex", environment: [:])
-    }
-
-    func queue(_ message: String, thread: String, codexHome: String?) async throws {}
 }
 #endif

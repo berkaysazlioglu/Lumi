@@ -6,9 +6,9 @@ import XCTest
 
 /// Claude terminallerinin Lumi araç sunucusu (karar 155): gerçek loopback dinleyici.
 final class LumiToolsServerTests: XCTestCase {
-    private struct EchoHandler: OrchestratorToolHandling {
-        func call(name: String, arguments: Data) async -> OrchestratorToolResult {
-            OrchestratorToolResult(text: "called \(name)")
+    private struct EchoHandler: MCPToolHandling {
+        func call(name: String, arguments: Data) async -> MCPToolResult {
+            MCPToolResult(text: "called \(name)")
         }
     }
 

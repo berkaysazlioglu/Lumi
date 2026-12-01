@@ -132,7 +132,7 @@ public final class NavigationStore {
 
     /// Checkout'u route'a DOKUNMADAN açık tab'lara ekler ve persist eder.
     ///
-    /// Route dışından doğan terminaller (orchestrator `start_terminal`, telefon
+    /// Route dışından doğan terminaller (Lumi araçlarının `start_terminal`'ı, telefon
     /// `start_session`) için: resume filtresi (`resumableEntries`, karar 108)
     /// yalnız `openTabs`'taki ya da serbest yolları geri açar; tab'ı kapalı
     /// checkout'ta doğan ajan quit sonrası kayboluyordu. Serbest yol asla tab

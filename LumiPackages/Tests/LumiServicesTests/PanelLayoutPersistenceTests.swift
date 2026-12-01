@@ -72,28 +72,38 @@ final class PanelLayoutPersistenceTests: XCTestCase {
         XCTAssertEqual(state.panelLayout?.visibleSlots, [.left], "bilinmeyen yuva adı atlanır")
     }
 
-    // MARK: - Sağ kenarda tek panel (karar 124)
+    // MARK: - Kaldırılan orchestrator yuvası (karar 124 geri alındı)
 
-    func testMissingExclusiveRightKeyDecodesAsEnabled() {
-        let state = decode(["panelLayout": ["slots": [:]], "visibleSlots": ["left"]])
-        XCTAssertEqual(state.panelLayout?.exclusiveRightPanels, true)
-        XCTAssertEqual(
-            state.panelLayout?.items(in: .innerRight),
-            [.orchestrator],
-            "eski dosyada orchestrator yuvası default'tan gelir"
-        )
+    /// Orchestrator'lı sürümün yazdığı `innerRight` yuvası, genişliği,
+    /// görünürlüğü, auto-reveal kaydı ve `exclusiveRight` bayrağı okumayı
+    /// bozmaz: bilinmeyen yuva adı sessizce düşer, diğer yuvalar aynen gelir.
+    func testLegacyInnerRightSlotAndExclusiveRightFlagAreIgnored() {
+        let state = decode([
+            "panelLayout": [
+                "slots": ["left": ["tasks", "projects"], "right": ["projectTools"], "innerRight": ["orchestrator"]],
+                "widths": ["left": 300, "right": 360, "innerRight": 460],
+                "autoReveal": ["innerRight", "right"],
+                "exclusiveRight": false,
+            ],
+            "visibleSlots": ["left", "innerRight"],
+        ])
+        let layout = state.panelLayout
+        XCTAssertEqual(layout?.visibleSlots, [.left], "innerRight görünürlüğü düşer")
+        XCTAssertEqual(layout?.autoRevealSlots, [.right])
+        XCTAssertEqual(layout?.items(in: .left), [.tasks, .projects])
+        XCTAssertEqual(layout?.items(in: .right), [.projectTools])
+        XCTAssertNil(layout?.slot(of: PanelItemID("orchestrator")), "orchestrator öğesi hiçbir yuvaya girmez")
+        XCTAssertEqual(layout?.width(for: .left), 300)
+        XCTAssertEqual(layout?.width(for: .right), 360)
     }
 
-    func testExclusiveRightIsWrittenOnlyWhenDisabled() throws {
+    func testOverlayNoLongerWritesInnerRightOrExclusiveRight() throws {
         var state = UIState.defaults
         state.panelLayout = PanelLayout.defaults
-        let enabled = try XCTUnwrap(overlay(state)["panelLayout"] as? [String: Any])
-        XCTAssertNil(enabled["exclusiveRight"], "varsayılan değer diske girmez")
-
-        state.panelLayout = PanelLayout.defaults.settingExclusiveRightPanels(false)
-        let disabled = try XCTUnwrap(overlay(state)["panelLayout"] as? [String: Any])
-        XCTAssertEqual(disabled["exclusiveRight"] as? Bool, false)
-        XCTAssertEqual(decode(overlay(state)).panelLayout?.exclusiveRightPanels, false, "round-trip")
+        let panel = try XCTUnwrap(overlay(state)["panelLayout"] as? [String: Any])
+        XCTAssertNil(panel["exclusiveRight"])
+        XCTAssertNil((panel["slots"] as? [String: Any])?["innerRight"])
+        XCTAssertNil((panel["widths"] as? [String: Any])?["innerRight"])
     }
 
     // MARK: - Yazım (karar 9 projeksiyonu)

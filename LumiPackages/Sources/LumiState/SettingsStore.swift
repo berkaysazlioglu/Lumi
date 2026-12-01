@@ -129,11 +129,6 @@ public final class SettingsStore: StoreLifecycle {
         apply { $0.agentHooksEnabled = enabled }
     }
 
-    /// Karar 114 Faz 4: orchestrator Activity özetleri.
-    public func setOrchestratorDigestsEnabled(_ enabled: Bool) {
-        apply { $0.orchestratorDigestsEnabled = enabled }
-    }
-
     /// Karar 121: New Claude dropdown'unun model kısayolları.
     public func setClaudeModelShortcutsEnabled(_ enabled: Bool) {
         apply { $0.claudeModelShortcutsEnabled = enabled }

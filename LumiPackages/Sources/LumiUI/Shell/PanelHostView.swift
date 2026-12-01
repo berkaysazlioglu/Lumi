@@ -29,8 +29,7 @@ struct PanelHostView: View {
         let items = resolvedItems
         if !items.isEmpty {
             HStack(spacing: 0) {
-                // Karar 124: orchestrator yuvası da orta alanın sağındadır.
-                if slot == .right || slot == .innerRight { edgeDivider }
+                if slot == .right { edgeDivider }
                 stack(items)
                 if slot == .left { edgeDivider }
             }
