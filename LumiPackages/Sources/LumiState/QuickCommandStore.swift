@@ -13,6 +13,13 @@ public final class QuickCommandStore {
     public private(set) var commands: [ProjectQuickCommand] = []
     /// Claude'un script yazdığı taslakların kimlikleri (karar 92).
     public private(set) var generatingIDs: Set<String> = []
+    /// Arka planda başlatılan (ya da az önce başlatılmış) komut + checkout
+    /// çiftleri — Start App'in çift tıkla iki kez açılmaması için (karar 93).
+    public private(set) var launchingKeys: Set<String> = []
+    /// Başarılı başlatmadan sonra aynı komutun kapalı kaldığı süre: başlatma
+    /// birkaç ms sürer, çift tıkın ikinci yarısı ondan sonra gelir.
+    public static let defaultLaunchSettle: Duration = .seconds(2)
+    @ObservationIgnored private let launchSettle: Duration
     @ObservationIgnored private let config: any ConfigServicing
     @ObservationIgnored private let generator: any QuickCommandGenerating
     @ObservationIgnored private let scripts: any QuickCommandScriptWriting
@@ -22,13 +29,15 @@ public final class QuickCommandStore {
     public init(
         config: any ConfigServicing, generator: any QuickCommandGenerating,
         scripts: any QuickCommandScriptWriting, launcher: any QuickCommandBackgroundLaunching,
-        toasts: ToastStore
+        toasts: ToastStore,
+        launchSettle: Duration = QuickCommandStore.defaultLaunchSettle
     ) {
         self.config = config
         self.generator = generator
         self.scripts = scripts
         self.launcher = launcher
         self.toasts = toasts
+        self.launchSettle = launchSettle
     }
 
     public func load() async {
@@ -49,7 +58,7 @@ public final class QuickCommandStore {
         commands.first { $0.projectPath == projectPath && $0.role == .startApp }
     }
 
-    /// Checkout menüsünün `Actions` alt menüsündeki komutlar.
+    /// Top bar'ın `Actions` listesindeki komutlar (karar 96).
     public func actions(for projectPath: String) -> [ProjectQuickCommand] {
         commands(for: projectPath).filter { $0.role == .action }
     }
@@ -106,7 +115,13 @@ public final class QuickCommandStore {
 
     /// Karar 93: komutu terminal açmadan arka planda başlatır; çıktı script'in
     /// yanındaki `.log` dosyasına gider. Başarıda log yolunu döner.
+    ///
+    /// Aynı checkout'ta aynı komut başlatılırken ya da başarıyla başlatıldıktan
+    /// sonraki `launchSettle` süresince ikinci istek no-op'tur (`nil`).
     public func launchInBackground(_ command: ProjectQuickCommand, context: QuickCommandContext) async -> String? {
+        let key = Self.launchKey(command, context: context)
+        guard !launchingKeys.contains(key) else { return nil }
+        launchingKeys.insert(key)
         let fileName = QuickCommandRun.fileName(commandID: command.id, checkoutName: context.name)
         let contents = QuickCommandRun.scriptContents(command, context: context)
         var logPath: String?
@@ -116,7 +131,29 @@ public final class QuickCommandStore {
             try await self.launcher.launch(scriptPath: path, workingDirectory: context.path, logPath: log)
             logPath = log
         }
+        // Hata hemen yeniden denenebilir; başarı kısa bir süre kapalı kalır.
+        releaseLaunch(key, after: logPath == nil ? .zero : launchSettle)
         return logPath
+    }
+
+    /// Komut bu checkout'ta başlatılıyor (ya da az önce başlatıldı) mı?
+    public func isLaunching(_ command: ProjectQuickCommand, in context: QuickCommandContext) -> Bool {
+        launchingKeys.contains(Self.launchKey(command, context: context))
+    }
+
+    private static func launchKey(_ command: ProjectQuickCommand, context: QuickCommandContext) -> String {
+        "\(command.id)\u{0}\(context.path)"
+    }
+
+    private func releaseLaunch(_ key: String, after delay: Duration) {
+        guard delay > .zero else {
+            launchingKeys.remove(key)
+            return
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            self?.launchingKeys.remove(key)
+        }
     }
 
     public func isGenerating(_ draftID: String) -> Bool {

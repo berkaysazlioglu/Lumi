@@ -96,7 +96,7 @@ struct ResourceRepoGroupRow: View {
                     .accessibilityHidden(true)
                 Text(group.name.uppercased())
                     .font(Theme.Typography.ui(.label, weight: .semibold))
-                    .tracking(0.6)
+                    .tracking(Theme.Typography.sectionTracking)
                     .foregroundStyle(Theme.textMuted)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -184,7 +184,7 @@ struct ResourceAppSection: View {
                         .accessibilityHidden(true)
                     Text("Lumi".uppercased())
                         .font(Theme.Typography.ui(.label, weight: .semibold))
-                        .tracking(0.6)
+                        .tracking(Theme.Typography.sectionTracking)
                         .foregroundStyle(Theme.textMuted)
                     Spacer(minLength: 0)
                     ResourceSparkline(samples: history)
@@ -248,7 +248,7 @@ struct ResourceColumnHeader: View {
         return Button { sort = option } label: {
             Text(title.uppercased())
                 .font(Theme.Typography.ui(.caption, weight: isActive ? .semibold : .regular))
-                .tracking(0.6)
+                .tracking(Theme.Typography.sectionTracking)
                 .foregroundStyle(isActive ? Theme.textPrimary : Theme.textMuted)
         }
         .buttonStyle(.plain)

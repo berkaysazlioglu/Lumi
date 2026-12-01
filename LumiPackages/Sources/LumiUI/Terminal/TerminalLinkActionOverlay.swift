@@ -9,7 +9,7 @@ import SwiftUI
 /// çıktı aşağıdan geldiği için tıklanan satırın altındaki bağlamı kapatmak
 /// daha rahatsız ediciydi. Üste sığmazsa alta iner, sağa taşarsa sola çekilir.
 enum TerminalLinkPopoverPlacement {
-    static let gap = Theme.Spacing.md
+    static var gap: CGFloat { Theme.Spacing.md }
 
     static func origin(anchor: CGPoint, popoverSize: CGSize, container: CGSize) -> CGPoint {
         let maxX = max(gap, container.width - popoverSize.width - gap)

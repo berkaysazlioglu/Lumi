@@ -6,6 +6,9 @@ import SwiftUI
 /// durum ikonu, ad, tür rozeti, mesaj sayısı ve log'u Finder'da açan düğme.
 struct AgentHistorySubagentsSection: View {
     let subagents: [AgentHistorySubagent]
+    /// Log'u Finder'da gösterme kabuk eylemidir (`ShellActions.revealPath`),
+    /// görünüm `NSWorkspace`e doğrudan gitmez.
+    let onRevealLog: (AgentHistorySubagent) -> Void
 
     var body: some View {
         AgentHistorySection(title: "Subagents (\(subagents.count))", icon: "cpu") {
@@ -40,7 +43,7 @@ struct AgentHistorySubagentsSection: View {
                     .fixedSize()
             }
             IconButton(systemName: "doc.text", label: "Reveal subagent log in Finder", size: .caption) {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: subagent.logPath)])
+                onRevealLog(subagent)
             }
         }
         .padding(.horizontal, Theme.Spacing.md)

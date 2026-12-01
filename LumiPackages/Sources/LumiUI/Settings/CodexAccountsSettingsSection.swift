@@ -2,14 +2,14 @@ import LumiKit
 import LumiState
 import SwiftUI
 
+/// Settings ▸ Accounts ▸ Codex (karar 78): her hesap kendi `CODEX_HOME`'unda;
+/// seçim yeni Codex terminallerine ve kullanım sorgusuna uygulanır.
 struct CodexAccountsSettingsSection: View {
     @Shell private var shell
     private var store: CodexAccountStore { shell.codexAccounts }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Codex", icon: "person.crop.circle.badge.checkmark")
-                .padding(.bottom, Theme.Spacing.md)
+        SettingsSection(title: "Codex", icon: "person.crop.circle.badge.checkmark") {
             InfoCard(
                 "Optional. Each account uses an isolated CODEX_HOME. Switching affects new "
                     + "Codex terminals and usage checks; running terminals keep their account."
@@ -26,7 +26,7 @@ struct CodexAccountsSettingsSection: View {
             LumiBrowseButton(icon: "plus", label: "Add Codex Account") {
                 Task { await store.addAccount() }
             }
-            .disabled(store.isBusy).opacity(store.isBusy ? 0.5 : 1)
+            .settingsEnabled(!store.isBusy)
             if store.isSigningIn {
                 ProgressView().controlSize(.small)
                 Text("Finish the sign-in in your browser…")
@@ -42,7 +42,7 @@ struct CodexAccountsSettingsSection: View {
     private var accountList: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             ClaudeAccountRow(
-                title: "System default",
+                title: ClaudeAccountText.systemDefaultTitle,
                 subtitle: store.systemDefaultEmail ?? "Use the Codex login already on this Mac.",
                 isActive: store.isActive(.systemDefault),
                 isWorking: store.activity == .switching(to: .systemDefault),
@@ -72,7 +72,8 @@ struct CodexAccountsSettingsSection: View {
                         )))
                     }
                 }
-                .disabled(store.isBusy).opacity(store.isBusy ? 0.5 : 1)
+                // IconButton pasif hâlini kendisi soluklaştırır (Theme.Interaction).
+                .disabled(store.isBusy)
             }
         )
     }

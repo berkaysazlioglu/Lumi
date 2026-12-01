@@ -156,8 +156,6 @@ public enum ActiveDialog: Equatable, Sendable {
     /// Proje görünümü: renk + kök checkout ikonu/başlığı (karar 120).
     case projectAppearance(ProjectAppearanceDialogState)
     case settings
-    /// Karar 114: orchestrator sohbet popup'ı.
-    case orchestrator
     case onboarding
     case closeTab(CloseTabDialogState)
     case deleteWorkspace(DeleteWorkspaceDialogState)
@@ -178,7 +176,7 @@ public enum ActiveDialog: Equatable, Sendable {
         switch self {
         case .none: false
         case .repoSelector, .sidebarProjectSelector, .createWorkspace, .quickCommands, .favoriteFiles, .projectAppearance, .settings,
-             .orchestrator, .onboarding, .closeTab,
+             .onboarding, .closeTab,
              .deleteWorkspace, .closeProjectSessions, .deleteAgentSession, .removeClaudeAccount, .removeCodexAccount,
              .quit, .installUpdate: true
         }
@@ -266,9 +264,9 @@ public final class DialogRouter {
         set { setPresented(.repoSelector, newValue) }
     }
 
-    /// Settings açılırken istenen sekme (karar 56: "Manage Accounts…").
-    /// Panel onu bir kez okuyup tüketir — kapanıp yeniden açılınca kullanıcı
-    /// en son baktığı sekmede kalsın.
+    /// Settings açılırken istenen sekme (karar 56: "Manage Accounts…",
+    /// karar 102: menüdeki About). Panel onu bir kez okuyup tüketir; istek
+    /// yoksa Settings her açılışta General'de başlar (karar 102).
     public private(set) var requestedSettingsTab: String?
 
     public func openSettings(tab: String? = nil) {
@@ -284,12 +282,6 @@ public final class DialogRouter {
     public var isSettingsOpen: Bool {
         get { isPresenting(.settings) }
         set { setPresented(.settings, newValue) }
-    }
-
-    /// Karar 114: orchestrator popup'ı (⌘J / top bar butonu).
-    public var isOrchestratorOpen: Bool {
-        get { isPresenting(.orchestrator) }
-        set { setPresented(.orchestrator, newValue) }
     }
 
     public var isOnboardingActive: Bool {

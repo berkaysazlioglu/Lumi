@@ -90,7 +90,7 @@ struct FileViewerView: View {
                 systemName: "xmark",
                 label: "Close file viewer",
                 size: .caption,
-                side: 22
+                side: Theme.scaled(22)
             ) {
                 store.close()
             }
@@ -284,7 +284,7 @@ struct FileViewerView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Theme.Spacing.xxl)
             Button("Reveal in Finder") {
-                shell.reveal(store.filePath)
+                shell.reveal(store.filePath, in: store.repoPath)
             }
             .buttonStyle(.bordered)
         }

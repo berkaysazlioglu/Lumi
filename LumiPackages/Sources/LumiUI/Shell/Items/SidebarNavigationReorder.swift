@@ -4,60 +4,37 @@ import SwiftUI
 
 /// Sol üst bölümün satırlarını sürükle-bırakla sıralar (karar 151).
 ///
-/// Satır, bölümdeki herhangi bir satırın üstüne bırakılınca onun yerine
-/// geçer (aşağı sürüklenince arkasına, yukarı sürüklenince önüne düşer).
-/// Yük, `SidebarNavigationItem.key`'dir; bölüme ait olmayan metin bırakılırsa
-/// reddedilir. Sıra `LayoutStore`'da tutulur ve `ui-state`'e iner.
-private struct SidebarNavigationReorder: ViewModifier {
-    let item: SidebarNavigationItem
-    let title: String
-    let isEnabled: Bool
-
-    @Shell private var shell
-    @State private var isTargeted = false
-
-    func body(content: Content) -> some View {
-        if isEnabled {
-            content
-                .draggable(item.key) { preview }
-                .dropDestination(for: String.self) { payloads, _ in
-                    drop(payloads)
-                } isTargeted: { isTargeted = $0 }
-                .overlay {
-                    if isTargeted {
-                        RoundedRectangle(cornerRadius: Theme.Radius.md)
-                            .strokeBorder(Theme.accentPrimary, lineWidth: Theme.Stroke.graph)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
+/// Projects paneliyle aynı bileşen (`SidebarReorderController`, karar 163):
+/// satır tutulup sürüklenir, bırakılacak yer satırların arasında accent bir
+/// çizgiyle gösterilir, sıra değişince satırlar animasyonla yer değiştirir.
+/// Yük bölüme özel bir türdür — Projects'e, terminale ya da başka bir
+/// uygulamaya bırakılamaz. Sıra `LayoutStore`'da tutulur ve `ui-state`'e iner.
+extension View {
+    /// Karar 151: satırı sol üst bölümde sürüklenebilir yapar; kabı
+    /// `TasksPanelItem`'dır.
+    func sidebarNavigationReorder(
+        _ item: SidebarNavigationItem,
+        title: String,
+        icon: String,
+        isEnabled: Bool = true
+    ) -> some View {
+        sidebarReorderFrame(item.key)
+            .sidebarReorderHandle(item.key, isEnabled: isEnabled) {
+                SidebarDragPreview(title: title) {
+                    Image(systemName: icon)
+                        .font(Theme.Typography.ui(.body))
+                        .foregroundStyle(Theme.accentPrimary)
                 }
-        } else {
-            content
-        }
-    }
-
-    private var preview: some View {
-        Text(title)
-            .font(Theme.Typography.bodyMono)
-            .foregroundStyle(Theme.textPrimary)
-            .padding(.horizontal, Theme.Spacing.lg)
-            .padding(.vertical, Theme.Spacing.md)
-            .background(Theme.bgElevated)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-    }
-
-    private func drop(_ payloads: [String]) -> Bool {
-        guard let moving = payloads.lazy.compactMap(SidebarNavigationItem.init(key:)).first,
-              moving != item else { return false }
-        let views = shell.terminals.customViews.views.map(\.id)
-        shell.layout.moveSidebarNavigationItem(moving, onto: item, views: views)
-        return true
+            }
     }
 }
 
-extension View {
-    /// Karar 151: satırı sol üst bölümde sürüklenebilir ve bırakılabilir yapar.
-    func sidebarNavigationReorder(_ item: SidebarNavigationItem, title: String, isEnabled: Bool = true) -> some View {
-        modifier(SidebarNavigationReorder(item: item, title: title, isEnabled: isEnabled))
+extension ShellContext {
+    /// Bölümde `key` satırı `target`'ın yerine geçer (aşağı taşınınca arkasına,
+    /// yukarı taşınınca önüne). Tanınmayan anahtar sırayı değiştirmez.
+    func moveSidebarNavigationItem(_ key: String, onto target: String) {
+        guard let item = SidebarNavigationItem(key: key),
+              let target = SidebarNavigationItem(key: target) else { return }
+        layout.moveSidebarNavigationItem(item, onto: target, views: terminals.customViews.views.map(\.id))
     }
 }

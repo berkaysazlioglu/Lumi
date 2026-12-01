@@ -11,8 +11,8 @@ public enum LumiProjectTools {
 
     private static let pathSchema = #"{"type":"object","properties":{"path":{"type":"string","description":"Absolute folder path (~ is expanded)."}},"required":["path"],"additionalProperties":false}"#
 
-    public static let specs: [OrchestratorToolSpec] = [
-        OrchestratorToolSpec(
+    public static let specs: [MCPToolSpec] = [
+        MCPToolSpec(
             name: listProjects,
             description: """
             List Lumi's Projects panel: each project, its checkouts (the project root plus \
@@ -22,7 +22,7 @@ public enum LumiProjectTools {
             """,
             inputSchema: LumiTools.emptySchema
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: addProject,
             description: """
             Add a folder to Lumi's Projects panel. A folder Lumi does not scan yet is registered first. \
@@ -30,7 +30,7 @@ public enum LumiProjectTools {
             """,
             inputSchema: pathSchema
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: removeProject,
             description: """
             Remove a project from Lumi's Projects panel (nothing is deleted on disk). If terminals are \
@@ -39,7 +39,7 @@ public enum LumiProjectTools {
             """,
             inputSchema: #"{"type":"object","properties":{"path":{"type":"string","description":"Project path from list_projects."},"close_terminals":{"type":"boolean","description":"Kill the project's open terminals too. Default false."}},"required":["path"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: addProjectRoot,
             description: """
             Add a project root: a folder whose sub-folders Lumi offers as projects. Returns the folders \
@@ -47,7 +47,7 @@ public enum LumiProjectTools {
             """,
             inputSchema: pathSchema
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: removeProjectRoot,
             description: """
             Remove a project root (a `roots` entry from list_projects). Its projects leave the \

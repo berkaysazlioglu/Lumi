@@ -52,9 +52,6 @@ enum AppConfigCodec {
         if let value = JSONValue.bool(dict["terminalLinkActionsEnabled"]) {
             config.terminalLinkActionsEnabled = value
         }
-        if let value = JSONValue.bool(dict["orchestratorDigestsEnabled"]) {
-            config.orchestratorDigestsEnabled = value
-        }
         if let value = JSONValue.bool(dict["claudeModelShortcutsEnabled"]) {
             config.claudeModelShortcutsEnabled = value
         }
@@ -106,7 +103,6 @@ enum AppConfigCodec {
             "lidSleepDisabledByLumi": config.lidSleepDisabledByLumi,
             "agentHooksEnabled": config.agentHooksEnabled,
             "terminalLinkActionsEnabled": config.terminalLinkActionsEnabled,
-            "orchestratorDigestsEnabled": config.orchestratorDigestsEnabled,
             "claudeModelShortcutsEnabled": config.claudeModelShortcutsEnabled,
             "sidebarAgentsSortedByStatus": config.sidebarAgentsSortedByStatus,
             "claudeMods": config.claudeMods,

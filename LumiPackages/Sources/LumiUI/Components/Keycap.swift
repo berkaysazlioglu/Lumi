@@ -25,7 +25,7 @@ struct Keycap: View {
                 Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline)
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
-            .shadow(color: .black.opacity(0.2), radius: 0, y: 1)
+            .shadow(color: .black.opacity(0.2), radius: 0, y: Theme.Stroke.hairline)
             .accessibilityLabel("Key \(key)")
     }
 }

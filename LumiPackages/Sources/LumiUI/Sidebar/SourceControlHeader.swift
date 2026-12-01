@@ -64,28 +64,47 @@ struct SourceControlHeader: View {
                     isEnabled: !changes.isEmpty) { shell.git.toggleSelectAll(repoPath) },
             .divider,
             .action("Copy Branch Name", icon: "doc.on.doc", isEnabled: branch != nil) {
-                if let name = branch?.name { copy(name) }
+                if let name = branch?.name { ToolsPasteboard.copy(name) }
             },
             .action("Open Repository on GitHub", icon: "arrow.up.right.square", isEnabled: repoURL != nil) {
                 if let repoURL { NSWorkspace.shared.open(repoURL) }
             },
-            .action("Reveal in Finder", icon: "folder") { shell.reveal("") },
+            .action("Reveal in Finder", icon: "folder") { shell.reveal("", in: repoPath) },
         ]
     }
 
     // MARK: - Branch satırı
 
     private var branchRow: some View {
-        HStack(spacing: Theme.Spacing.sm) {
-            Text(branch?.name ?? "No commits yet")
+        let head = shell.git.headState(repoPath)
+        return HStack(spacing: Theme.Spacing.sm) {
+            Text(Self.title(for: head))
                 .font(Theme.Typography.mono(.body, weight: .medium))
-                .foregroundStyle(Theme.textPrimary)
+                .foregroundStyle(head == .loading ? Theme.textMuted : Theme.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(Self.help(for: head))
             Spacer(minLength: 0)
             if let summary, summary.hasLineChanges {
                 lineStats(summary)
             }
+        }
+    }
+
+    static func title(for head: GitHeadState) -> String {
+        switch head {
+        case .loading: return "Loading…"
+        case .branch(let name): return name
+        case .detached(let hash): return "HEAD detached at \(hash)"
+        case .unborn: return "No commits yet"
+        }
+    }
+
+    private static func help(for head: GitHeadState) -> String {
+        switch head {
+        case .branch(let name): return name
+        case .detached: return "HEAD is not on a branch"
+        case .loading, .unborn: return ""
         }
     }
 
@@ -177,10 +196,5 @@ struct SourceControlHeader: View {
     private func createPullRequest(for branch: String) {
         let escaped = branch.replacingOccurrences(of: "'", with: "'\\''")
         shell.terminals.spawn(in: repoPath, command: "gh pr create --web --head '\(escaped)'")
-    }
-
-    private func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
     }
 }

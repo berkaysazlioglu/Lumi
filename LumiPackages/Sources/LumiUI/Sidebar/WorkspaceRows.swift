@@ -2,52 +2,6 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Projects panelindeki bir checkout: projenin kendisi (`primary`) ya da
-/// yönetilen bir workspace. Altında o yoldaki canlı ajanlar listelenir.
-enum Checkout: Identifiable {
-    case original(Repo)
-    case workspace(ProjectWorkspace)
-
-    var id: String { path }
-
-    var path: String {
-        switch self {
-        case .original(let repo): repo.path
-        case .workspace(let workspace): workspace.path
-        }
-    }
-
-    /// Kök checkout'un başlığı karar 120'de projenin görünümünden gelir
-    /// (`identity(in:)`); burası varsayılanı söyler.
-    var title: String {
-        switch self {
-        case .original: ProjectRootTitle.defaultTitle
-        case .workspace(let workspace): workspace.name
-        }
-    }
-
-    var actionTitle: String {
-        switch self {
-        case .original(let repo): repo.name
-        case .workspace(let workspace): workspace.name
-        }
-    }
-
-    func identity(originalBranch: String? = nil, originalTitle: String? = nil) -> CheckoutIdentity {
-        switch self {
-        case .original:
-            CheckoutIdentity(title: originalTitle ?? title, branch: originalBranch)
-        case .workspace(let workspace):
-            CheckoutIdentity(title: title, branch: workspace.branch)
-        }
-    }
-}
-
-struct CheckoutIdentity: Equatable {
-    let title: String
-    let branch: String?
-}
-
 /// Checkout satırı + ajan listesi (karar 51, Orca `WorktreeCard` sadeliği).
 ///
 /// Satır: ikon · ad · (`primary` rozeti | branch) · sağda toplu durum.
@@ -58,9 +12,12 @@ struct CheckoutRow: View {
     @State private var showsMenu = false
 
     var body: some View {
+        // Ajan modeli bir kez kurulur: satırın özeti, "N agents" ve liste aynı
+        // diziyi okur (eskiden her erişim süzüp yeniden sıralıyordu).
+        let agents = agentModels
         VStack(alignment: .leading, spacing: 0) {
-            row
-            agentList
+            row(agents)
+            agentList(agents)
         }
         .padding(.vertical, Theme.Spacing.xxs)
         .background {
@@ -76,7 +33,7 @@ struct CheckoutRow: View {
 
     // MARK: - Satır
 
-    private var row: some View {
+    private func row(_ agents: [AgentRow.Model]) -> some View {
         HoverReader { isHovering in
             HStack(spacing: Theme.Spacing.sm) {
                 Button { shell.navigation.openTab(checkout.path) } label: {
@@ -89,7 +46,7 @@ struct CheckoutRow: View {
                             .truncationMode(.tail)
                         trailing
                         Spacer(minLength: 0)
-                        summary
+                        summary(agents)
                     }
                     .contentShape(Rectangle())
                 }
@@ -106,10 +63,12 @@ struct CheckoutRow: View {
             .padding(.leading, Theme.Spacing.xl)
             .padding(.trailing, Theme.Spacing.sm)
             .padding(.vertical, Theme.Spacing.xs)
+            // Aktif checkout'un kartı zaten vurgulu; diğerleri ajan
+            // satırlarıyla aynı hover zeminini alır.
+            .background(isHovering && !isActive ? Theme.bgElevated : Color.clear)
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
         .help(checkout.path)
-        .flightAnchor(.checkoutRow(checkout.path))
         // Proje satırıyla aynı: native `contextMenu` yerine Lumi `PopoverMenu`.
         .onRightClick { showsMenu = true }
         .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
@@ -153,10 +112,11 @@ struct CheckoutRow: View {
 
     /// Sağ uç: eksik uyarısı ya da (liste daraltıldığında) toplu durum + sayı.
     @ViewBuilder
-    private var summary: some View {
+    private func summary(_ agents: [AgentRow.Model]) -> some View {
         if isMissing {
             Text("Missing").font(Theme.Typography.captionMono).foregroundStyle(Theme.warning)
-        } else if isAgentListCollapsed, let lead = agents.first {
+        } else if isAgentListCollapsed, agents.count > 1, let lead = Self.mostUrgent(agents) {
+            // Tek ajan daraltmaya rağmen listede görünür; özet onu tekrarlamaz.
             HStack(spacing: Theme.Spacing.xs) {
                 AgentActivityIcon(state: lead.state, size: .caption)
                 Text("\(agents.count)").font(Theme.Typography.captionMono).foregroundStyle(Theme.textMuted)
@@ -164,12 +124,19 @@ struct CheckoutRow: View {
         }
     }
 
+    /// Daraltılmış listenin toplu durumu: en acil ajan (dikkat > çalışan >
+    /// biten). Karar 160'tan beri liste kart sırasındadır; ilk satır artık
+    /// en acil olanı söylemiyor.
+    static func mostUrgent(_ agents: [AgentRow.Model]) -> AgentRow.Model? {
+        agents.min { $0.state.sortRank < $1.state.sortRank }
+    }
+
     // MARK: - Ajanlar
 
     @ViewBuilder
-    private var agentList: some View {
+    private func agentList(_ agents: [AgentRow.Model]) -> some View {
         if agents.count > 1 {
-            agentSummaryToggle
+            agentSummaryToggle(count: agents.count)
         }
         if !isAgentListCollapsed || agents.count == 1 {
             ForEach(agents, id: \.meta.id) { agent in
@@ -178,10 +145,10 @@ struct CheckoutRow: View {
         }
     }
 
-    private var agentSummaryToggle: some View {
+    private func agentSummaryToggle(count: Int) -> some View {
         Button { shell.layout.toggleSidebarAgentListCollapsed(checkout.path) } label: {
             HStack(spacing: Theme.Spacing.xs) {
-                Text("\(agents.count) agents")
+                Text("\(count) agents")
                     .font(Theme.Typography.captionMono)
                     .foregroundStyle(Theme.textMuted)
                 Spacer(minLength: 0)
@@ -203,7 +170,7 @@ struct CheckoutRow: View {
         shell.layout.isSidebarAgentListCollapsed(checkout.path)
     }
 
-    private var agents: [AgentRow.Model] {
+    private var agentModels: [AgentRow.Model] {
         AgentRow.Model.sorted(
             shell.terminals.terminals(in: checkout.path),
             terminals: shell.terminals,
@@ -296,41 +263,6 @@ struct CheckoutRow: View {
 
 /// Tek ajan satırı: durum glifi · kimlik ikonu · başlık · kısa zaman.
 struct AgentRow: View {
-    struct Model {
-        let meta: TerminalMeta
-        let state: AgentActivityState
-        /// Karar 77: seçili değilken turn'ü kapanmış / karar bekleyen ajan.
-        var needsAttention = false
-
-        /// Karar 160: varsayılan sıra checkout'un kart sırasıdır (`metas`
-        /// sırası — Edit modunun takasları dahil, karar 97). `byStatus` açıkken
-        /// dikkat isteyenler önce, sonra çalışanlar, sonra bitenler; eşitlikte
-        /// en yeni etkinlik üstte (Orca `smart` sıralaması). Checkout satırı ve
-        /// `Other` grubu (karar 108) aynı kuralı buradan alır.
-        @MainActor
-        static func sorted(_ metas: [TerminalMeta], terminals: TerminalListStore, byStatus: Bool) -> [Model] {
-            let models = metas
-                .map { meta in
-                    let isAwaitingDecision = terminals.awaitingDecisionIDs.contains(meta.id)
-                    return Model(
-                        meta: meta,
-                        state: AgentActivityState(status: meta.status, isAwaitingDecision: isAwaitingDecision),
-                        needsAttention: TerminalAttention.isNeeded(
-                            status: meta.status,
-                            isAwaitingDecision: isAwaitingDecision,
-                            isSelected: terminals.activeTerminalID == meta.id
-                        )
-                    )
-                }
-            guard byStatus else { return models }
-            return models.sorted { lhs, rhs in
-                lhs.state.sortRank != rhs.state.sortRank
-                    ? lhs.state.sortRank < rhs.state.sortRank
-                    : lhs.meta.lastActivityAt > rhs.meta.lastActivityAt
-            }
-        }
-    }
-
     let agent: Model
     let onSelect: () -> Void
     @Shell private var shell
@@ -370,7 +302,6 @@ struct AgentRow: View {
                 ? "\(agent.state.title): \(agent.meta.displayTitle), needs attention"
                 : "\(agent.state.title): \(agent.meta.displayTitle)"
         )
-        .flightAnchor(.agentRow(agent.meta.id))
         // Checkout satırıyla aynı: native `contextMenu` yerine Lumi `PopoverMenu`.
         .onRightClick { showsMenu = true }
         .popover(isPresented: $showsMenu, arrowEdge: .bottom) {

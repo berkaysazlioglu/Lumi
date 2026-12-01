@@ -5,10 +5,10 @@ import LumiKit
 /// kendi toolbox'ına verir. Her alan (`projects`, `terminals`, `remote`…) kendi
 /// spec listesiyle kaydolur; kayıtsız ad açık bir hatadır.
 @MainActor
-public final class LumiToolRouter: OrchestratorToolHandling {
-    public typealias Group = (specs: [OrchestratorToolSpec], handler: any OrchestratorToolHandling)
+public final class LumiToolRouter: MCPToolHandling {
+    public typealias Group = (specs: [MCPToolSpec], handler: any MCPToolHandling)
 
-    private var handlers: [String: any OrchestratorToolHandling] = [:]
+    private var handlers: [String: any MCPToolHandling] = [:]
 
     public init(groups: [Group]) {
         for group in groups {
@@ -18,7 +18,7 @@ public final class LumiToolRouter: OrchestratorToolHandling {
 
     public var toolNames: Set<String> { Set(handlers.keys) }
 
-    public func call(name: String, arguments: Data) async -> OrchestratorToolResult {
+    public func call(name: String, arguments: Data) async -> MCPToolResult {
         guard let handler = handlers[name] else { return .failure("Unknown tool \(name).") }
         return await handler.call(name: name, arguments: arguments)
     }
@@ -54,7 +54,13 @@ enum LumiToolSupport {
 
     /// `~` açılır, sondaki `/` düşer (model yolu çoğu kez böyle yazar).
     static func path(_ args: [String: Any], _ key: String = "path") throws -> String {
-        OrchestratorToolbox.normalizedPath(try requiredString(args, key))
+        normalizedPath(try requiredString(args, key))
+    }
+
+    static func normalizedPath(_ path: String) -> String {
+        let expanded = (path as NSString).expandingTildeInPath
+        guard expanded.count > 1, expanded.hasSuffix("/") else { return expanded }
+        return String(expanded.dropLast())
     }
 
     /// Tam kimlik ya da en az 6 karakterlik TEKİL önek (büyük/küçük harf duyarsız).
@@ -87,7 +93,7 @@ enum LumiToolSupport {
     static func agent(_ meta: TerminalMeta) -> String { meta.provider?.rawValue ?? "shell" }
 
     static func status(of meta: TerminalMeta, in terminals: TerminalListStore) -> String {
-        OrchestratorToolFormat.status(meta.status, isAwaitingDecision: terminals.awaitingDecisionIDs.contains(meta.id))
+        LumiToolFormat.status(meta.status, isAwaitingDecision: terminals.awaitingDecisionIDs.contains(meta.id))
     }
 
     /// Ağaç satırlarındaki kısa terminal özeti.
@@ -97,7 +103,7 @@ enum LumiToolSupport {
             "title": meta.displayTitle,
             "agent": agent(meta),
             "status": status(of: meta, in: terminals),
-            "lastActivity": OrchestratorToolFormat.ago(meta.lastActivityAt, now: now),
+            "lastActivity": LumiToolFormat.ago(meta.lastActivityAt, now: now),
         ]
     }
 }

@@ -105,8 +105,12 @@ public struct CreateWorkspaceOverlay: View {
     private func form(_ project: Repo) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
             field("Name") {
-                LumiTextInput(text: binding(\.name), placeholder: "Workspace name", autofocus: true)
-                    .disabled(shell.workspaces.lastCreated != nil)
+                // Return oluşturur — odak açılışta bu alandadır; form hazır
+                // değilse (ad boş, inceleme sürüyor) bir şey yapmaz.
+                LumiTextInput(
+                    text: binding(\.name), placeholder: "Workspace name", autofocus: true, onSubmit: submit
+                )
+                .disabled(shell.workspaces.lastCreated != nil)
             }
             field("Agent") {
                 LumiDropdown(
@@ -137,10 +141,8 @@ public struct CreateWorkspaceOverlay: View {
             HStack(spacing: Theme.Spacing.md) {
                 Spacer(minLength: 0)
                 LumiActionButton(title: "Cancel", action: dismiss)
-                LumiActionButton(title: shell.workspaces.phaseText, kind: .primary) {
-                    shell.startWorkspaceCreation()
-                }
-                .disabled(!shell.workspaces.canCreate || shell.workspaces.isCreating)
+                LumiActionButton(title: shell.workspaces.phaseText, kind: .primary, action: submit)
+                    .disabled(!canSubmit)
             }
         }
         .disabled(shell.workspaces.isCreating)
@@ -171,7 +173,7 @@ public struct CreateWorkspaceOverlay: View {
                 Text("Copy Library").font(Theme.Typography.bodyMono).foregroundStyle(Theme.textPrimary)
             }
                 .disabled(shell.workspaces.source?.hasLibrary != true || shell.workspaces.source?.libraryCopyBlockedReason != nil)
-                .opacity(shell.workspaces.source?.hasLibrary == true && shell.workspaces.source?.libraryCopyBlockedReason == nil ? 1 : 0.45)
+                .opacity(shell.workspaces.source?.hasLibrary == true && shell.workspaces.source?.libraryCopyBlockedReason == nil ? 1 : Theme.Interaction.disabledOpacity)
             if let reason = shell.workspaces.source?.libraryCopyBlockedReason {
                 Text(reason).font(Theme.Typography.labelMono).foregroundStyle(Theme.textMuted)
             }
@@ -310,6 +312,13 @@ public struct CreateWorkspaceOverlay: View {
 
     private func binding<Value>(_ keyPath: ReferenceWritableKeyPath<ProjectWorkspaceStore, Value>) -> Binding<Value> {
         Binding(get: { shell.workspaces[keyPath: keyPath] }, set: { shell.workspaces[keyPath: keyPath] = $0 })
+    }
+
+    private var canSubmit: Bool { shell.workspaces.canCreate && !shell.workspaces.isCreating }
+
+    private func submit() {
+        guard canSubmit else { return }
+        shell.startWorkspaceCreation()
     }
 
     private func dismiss() {

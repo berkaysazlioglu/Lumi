@@ -23,8 +23,10 @@ struct CommitGraphView: View {
         let upstream = shell.git.historyContexts[repoPath]?.upstream?.name
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if rows.isEmpty {
-                    EmptyStatePlaceholder("No commits", density: .inline)
+                if !shell.git.isHistoryLoaded(repoPath) {
+                    ToolsLoadingRow()
+                } else if rows.isEmpty {
+                    EmptyStatePlaceholder("No commits yet", density: .inline)
                 }
                 ForEach(rows) { row in
                     rowGroup(row, upstream: upstream)
@@ -75,8 +77,8 @@ struct CommitGraphView: View {
             GitCommitFilesView(
                 row: row,
                 files: shell.git.commitFiles[repoPath]?[row.id],
-                onOpenFile: { shell.presentCommit(row.commit, file: $0) },
-                onOpenAll: { shell.presentCommit(row.commit) }
+                onOpenFile: { shell.presentCommit(row.commit, in: repoPath, file: $0) },
+                onOpenAll: { shell.presentCommit(row.commit, in: repoPath) }
             )
         }
     }
@@ -109,22 +111,16 @@ struct CommitGraphView: View {
 
     @ViewBuilder
     private func contextMenu(_ commit: GitCommit) -> some View {
-        Button("Open Commit") { shell.presentCommit(commit) }
+        Button("Open Commit") { shell.presentCommit(commit, in: repoPath) }
         Divider()
-        Button("Copy Commit Hash") { copy(commit.hash) }
-        Button("Copy Short Hash") { copy(commit.shortHash) }
-        Button("Copy Commit Message") { copy(commit.fullMessage) }
+        Button("Copy Commit Hash") { ToolsPasteboard.copy(commit.hash) }
+        Button("Copy Short Hash") { ToolsPasteboard.copy(commit.shortHash) }
+        Button("Copy Commit Message") { ToolsPasteboard.copy(commit.fullMessage) }
         if let url = shell.git.commitURL(repoPath, sha: commit.hash) {
             Divider()
             Button("Open on GitHub") { NSWorkspace.shared.open(url) }
         }
     }
-
-    private func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
-    }
-
 }
 
 #if DEBUG

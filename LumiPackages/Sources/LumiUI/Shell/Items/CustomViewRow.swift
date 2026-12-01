@@ -13,6 +13,7 @@ struct CustomViewRow: View {
     let item: SidebarNavigationItem
 
     @State private var isRenaming = false
+    @State private var showsMenu = false
 
     @Shell private var shell
     @State private var draft = ""
@@ -65,10 +66,12 @@ struct CustomViewRow: View {
             .buttonStyle(.plain)
         }
         .newViewHighlight(shell.highlightedCustomView == view.id)
-        .sidebarNavigationReorder(item, title: view.name, isEnabled: !isRenaming)
-        .contextMenu {
-            Button("Rename…") { beginRename() }
-            Button("Delete View", role: .destructive) { shell.terminals.deleteCustomView(view.id) }
+        .sidebarNavigationReorder(item, title: view.name, icon: CustomViewRoute.icon, isEnabled: !isRenaming)
+        // Sol paneldeki her satır gibi: native `contextMenu` yerine Lumi
+        // `PopoverMenu` (karar 53 deseni).
+        .onRightClick { if !isRenaming { showsMenu = true } }
+        .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
+            PopoverMenu(items: menuItems, dismiss: { showsMenu = false })
         }
         .accessibilityLabel(
             needsAttention
@@ -91,6 +94,17 @@ struct CustomViewRow: View {
                 if !focused, isRenaming { commitRename() }
             }
             .onAppear { isFieldFocused = true }
+    }
+
+    private var menuItems: [PopoverMenu.Item] {
+        [
+            .action("Rename…", icon: "pencil") { beginRename() },
+            .divider,
+            // Terminaller kapanmaz; yalnız gruplama silinir (karar 135).
+            .action("Delete View", icon: "trash", isDestructive: true) {
+                shell.terminals.deleteCustomView(view.id)
+            },
+        ]
     }
 
     private func beginRename() {

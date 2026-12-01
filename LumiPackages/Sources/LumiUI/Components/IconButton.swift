@@ -8,8 +8,10 @@ import SwiftUI
 /// `IconButtonLabel` + `IconButtonLabelTests` ile doğrulanır). Aynı metin
 /// `.help()` ipucu olarak da kullanılır.
 ///
-/// Hover durumu içeridedir — çağrı yerlerinde `@State private var isHovering`
-/// kopyası kalmaz.
+/// Hover, basılı ve pasif durumları `HoverButtonStyle`'dan gelir — çağrı
+/// yerlerinde `@State private var isHovering` kopyası kalmaz. Pasif buton
+/// (`.disabled`) soluklaşır ve hover'da aydınlanmaz; önceden pasif bir ikon
+/// butonu etkinden ayırt edilemiyordu.
 struct IconButton: View {
     /// Butonun anlamı: renk ailesini seçer.
     enum Role {
@@ -27,7 +29,9 @@ struct IconButton: View {
     var size: Theme.Typography.Size = .label
     var weight: Font.Weight = .bold
     /// Kare tıklama alanının kenarı; `nil` ise ikon kendi boyutunda kalır.
-    var side: CGFloat? = 20
+    /// Varsayılan ölçekle büyür (karar 61) — literal 20 %200'de glyph'i
+    /// kırpıyor, hover zemini ikonun altında küçük kalıyordu.
+    var side: CGFloat? = IconButton.defaultSide
     var cornerRadius: CGFloat = Theme.Radius.sm
     var role: Role = .standard
     /// `.toggle` rolünde açık/kapalı durumu.
@@ -36,48 +40,49 @@ struct IconButton: View {
     var showsHoverBackground = true
     let action: () -> Void
 
+    /// %100'de 20pt'lik kare tıklama alanı.
+    static var defaultSide: CGFloat { Theme.scaled(20) }
+    private static let destructiveHoverOpacity = 0.2
+
     /// Karar 120: renk atanmış projenin kart header'ı bu tonu ortamdan verir;
     /// `nil` = Lumi'nin mor-gri tonları. Yıkıcı hover kırmızısı korunur.
     @Environment(\.iconButtonTint) private var tint
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        HoverReader { isHovering in
-            Button(action: action) {
-                Image(systemName: systemName)
-                    .font(Theme.Typography.ui(size, weight: weight))
-                    .foregroundStyle(foreground(isHovering: isHovering))
-                    .frame(width: side, height: side)
-                    .background(background(isHovering: isHovering))
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+        let palette = palette
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(Theme.Typography.ui(size, weight: weight))
+                .frame(width: side, height: side)
         }
+        .buttonStyle(HoverButtonStyle(
+            foreground: palette.foreground,
+            hoverForeground: palette.hoverForeground,
+            background: showsHoverBackground ? palette.background : .clear,
+            hoverBackground: showsHoverBackground ? palette.hoverBackground : .clear,
+            cornerRadius: cornerRadius
+        ))
+        .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
         .accessibilityLabel(IconButtonLabel.resolve(label))
+        .accessibilityAddTraits(role == .toggle && isActive ? .isSelected : [])
         .help(IconButtonLabel.resolve(label))
     }
 
-    private func foreground(isHovering: Bool) -> Color {
+    /// Rol + ton → dört renk (dinlenme/hover × ön plan/zemin).
+    private var palette: (foreground: Color, hoverForeground: Color, background: Color, hoverBackground: Color) {
+        let hoverForeground = tint?.hover ?? Theme.textPrimary
+        let hoverBackground = tint?.hoverBackground ?? Theme.bgElevated
         switch role {
         case .standard:
-            return isHovering ? (tint?.hover ?? Theme.textPrimary) : (tint?.rest ?? Theme.textMuted)
+            return (tint?.rest ?? Theme.textMuted, hoverForeground, .clear, hoverBackground)
         case .destructive:
-            return isHovering ? Theme.error : (tint?.rest ?? Theme.textMuted)
+            return (tint?.rest ?? Theme.textMuted, Theme.error, .clear, Theme.error.opacity(Self.destructiveHoverOpacity))
+        case .toggle where isActive:
+            let active = tint?.hover ?? Theme.accentPrimary
+            return (active, active, hoverBackground, hoverBackground)
         case .toggle:
-            if isActive { return tint?.hover ?? Theme.accentPrimary }
-            return isHovering ? (tint?.hover ?? Theme.textPrimary) : (tint?.rest ?? Theme.textSecondary)
-        }
-    }
-
-    private func background(isHovering: Bool) -> Color {
-        guard showsHoverBackground else { return .clear }
-        switch role {
-        case .standard:
-            return isHovering ? (tint?.hoverBackground ?? Theme.bgElevated) : .clear
-        case .destructive:
-            return isHovering ? Theme.error.opacity(0.2) : .clear
-        case .toggle:
-            return isActive || isHovering ? (tint?.hoverBackground ?? Theme.bgElevated) : .clear
+            return (tint?.rest ?? Theme.textSecondary, hoverForeground, .clear, hoverBackground)
         }
     }
 }

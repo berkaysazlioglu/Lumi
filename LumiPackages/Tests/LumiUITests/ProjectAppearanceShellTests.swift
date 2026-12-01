@@ -97,7 +97,7 @@ final class ProjectAppearanceShellTests: XCTestCase {
             default: return nil
             }
         }
-        XCTAssertEqual(titles, ["Create Workspace…", "Appearance…", "Reveal in Finder", "Copy Path", "Close All Sessions", "Remove from Projects"])
+        XCTAssertEqual(titles, ["Create Workspace…", "Appearance…", "Move", "Reveal in Finder", "Copy Path", "Close All Sessions", "Remove from Projects"])
 
         for case .action("Appearance…", _, _, _, let action) in items { action() }
         XCTAssertEqual(
@@ -117,7 +117,7 @@ final class ProjectAppearanceShellTests: XCTestCase {
         XCTAssertEqual(Checkout.original(game).identity(in: shell).title, "dev")
         XCTAssertEqual(shell.settings.current.appearance(ofProject: game.path).resolvedIcon, .emoji("🎮"))
         XCTAssertEqual(shell.checkoutLabel(for: game.path), "Game", "All Terminals etiketi proje adıdır, main değil")
-        XCTAssertEqual(ProjectTree.originalTitle, "main", "telefon/orchestrator ağacı değişmez")
+        XCTAssertEqual(ProjectTree.originalTitle, "main", "telefon/Lumi araçları ağacı değişmez")
     }
 
     /// Renkli kartın header tonları (karar 120): başlık iki hâlde de header

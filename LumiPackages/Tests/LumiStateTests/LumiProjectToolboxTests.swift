@@ -42,11 +42,11 @@ final class LumiProjectToolboxTests: XCTestCase {
         )
     }
 
-    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> OrchestratorToolResult {
+    private func run(_ tool: String, _ args: [String: Any] = [:]) async -> MCPToolResult {
         await toolbox.call(name: tool, arguments: try! JSONSerialization.data(withJSONObject: args))
     }
 
-    private func object(_ result: OrchestratorToolResult) throws -> [String: Any] {
+    private func object(_ result: MCPToolResult) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any], result.text)
     }
 
@@ -69,7 +69,7 @@ final class LumiProjectToolboxTests: XCTestCase {
         let checkouts = try XCTUnwrap(projects.first?["checkouts"] as? [[String: Any]])
         XCTAssertEqual(checkouts.map { $0["path"] as? String }, ["/p/api", "/p/api-wt"])
         let agents = (checkouts.last?["terminals"] as? [[String: Any]])?.map { $0["agent"] as? String }
-        XCTAssertEqual(agents, ["codex"], "orchestrator'ın aksine her sağlayıcı görünür")
+        XCTAssertEqual(agents, ["codex"], "her sağlayıcı görünür")
         XCTAssertEqual((payload["other"] as? [[String: Any]])?.first?["path"] as? String, "/tmp/scratch")
         XCTAssertEqual(payload["roots"] as? [String], ["/p"])
         XCTAssertEqual((payload["available"] as? [[String: Any]])?.map { $0["path"] as? String }, ["/p/ios"])

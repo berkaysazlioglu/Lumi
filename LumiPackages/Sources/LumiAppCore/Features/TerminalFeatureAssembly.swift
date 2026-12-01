@@ -64,14 +64,10 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             icon: CustomViewRoute.icon,
             makeView: { _ in AnyView(CustomViewRouteView()) }
         ))
-        registries.toolbar.register(ToolbarItemDescriptor(
-            id: ToolbarItemID("route.allTerminals"),
-            region: .center,
-            order: ShellToolbarItems.Order.routeTitle,
-            isVisible: { $0.navigation.activeRoute == AllTerminalsRoute.route },
-            makeView: {
-                AnyView(RouteTitleToolbarItem(title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon))
-            }
+        // Dar pencerede kontroller için yer açar; sol panel route'u vurgular.
+        registries.toolbar.register(.routeTitle(
+            for: .allTerminals, title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon,
+            dropsWhenNarrow: true
         ))
         // Karar 135: Custom View route'unun başlığı view'ın adıdır.
         registries.toolbar.register(ToolbarItemDescriptor(
@@ -79,6 +75,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             region: .center,
             order: ShellToolbarItems.Order.routeTitle,
             isVisible: { $0.activeCustomViewName != nil },
+            dropsWhenNarrow: true,
             makeView: { AnyView(CustomViewTitleToolbarItem()) }
         ))
         // Üretim bölgesi (Faz 6.4): grid ayarı, Edit ve birincil CTA her
@@ -132,7 +129,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         }
         // Karar 57
         if old.terminalLinkActionsEnabled != new.terminalLinkActionsEnabled {
-            appearanceTargets.forEach { $0.applyLinkActions(enabled: new.terminalLinkActionsEnabled) }
+            services.terminal.applyLinkActions(enabled: new.terminalLinkActionsEnabled)
         }
         // Karar 24
         if old.autoMinimizeOnSend != new.autoMinimizeOnSend {
@@ -152,7 +149,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     private func applyAppearance(_ config: AppConfig) {
         applyFont(config)
         applyCursor(config)
-        appearanceTargets.forEach { $0.applyLinkActions(enabled: config.terminalLinkActionsEnabled) }
+        services.terminal.applyLinkActions(enabled: config.terminalLinkActionsEnabled)
     }
 
     /// Karar 61: kullanıcının font boyutu ayarı arayüz ölçeğiyle ÇARPILIR —
@@ -162,16 +159,11 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             family: config.terminalFontFamily,
             size: Theme.scaled(CGFloat(config.terminalFontSize))
         )
-        appearanceTargets.forEach { $0.applyFont(font) }
+        services.terminal.applyFont(font)
     }
 
     private func applyCursor(_ config: AppConfig) {
         let shape = TerminalCursorShape.parse(config.terminalCursorStyle)
-        appearanceTargets.forEach { $0.applyCursor(shape: shape, blink: config.terminalCursorBlink) }
-    }
-
-    /// Karar 123: orchestrator Codex'inin terminali de aynı görünümü taşır.
-    private var appearanceTargets: [any TerminalAppearanceControlling] {
-        [services.terminal, services.orchestratorTerminal]
+        services.terminal.applyCursor(shape: shape, blink: config.terminalCursorBlink)
     }
 }

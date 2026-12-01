@@ -58,11 +58,7 @@ struct ExplorerView: View {
             TextField("Name", text: $editName)
             Button("Cancel", role: .cancel) { editPrompt = nil }
             Button("Save") { submitEdit() }
-                .disabled(editName.isEmpty || editName.contains("/") || editName == "." || editName == "..")
-        }
-        .contextMenu {
-            Button("New File…") { beginEdit(.newFile, path: unityMode ? "Assets" : "") }
-            Button("New Folder…") { beginEdit(.newFolder, path: unityMode ? "Assets" : "") }
+                .disabled(!ExplorerEditPrompt.isValidName(editName))
         }
     }
 
@@ -77,20 +73,29 @@ struct ExplorerView: View {
     }
 
     private var namesView: some View {
-        ScrollViewReader { proxy in
+        // Ağaç düzleştirmesi body başına BİR kez (boş kontrolü + liste).
+        let visible = rows
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if shell.repos.fileTrees[repoPath] == nil {
-                        ProgressView().controlSize(.small).padding(Theme.Spacing.lg)
-                    } else if rows.isEmpty {
+                        ToolsLoadingRow()
+                    } else if visible.isEmpty {
                         EmptyStatePlaceholder(
                             search.isSearching ? "No matching files" : "Empty directory",
                             density: .inline
                         )
                     }
-                    ForEach(rows) { row in rowView(row) }
+                    ForEach(visible) { row in rowView(row) }
                 }
                 .padding(.vertical, Theme.Spacing.xs)
+            }
+            // Listenin boş alanı kök klasörün menüsünü açar. Eskiden menü
+            // bütün sekmeye bağlıydı ve arama kutusunda sağ tık metnin
+            // Kes/Kopyala/Yapıştır menüsü yerine "New File…" gösteriyordu.
+            .contextMenu {
+                Button("New File…") { beginEdit(.newFile, path: unityMode ? "Assets" : "") }
+                Button("New Folder…") { beginEdit(.newFolder, path: unityMode ? "Assets" : "") }
             }
             .focusable()
             .focusEffectDisabled()
@@ -112,6 +117,7 @@ struct ExplorerView: View {
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(repoPath)
             Spacer(minLength: 0)
             IconButton(systemName: "rectangle.compress.vertical", label: "Collapse all folders") {
                 shell.repos.collapseAll(repoPath)
@@ -121,8 +127,7 @@ struct ExplorerView: View {
                 let path = repoPath
                 refreshing = true
                 Task {
-                    await shell.repos.loadFileTree(path)
-                    if shell.repos.capabilities[path]?.isGitRepo == true { await shell.git.refresh(path) }
+                    await shell.refreshProjectTools(path)
                     refreshing = false
                 }
             }
@@ -150,7 +155,7 @@ struct ExplorerView: View {
             .toggle("Show Dotfiles", isOn: options.showDotfiles) { toggleOption(\.showDotfiles) },
             .toggle("Show Ignored Files", isOn: options.showIgnoredFiles) { toggleOption(\.showIgnoredFiles) },
             .divider,
-            .action("Reveal Project in Finder", icon: "folder") { shell.reveal("") },
+            .action("Reveal Project in Finder", icon: "folder") { shell.reveal("", in: repoPath) },
         ]
     }
 
@@ -168,7 +173,7 @@ struct ExplorerView: View {
             status: shell.git.explorerStatuses[repoPath]?[row.path],
             onSelect: { selectedPath = row.path },
             onOpen: { open(row) },
-            onPresent: { shell.presentFile(row.path) },
+            onPresent: { shell.presentFile(row.path, in: repoPath) },
             onEdit: { kind, path, name in beginEdit(kind, path: path, name: name) }
         )
     }
@@ -191,7 +196,7 @@ struct ExplorerView: View {
     private func open(_ row: FileTreeRows.Row) {
         if row.type == .folder {
             if !search.isSearching && !row.isIgnored { shell.repos.toggleNode(repoPath, path: row.path) }
-        } else { shell.presentFile(row.path) }
+        } else { shell.presentFile(row.path, in: repoPath) }
     }
 
     private func expandSelection(_ expand: Bool) {

@@ -74,9 +74,10 @@ final class NotificationAssembly: FeatureAssembly {
                 guard let self else { return }
                 switch event {
                 case .clicked(let id):
-                    // Minimize istisnası: bildirim tıklaması restore + focus
+                    // Minimize istisnası: bildirim tıklaması restore + focus — ve
+                    // terminal başka bir yüzeydeyse oraya gidilir.
                     notificationLogger.log("notification clicked \(LumiLog.short(id), privacy: .public)")
-                    self.shared.terminals.restoreAndFocus(id)
+                    self.shared.terminalNavigator.reveal(id)
                 case .attention(let notification):
                     self.shared.toasts.show(
                         .bell,

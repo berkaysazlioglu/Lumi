@@ -28,22 +28,9 @@ public struct DeepSeekBalanceIndicatorView: View {
     }
 
     private var compact: some View {
-        // 5pt: ölçek dışı ara değer — kullanım göstergesiyle aynı ritim.
-        HStack(spacing: Theme.scaled(5)) {
+        TopBarIndicatorChip(text: label, tint: tint) {
             DeepSeekIcon(size: .body)
-            Text(label)
-                .font(Theme.Typography.mono(.label, weight: .semibold))
-                .foregroundStyle(tint)
         }
-        .padding(.horizontal, Theme.Spacing.md)
-        .frame(height: TopBarMetrics.controlHeight)
-        .background(Theme.bgElevated)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.md)
-                .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
-        )
-        .contentShape(Rectangle())
     }
 
     private var label: String {
@@ -104,27 +91,13 @@ private struct DeepSeekBalancePopover: View {
     }
 
     private var refreshButton: some View {
-        Button {
-            Task { await store.refresh() }
-        } label: {
-            Group {
-                if store.isLoading {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(Theme.Typography.ui(.body, weight: .semibold))
-                }
-            }
-            .frame(width: TopBarMetrics.controlHeight, height: TopBarMetrics.controlHeight)
-            .foregroundStyle(store.canRefresh ? Theme.accentPrimary : Theme.textMuted)
-            .background(Theme.bgSurface)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!store.canRefresh)
-        .accessibilityLabel("Refresh DeepSeek balance")
-        .help(store.canRefresh ? "Refresh" : "Too frequent — wait a bit")
+        IndicatorRefreshButton(
+            isLoading: store.isLoading,
+            availableAt: store.refreshAvailableAt,
+            canRefresh: { store.canRefresh(at: $0) },
+            accessibilityLabel: "Refresh DeepSeek balance",
+            action: { Task { await store.refresh() } }
+        )
     }
 
     @ViewBuilder
@@ -151,10 +124,10 @@ private struct DeepSeekBalancePopover: View {
                     .foregroundStyle(Theme.textSecondary)
             }
         } else {
-            Text(store.errorMessage ?? "No balance data.")
+            // Hatanın metni alt bilgidedir (`UsageStatusRow` `.failed`).
+            Text("No balance data.")
                 .font(Theme.Typography.bodyMono)
-                .foregroundStyle(Theme.error)
-                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.textMuted)
         }
     }
 

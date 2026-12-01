@@ -50,9 +50,20 @@ public actor FakePlasticService: PlasticReading, PlasticWriting {
         return workspaceInfoToReturn
     }
 
+    /// Sıradaki `status` çağrılarının gecikmeleri (FIFO; boşsa gecikme yok).
+    /// Dönüş çağrı ANINDA yakalanır (PlasticStore yarış koruması testleri).
+    public private(set) var statusDelays: [Duration] = []
+
+    public func setStatusDelays(_ delays: [Duration]) { statusDelays = delays }
+
     public func status(workspacePath: String) async -> [PlasticFileChange] {
         statusCalls.append(workspacePath)
-        return statusToReturn
+        let snapshot = statusToReturn
+        if !statusDelays.isEmpty {
+            let delay = statusDelays.removeFirst()
+            if delay > .zero { try? await Task.sleep(for: delay) }
+        }
+        return snapshot
     }
 
     public func recentChangesets(workspacePath: String, limit: Int) async -> [PlasticChangeset] {

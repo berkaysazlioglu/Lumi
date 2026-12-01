@@ -16,7 +16,7 @@ extension ShellContext {
               let view = terminals.createCustomView(with: id),
               let name = terminals.customViews.view(view)?.name else { return }
         layout.setGridLayout(layout.gridLayout(for: .repo(meta.repoPath)), for: .custom(view))
-        toasts.show(.success, title: "Created view \(name)", message: "Rename it from Views in the sidebar")
+        toasts.show(.success, title: "Created view \(name)", message: "Right-click it in the sidebar to rename")
         highlightNewCustomView(view)
     }
 

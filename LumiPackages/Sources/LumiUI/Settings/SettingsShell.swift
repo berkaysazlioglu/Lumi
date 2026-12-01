@@ -42,6 +42,10 @@ struct SettingsShell: View {
         // Karar 102: panel açıkken menüden `About Lumi` / `Settings…` gelirse
         // de istenen sekmeye geçilir.
         .onChange(of: shell.dialogs.requestedSettingsTab) { _, _ in applyRequestedTab() }
+        // Panel hangi yoldan açılırsa açılsın (menü, alt bar dişlisi, usage
+        // popover'ı) diskteki taze değeri gösterir — elle düzenlenmiş
+        // `config.json` olay üretmez.
+        .task { await shell.settings.refresh() }
     }
 
     private var badgedTabs: Set<SettingsTab> {
@@ -64,7 +68,7 @@ struct SettingsShell: View {
             IconButton(
                 systemName: "xmark",
                 label: "Close settings",
-                side: 28,
+                side: Theme.scaled(28),
                 cornerRadius: Theme.Radius.md,
                 action: close
             )
@@ -84,6 +88,9 @@ struct SettingsShell: View {
                 .padding(.vertical, Theme.Spacing.xxl)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // Sekme başına ayrı kaydırma: uzun bir sekmenin dibinden kısa bir
+        // sekmeye geçince içerik görünür alanın dışında kalıyordu.
+        .id(selectedTab)
     }
 
     private func close() {

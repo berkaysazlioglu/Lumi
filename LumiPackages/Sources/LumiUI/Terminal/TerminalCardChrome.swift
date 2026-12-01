@@ -36,8 +36,6 @@ struct TerminalCardChrome<Header: View, Content: View>: View {
             }
         }
         .overlay { attentionBorder }
-        // Karar 126: orchestrator ışığı ekrandaki kartın merkezine iner.
-        .flightAnchor(.terminalCard(terminalID))
         .promptQueueOverlay(isOpen: $isQueueOpen, terminalID: terminalID, store: promptQueue)
     }
 

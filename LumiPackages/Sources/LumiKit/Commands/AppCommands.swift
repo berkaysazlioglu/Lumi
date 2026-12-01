@@ -53,11 +53,6 @@ public enum AppCommands {
             id: .openRepoSelector, title: "Go to Project…", menu: .shell, key: "o",
             separatorBefore: true, referenceTitle: "Go to Project", referenceOrder: 4
         ),
-        // Karar 114: tüm ajanları yöneten sohbet popup'ı — açar/kapatır.
-        AppCommand(
-            id: .toggleOrchestrator, title: "Orchestrator", menu: .shell, key: "j",
-            referenceTitle: "Orchestrator", referenceOrder: 19
-        ),
         // ⌃1…⌃9 PROJELER arasında geçer (karar 65 — eskiden görünmeyen tab
         // listesine indeksliyordu). ⌘1…⌘9 ise aktif checkout içindeki terminali
         // odaklar; ikisi ayrı eksendir (karar 59) ve değiştiriciler ayardan

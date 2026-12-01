@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dispatcher = MenuActionDispatcher()
     private let bridges = AppLifecycleBridges()
     private let mouseNavigation = MouseNavigationMonitor()
+    private let terminalSwitcher = TerminalSwitcherMonitor()
     private var harness: P1Harness?
     private var isShutdownComplete = false
     /// Menüde KURULU olan indeksli kısayol düzeni (karar 62). Config yan
@@ -49,7 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController = MainWindowController(config: composition.registry.config)
         unPresenter?.onClick = { [weak self] terminalID in
             Self.logger.log("notification clicked \(LumiLog.short(terminalID), privacy: .public)")
-            self?.shared.terminals.restoreAndFocus(terminalID)
+            // Terminalin yüzeyine gidilir (başka checkout / Tasks'tayken yalnız
+            // odak vermek kartı ekrana getirmiyordu) — toast ve ⌃Tab ile aynı kural.
+            self?.shared.terminalNavigator.reveal(terminalID)
             self?.windowController.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -68,9 +71,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             closeActiveProject: { [weak self] in
                 self?.composition.shell.context.requestCloseActiveProject()
-            },
-            toggleOrchestrator: { [weak self] in
-                self?.composition.shell.context.orchestratorPresentation.toggle()
             },
             spawnTerminal: { [weak self] scope, command in
                 self?.composition.shell.context.spawnTerminal(in: scope, command: command)
@@ -103,6 +103,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return !shared.dialogs.isInputBlockingOverlayOpen && !isTerminalSurfaceCovered
             },
             perform: { [dispatcher] in dispatcher.perform($0) }
+        )
+        // Karar 161: ⌃Tab en son kullanılan terminaller arasında geçer.
+        let shell = composition.shell.context
+        terminalSwitcher.start(
+            store: shell.terminalSwitcher,
+            isEnabled: { [weak self] in
+                guard let self else { return false }
+                return !shared.dialogs.isInputBlockingOverlayOpen && !isTerminalSurfaceCovered
+            },
+            switchTo: { [weak shell] in shell?.switchToTerminal($0) }
         )
 
         Task { @MainActor in
@@ -249,7 +259,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.replaceContentView(content)
         // Reparent sonrası canlı terminal view'ları yeni host'lara oturur.
         composition.registry.viewProvider.refreshAttachedViews()
-        composition.registry.orchestratorViewProvider.refreshAttachedViews()
     }
 
     private func applyTerminalFont() {
@@ -259,8 +268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             size: Theme.scaledFontSize(CGFloat(config.terminalFontSize))
         )
         composition.registry.terminal.applyFont(font)
-        // Karar 123: orchestrator terminali de aynı ölçeği alır.
-        composition.registry.orchestratorTerminal.applyFont(font)
     }
 
     /// Fullscreen giriş/çıkışı terminal NSView'larını bayat/boş bırakabilir
@@ -344,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.stop()
         bridges.stop()
         mouseNavigation.stop()
+        terminalSwitcher.stop()
         await composition.container.shutdown()
         isShutdownComplete = true
         Self.logger.log("shutdownAndReply: replying terminate")

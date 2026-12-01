@@ -32,7 +32,7 @@ struct LumiDropdown<Value: Hashable>: View {
     @Environment(\.isEnabled) private var isEnabled
 
     /// Uzun dal listeleri ekranı kaplamasın.
-    private static var maxListHeight: CGFloat { 260 }
+    private static var maxListHeight: CGFloat { Theme.scaled(260) }
     /// Bu sayıdan uzun listelerde tetikleyici arama alanına dönüşür.
     private static var searchThreshold: Int { 8 }
     /// Aynı anda çizilen satır tavanı; gerisi arama ile daraltılır.
@@ -49,7 +49,7 @@ struct LumiDropdown<Value: Hashable>: View {
                 Task { @MainActor in triggerWidth = width }
             }
             .background(DropdownPanel(isPresented: $isPresented) { list })
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
             .onChange(of: isPresented) { _, presented in
                 query = ""
                 isSearchFocused = presented && isSearchable

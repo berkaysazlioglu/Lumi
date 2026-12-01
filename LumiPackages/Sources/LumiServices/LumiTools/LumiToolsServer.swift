@@ -3,9 +3,9 @@ import LumiKit
 import OSLog
 
 /// Claude terminallerinin Lumi araçları için loopback MCP sunucusu (karar 155;
-/// karar 143'ün remote sunucusunun genişletilmiş hâli). Orchestrator'ınkiyle aynı
-/// yönlendirici (`MCPRequestRouter`), kendi araç listesi (`LumiTools`) ve kendi
-/// token'ı. Token terminallerin ortamına girer (`LumiToolsEndpoint.environment`)
+/// karar 143'ün remote sunucusunun genişletilmiş hâli). Task ajanı sunucusuyla
+/// aynı yönlendirici (`MCPRequestRouter`), kendi araç listesi (`LumiTools`) ve
+/// kendi token'ı. Token terminallerin ortamına girer (`LumiToolsEndpoint.environment`)
 /// — aynı kullanıcının başka süreçleri onu bilmeden araç çağıramaz.
 public final class LumiToolsServer: LumiToolsServing, @unchecked Sendable {
     private let listener = LoopbackHTTPListener(label: "lumi.tools.mcp", domain: "LumiToolsServer")
@@ -18,7 +18,7 @@ public final class LumiToolsServer: LumiToolsServing, @unchecked Sendable {
         self.tokenGenerator = tokenGenerator
     }
 
-    public func start(handler: any OrchestratorToolHandling) async throws -> LumiToolsEndpoint {
+    public func start(handler: any MCPToolHandling) async throws -> LumiToolsEndpoint {
         if let existing = lock.withLock({ endpoint }) { return existing }
         let token = tokenGenerator()
         let port = try await listener.start { request, reply in
@@ -26,7 +26,7 @@ public final class LumiToolsServer: LumiToolsServing, @unchecked Sendable {
                 request, isAuthorized: { $0 == "Bearer \(token)" }, tools: LumiTools.specs, serverVersion: "1")
             switch disposition {
             case .reply(let status, let body):
-                reply(HTTPRequestParser.response(status: status, reason: LumiMCPServer.reason(status), body: body))
+                reply(HTTPRequestParser.response(status: status, reason: MCPRequestRouter.reason(status), body: body))
             case .callTool(let id, let name, let arguments):
                 Self.log.info("tool call → \(name, privacy: .public)")
                 Task {

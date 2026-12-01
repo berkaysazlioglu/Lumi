@@ -112,6 +112,7 @@ private struct LooseLocationRow: View {
                 .padding(.leading, Theme.Spacing.xl)
                 .padding(.trailing, Theme.Spacing.sm)
                 .padding(.vertical, Theme.Spacing.xs)
+                .background(isHovering ? Theme.bgElevated : Color.clear)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -119,7 +120,6 @@ private struct LooseLocationRow: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
         .help(group.path)
-        .flightAnchor(.checkoutRow(group.path))
         .onRightClick { showsMenu = true }
         .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
             PopoverMenu(items: menuItems, dismiss: { showsMenu = false })

@@ -37,6 +37,9 @@ public struct ResourceManagerStatusItem: View {
             ResourceManagerPopover()
         }
         .onChange(of: isOpen) { store.isPresented = isOpen }
+        // Alt bar focus mode'da kalkar (karar 43): popover açıkken kalkarsa
+        // `onChange` hiç gelmez ve 2 sn'lik sık örnekleme kalıcı olurdu.
+        .onDisappear { store.isPresented = false }
     }
 
     private var tooltip: String {

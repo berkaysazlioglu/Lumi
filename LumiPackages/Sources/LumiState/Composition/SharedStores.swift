@@ -15,6 +15,7 @@ import LumiKit
 /// | `dialogs` | Modal otoritesi; quit akışı AppKit'ten, diğerleri kabuktan sürülür |
 /// | `terminals` | Terminal feature'ı yazar; navigasyon (ctor), bildirim köprüsü, oturum devamı ve menü aksiyonları okur |
 /// | `history` | Geri/ileri gezinme geçmişi (karar 159); üç store'u dinler, AppKit fare monitörü sürer |
+/// | `recency` | En son kullanılan terminaller (karar 161); ⌃Tab değiştiricisi okur |
 /// | `settings` | Config aynası; menü aksiyonu (`aiProvider.launchCommand`) ve Settings ekranı okur |
 ///
 /// Feature'a ait kalanlar: `promptQueue` (terminal), `repoStore`/`gitStore`/
@@ -33,6 +34,8 @@ public final class SharedStores {
     public let settings: SettingsStore
     /// Karar 159: geri/ileri gezinme geçmişi (farenin yan tuşları).
     public let history: NavigationHistory
+    /// Karar 161: ⌃Tab değiştiricisinin MRU listesi.
+    public let recency = TerminalRecency()
 
     public init(
         toasts: ToastStore,
@@ -51,9 +54,10 @@ public final class SharedStores {
         history = NavigationHistory(navigation: navigation, terminals: terminals, layout: layout)
         // Karar 136: All Terminals / Custom View'da sağ panelin hedefi seçili
         // terminali izler. Karar 159: üç değişim de geçmişe durak yazar.
-        terminals.onActiveTerminalChanged = { [weak navigation, weak history] in
+        terminals.onActiveTerminalChanged = { [weak navigation, weak history, weak terminals, recency] in
             navigation?.refreshToolsRepo()
             history?.noteChange()
+            recency.note(terminals?.activeTerminalID)
         }
         navigation.onRouteChanged = { [weak history] in history?.noteChange() }
         layout.onProjectToolsTabChanged = { [weak history] in history?.noteChange() }

@@ -4,7 +4,7 @@ import OSLog
 
 /// Task ajanlarının loopback MCP sunucusu (karar 137, Faz 3).
 ///
-/// Orchestrator'ınkinden ayrıdır: araçları başka (`TaskAgentTools`), ve token
+/// Lumi araç sunucusundan (karar 155) ayrıdır: araçları başka (`TaskAgentTools`), ve token
 /// tek değil **terminal başına**dır — her `register` o task'e kapsamlı bir
 /// token ve `--mcp-config` dosyası üretir, araç çağrısı token'dan kaydına
 /// çözülür. Bir ajan başka bir task'i teslim edemez. Sunucu ilk kayıtta
@@ -69,7 +69,7 @@ public final class TaskAgentMCPServer: TaskAgentToolServing, @unchecked Sendable
         )
         switch disposition {
         case .reply(let status, let body):
-            reply(HTTPRequestParser.response(status: status, reason: LumiMCPServer.reason(status), body: body))
+            reply(HTTPRequestParser.response(status: status, reason: MCPRequestRouter.reason(status), body: body))
         case .callTool(let id, let name, let arguments):
             guard let registration else { return }
             Self.log.info("task tool call → \(name, privacy: .public)")
@@ -80,17 +80,17 @@ public final class TaskAgentMCPServer: TaskAgentToolServing, @unchecked Sendable
         }
     }
 
-    private static func call(_ name: String, arguments: Data, registration: Registration) async -> OrchestratorToolResult {
+    private static func call(_ name: String, arguments: Data, registration: Registration) async -> MCPToolResult {
         switch name {
         case TaskAgentTools.getTask:
-            return OrchestratorToolResult(text: registration.details)
+            return MCPToolResult(text: registration.details)
         case TaskAgentTools.submitForReview:
             let object = (try? JSONSerialization.jsonObject(with: arguments)) as? [String: Any]
             guard let summary = (object?["summary"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !summary.isEmpty else {
                 return .failure("summary is required: say what you changed and how you verified it.")
             }
-            return OrchestratorToolResult(text: await registration.onSubmit(summary))
+            return MCPToolResult(text: await registration.onSubmit(summary))
         default:
             return .failure("Unknown tool \(name).")
         }
@@ -105,7 +105,7 @@ public final class TaskAgentMCPServer: TaskAgentToolServing, @unchecked Sendable
     static func writeConfig(to file: URL, port: UInt16, token: String) throws {
         let config: [String: Any] = [
             "mcpServers": [
-                OrchestratorTools.serverName: [
+                LumiTools.serverName: [
                     "type": "http",
                     "url": "http://127.0.0.1:\(port)/mcp",
                     "headers": ["Authorization": "Bearer \(token)"],

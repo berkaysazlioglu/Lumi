@@ -21,8 +21,6 @@ public struct LayoutSnapshot: Equatable, Sendable {
     public var projectToolsTab: ProjectToolsTab?
     /// Karar 103: All Terminals'ın grid yerleşimi. Hiç seçilmediyse `nil`.
     public var allTerminalsGridLayout: GridLayout?
-    /// Karar 124: Monitor bölmesi daraltılmış mı. Hiç dokunulmadıysa `nil`.
-    public var orchestratorActivityCollapsed: Bool?
     /// Karar 135: Custom View id → grid yerleşimi.
     public var customViewGridLayouts: [String: GridLayout]
     /// Karar 150: Projects panelinde daraltılmış proje / ajan listesi yolları
@@ -41,7 +39,6 @@ public struct LayoutSnapshot: Equatable, Sendable {
         uiFontFamily: UIFontFamily? = nil,
         projectToolsTab: ProjectToolsTab? = nil,
         allTerminalsGridLayout: GridLayout? = nil,
-        orchestratorActivityCollapsed: Bool? = nil,
         customViewGridLayouts: [String: GridLayout] = [:],
         collapsedSidebarProjects: [String]? = nil,
         collapsedSidebarAgentLists: [String]? = nil,
@@ -54,7 +51,6 @@ public struct LayoutSnapshot: Equatable, Sendable {
         self.uiFontFamily = uiFontFamily
         self.projectToolsTab = projectToolsTab
         self.allTerminalsGridLayout = allTerminalsGridLayout
-        self.orchestratorActivityCollapsed = orchestratorActivityCollapsed
         self.customViewGridLayouts = customViewGridLayouts
         self.collapsedSidebarProjects = collapsedSidebarProjects
         self.collapsedSidebarAgentLists = collapsedSidebarAgentLists
@@ -84,6 +80,12 @@ public struct LayoutSnapshot: Equatable, Sendable {
 /// `toggleRightSidebar` / `setLeftSidebarOpen` / `setRightSidebarOpen` dörtlüsü
 /// `toggleSlot(_:)` + `setSlotVisible(_:_:)` ikilisine indi; yeni bir yuva
 /// eklendiğinde yeni intent yazılmaz.
+///
+/// Dosyalar sorumluluğa göre bölünür: burada durum + yükleme + persist;
+/// `LayoutStore+Panels` focus mode, yuvalar, genişlik ve auto-reveal;
+/// `LayoutStore+Grid` grid yerleşimi, maximize ve Edit modu. Extension'ların
+/// yazdığı alanların setter'ı bu yüzden `internal`'dır — modül dışına açık
+/// değildir.
 @Observable
 @MainActor
 public final class LayoutStore {
@@ -91,38 +93,47 @@ public final class LayoutStore {
     public static let defaultGridLayout = GridLayout(mode: .columns, count: 1, heightMode: .fit)
 
     /// Hangi öğe hangi yuvada + yuva görünürlükleri + genişlikler (K33/K34).
-    public private(set) var panelLayout: PanelLayout = .defaults
-    public private(set) var projectGridLayouts: [String: GridLayout] = [:]
+    public internal(set) var panelLayout: PanelLayout = .defaults
+    public internal(set) var projectGridLayouts: [String: GridLayout] = [:]
     /// Karar 103: All Terminals'ın grid yerleşimi; `nil` = varsayılan.
     /// `projectGridLayouts`'a yazılmaz — o sözlük repo yolu → yerleşimdir
     /// (karar 9) ve sahte bir anahtar taşımamalı.
-    public private(set) var allTerminalsGridLayout: GridLayout?
+    public internal(set) var allTerminalsGridLayout: GridLayout?
     /// Karar 135: Custom View başına grid yerleşimi; yoksa varsayılan. View
     /// silinince kaydı düşer (`forgetCustomViews`).
-    public private(set) var customViewGridLayouts: [CustomViewID: GridLayout] = [:]
+    public internal(set) var customViewGridLayouts: [CustomViewID: GridLayout] = [:]
     /// Oturumluk maximize/solo — yüzey başına en çok bir terminal tam alanı
     /// kaplar; diğer görünürler alt şeride iner. Persist edilmez.
-    public private(set) var maximizedByScope: [TerminalScope: TerminalID] = [:]
+    public internal(set) var maximizedByScope: [TerminalScope: TerminalID] = [:]
     /// Oturumluk — persist edilmez.
-    public private(set) var isFocusMode = false
+    public internal(set) var isFocusMode = false
     /// Focus mode'da fare üst kenara gelince top bar içeriğin ÜSTÜNDE iner
     /// (terminaller yeniden boyutlanmaz). Oturumluk — persist edilmez.
-    public private(set) var isFocusHeaderRevealed = false
+    public internal(set) var isFocusHeaderRevealed = false
     /// Karar 97: kartların elle sıralandığı Edit modu hangi yüzeyde açık.
     /// Yüzeye bağlıdır — başka checkout'a ya da All Terminals'a geçince o
     /// yüzeyde kapalı görünür. Oturumluk — persist edilmez.
-    public private(set) var arrangingScope: TerminalScope?
+    public internal(set) var arrangingScope: TerminalScope?
     /// Karar 44: kenar hover'ıyla o an içeriğin ÜSTÜNDE açık duran yuvalar.
     /// Oturumluk — persist edilmez; kalıcı tercih `panelLayout.autoRevealSlots`.
-    public private(set) var revealedSlots: Set<PanelSlot> = []
+    public internal(set) var revealedSlots: Set<PanelSlot> = []
 
     /// Karar 125: sürükleme sürerken yuvanın canlı genişliği. Her karede diske
     /// yazılmasın diye ayrı tutulur; bırakınca `commitWidth` kalıcılaştırır.
     /// Oturumluk — persist edilmez.
-    public private(set) var liveWidths: [PanelSlot: Double] = [:]
+    public internal(set) var liveWidths: [PanelSlot: Double] = [:]
     /// Kabuğun yatay genişliği (kabuk view'ı bildirir) — sürükleme orta alanı
-    /// `PanelLayout.minContentWidth`'ten dar bırakamaz.
-    @ObservationIgnored public var containerWidth: Double?
+    /// `PanelLayout.minContentWidth`'ten dar bırakamaz ve pencere daralınca
+    /// docked yuvalar buna sığdırılır (`width(for:)`). Gözlenir, ama yalnız
+    /// GERÇEK değişim view'ları geçersizler: kabuk her yerleşimde yazar.
+    public var containerWidth: Double? {
+        get { measuredContainerWidth }
+        set {
+            guard newValue != measuredContainerWidth else { return }
+            measuredContainerWidth = newValue
+        }
+    }
+    private var measuredContainerWidth: Double?
 
     /// Karar 61: arayüz ölçeği (⌘+/⌘−/⌘0). 1.0 = %100.
     public private(set) var uiScale: CGFloat = 1
@@ -140,15 +151,6 @@ public final class LayoutStore {
     /// Explorer'a dönüş de açıkça yazılır — yazılmasaydı merge eski sekmeyi
     /// diskte bırakır, yeniden açılışta Explorer yerine o sekme gelirdi.
     @ObservationIgnored private var hasProjectToolsTabKey = false
-
-    /// Karar 124: orchestrator panelinin Monitor bölmesi (izlenen terminaller +
-    /// Activity) açık mı. Panel kapanınca view yok olduğu için `@State`'te
-    /// tutulamaz (karar 72 ile aynı gerekçe); `ui-state`'e iner.
-    public private(set) var isOrchestratorActivityExpanded = true
-    /// Anahtar diskte var mı (ya da bu oturumda dokunuldu mu): varsa açık hâl
-    /// `false` olarak yazılır — yazılmazsa merge eski `true`'yu diskte bırakır
-    /// ve bölme her açılışta daraltılmış döner.
-    @ObservationIgnored private var hasOrchestratorActivityKey = false
 
     /// Karar 150: Projects panelinde daraltılmış projeler ve "N agents"
     /// listesi daraltılmış checkout'lar (yol kümeleri). View'ın `@State`'inde
@@ -190,11 +192,11 @@ public final class LayoutStore {
     @ObservationIgnored public var onUIFontFamilyChanged: ((UIFontFamily) -> Void)?
 
     @ObservationIgnored private let config: any ConfigServicing
-    @ObservationIgnored private let isTerminalVisible: (TerminalID, TerminalScope) -> Bool
+    @ObservationIgnored let isTerminalVisible: (TerminalID, TerminalScope) -> Bool
     /// Maximize odak da verir. Odaklama terminal store'unun işidir; layout onu
     /// SOMUT olarak tanımasın diye dar bir closure ile enjekte edilir
     /// (`isTerminalVisible` ile aynı gerekçe).
-    @ObservationIgnored private let focusTerminal: (TerminalID) -> Void
+    @ObservationIgnored let focusTerminal: (TerminalID) -> Void
     /// Persist zincirinin kuyruğu (1.17 — sıra garantisi).
     @ObservationIgnored private var pendingPersistTask: Task<Void, Never>?
 
@@ -226,8 +228,6 @@ public final class LayoutStore {
         // karar 72: anahtar yoksa/bozuksa Explorer.
         projectToolsTab = state.projectToolsTab.flatMap(ProjectToolsTab.init(rawValue:)) ?? .explorer
         hasProjectToolsTabKey = state.projectToolsTab != nil
-        isOrchestratorActivityExpanded = state.orchestratorActivityCollapsed != true
-        hasOrchestratorActivityKey = state.orchestratorActivityCollapsed != nil
         isSidebarOtherCollapsed = state.sidebarOtherCollapsed == true
         hasSidebarOtherCollapsedKey = state.sidebarOtherCollapsed != nil
         collapsedSidebarProjects = Set(state.collapsedSidebarProjects ?? [])
@@ -269,82 +269,7 @@ public final class LayoutStore {
         }
     }
 
-    // MARK: - Focus mode
-
-    public func toggleFocusMode() {
-        isFocusMode.toggle()
-        revealedSlots = []
-        setFocusHeaderRevealed(false)
-        onFocusModeChanged?(isFocusMode)
-    }
-
-    public func exitFocusMode() {
-        guard isFocusMode else { return }
-        isFocusMode = false
-        setFocusHeaderRevealed(false)
-        onFocusModeChanged?(false)
-    }
-
-    /// Focus mode dışında bar zaten kabukta durur; açık sayılmaz.
-    public func setFocusHeaderRevealed(_ revealed: Bool) {
-        let value = revealed && isFocusMode
-        guard value != isFocusHeaderRevealed else { return }
-        isFocusHeaderRevealed = value
-        onFocusHeaderRevealChanged?(value)
-    }
-
-    // MARK: - Panel yuvaları (her mutasyon persist)
-
-    /// Kalıcı görünürlük — focus mode'un GEÇİCİ override'ını içermez.
-    public var visibleSlots: Set<PanelSlot> { panelLayout.visibleSlots }
-
-    /// Kabuğun çizim kararı: focus mode açıkken hiçbir yuva görünmez ama
-    /// `visibleSlots` (dolayısıyla disk) değişmez — çıkışta eski hal geri gelir.
-    public func isSlotVisible(_ slot: PanelSlot) -> Bool {
-        !isFocusMode && panelLayout.isVisible(slot)
-    }
-
-    public func items(in slot: PanelSlot) -> [PanelItemID] {
-        panelLayout.items(in: slot)
-    }
-
-    /// Sürükleme sürüyorsa canlı genişlik, yoksa kalıcı olan.
-    public func width(for slot: PanelSlot) -> Double {
-        liveWidths[slot] ?? panelLayout.width(for: slot)
-    }
-
-    public func toggleSlot(_ slot: PanelSlot) {
-        apply(panelLayout.togglingVisible(slot))
-    }
-
-    /// Idempotent (Settings → Appearance toggle'ları): değişmezse yazım yok.
-    public func setSlotVisible(_ slot: PanelSlot, _ visible: Bool) {
-        apply(panelLayout.settingVisible(slot, visible))
-    }
-
-    /// **Bir öğeyi soldan sağa taşımak: TEK mutasyon.**
-    public func move(item: PanelItemID, to slot: PanelSlot, index: Int? = nil) {
-        apply(panelLayout.moving(item, to: slot, index: index))
-    }
-
-    public func setWidth(_ width: Double, for slot: PanelSlot) {
-        apply(panelLayout.settingWidth(width, for: slot))
-    }
-
-    // MARK: - Sürükleyerek yeniden boyutlandırma (karar 125)
-
-    /// Sürükleme karesi: yalnız bellekte, kırpılmış. Yuva sabit (docked)
-    /// değilse — gizli, auto-reveal overlay'i ya da focus mode — hiçbir şey olmaz.
-    public func previewWidth(_ width: Double, for slot: PanelSlot) {
-        guard isSlotVisible(slot) else { return }
-        liveWidths[slot] = panelLayout.resizedWidth(width, for: slot, containerWidth: containerWidth)
-    }
-
-    /// Sürükleme bitti: canlı genişlik tek yazımla kalıcılaşır.
-    public func commitWidth(for slot: PanelSlot) {
-        guard let width = liveWidths.removeValue(forKey: slot) else { return }
-        setWidth(width, for: slot)
-    }
+    // MARK: - Panel genişlikleri (karar 125)
 
     /// Settings ▸ Appearance ▸ Reset: tüm yuvalar varsayılan genişliğe.
     public func resetPanelWidths() {
@@ -357,206 +282,8 @@ public final class LayoutStore {
         panelLayout != panelLayout.resettingWidths()
     }
 
-    /// Karar 124: sağ panel ile orchestrator paneli aynı anda açık durabilir mi.
-    public var exclusiveRightPanels: Bool { panelLayout.exclusiveRightPanels }
-
-    /// Idempotent (Settings → Appearance toggle'ı).
-    public func setExclusiveRightPanels(_ enabled: Bool) {
-        apply(panelLayout.settingExclusiveRightPanels(enabled))
-    }
-
     private func apply(_ newLayout: PanelLayout) {
-        guard newLayout != panelLayout else { return }
-        panelLayout = newLayout
-        // Sabitlenen ya da tercihi kapanan yuvanın geçici overlay'i düşer.
-        revealedSlots = revealedSlots.filter { canAutoReveal($0) }
-        persist()
-    }
-
-    // MARK: - Auto-reveal (karar 44)
-
-    /// Kalıcı tercih: yuva gizliyken kenar hover'ı onu içeriğin üstünde açar.
-    public func isAutoReveal(_ slot: PanelSlot) -> Bool {
-        panelLayout.isAutoReveal(slot)
-    }
-
-    /// Idempotent (Settings → Appearance toggle'ları).
-    public func setAutoReveal(_ slot: PanelSlot, _ enabled: Bool) {
-        apply(panelLayout.settingAutoReveal(slot, enabled))
-    }
-
-    /// Kenar hover bölgesi bu yuva için çizilir mi: tercih açık + yuva sabit
-    /// değil (gizli) + focus mode kapalı. Sabit (docked) yuvada overlay
-    /// anlamsızdır — zaten görünür.
-    public func canAutoReveal(_ slot: PanelSlot) -> Bool {
-        !isFocusMode && panelLayout.isAutoReveal(slot) && !panelLayout.isVisible(slot)
-    }
-
-    /// Kabuğun çizim kararı: yuva o an overlay olarak açık mı.
-    public func isSlotRevealed(_ slot: PanelSlot) -> Bool {
-        canAutoReveal(slot) && revealedSlots.contains(slot)
-    }
-
-    /// Hover zamanlayıcıları (view) buraya iner; uygun olmayan yuva açılmaz.
-    public func setRevealed(_ slot: PanelSlot, _ revealed: Bool) {
-        if revealed {
-            guard canAutoReveal(slot) else { return }
-            revealedSlots.insert(slot)
-        } else {
-            revealedSlots.remove(slot)
-        }
-    }
-
-    // MARK: - Grid layout
-
-    public func gridLayout(for repoPath: String?) -> GridLayout {
-        guard let repoPath else { return Self.defaultGridLayout }
-        return gridLayout(for: .repo(repoPath))
-    }
-
-    public func gridLayout(for scope: TerminalScope) -> GridLayout {
-        switch scope {
-        case .repo(let repoPath): projectGridLayouts[repoPath] ?? Self.defaultGridLayout
-        case .all: allTerminalsGridLayout ?? Self.defaultGridLayout
-        case .custom(let id): customViewGridLayouts[id] ?? Self.defaultGridLayout
-        }
-    }
-
-    public func setGridLayout(_ layout: GridLayout, for repoPath: String) {
-        guard !repoPath.isEmpty else { return }
-        setGridLayout(layout, for: .repo(repoPath))
-    }
-
-    public func setGridLayout(_ layout: GridLayout, for scope: TerminalScope) {
-        switch scope {
-        case .repo(let repoPath):
-            guard !repoPath.isEmpty else { return }
-            projectGridLayouts[repoPath] = layout
-        case .all:
-            allTerminalsGridLayout = layout
-        case .custom(let id):
-            customViewGridLayouts[id] = layout
-        }
-        persist() // disk yazımı servis tarafında 500ms debounce'lu
-    }
-
-    // MARK: - Maximize / solo
-
-    /// Görünür olmayan (kapanmış/minimize) id maximize edilmez. Başarılıysa
-    /// odak da verilir (enjekte edilen `focusTerminal` üzerinden) — layout
-    /// terminal listesinin tipini yine tanımaz.
-    @discardableResult
-    public func maximize(_ id: TerminalID, in repoPath: String) -> Bool {
-        maximize(id, in: .repo(repoPath))
-    }
-
-    @discardableResult
-    public func maximize(_ id: TerminalID, in scope: TerminalScope) -> Bool {
-        guard isTerminalVisible(id, scope) else { return false }
-        // Edit modu grid üzerinde çalışır (karar 97): solo yüzeye geçiş onu bitirir —
-        // aksi hâlde grid unmount olur, mod açık kalır ve klavye terminale döner.
-        if isArranging(in: scope) { endArranging() }
-        maximizedByScope[scope] = id
-        focusTerminal(id)
-        return true
-    }
-
-    /// Aynı id ikinci kez → restore (menü Cmd+Ctrl+M ve kart butonu aynı intent).
-    public func toggleMaximize(_ id: TerminalID, in repoPath: String) {
-        toggleMaximize(id, in: .repo(repoPath))
-    }
-
-    public func toggleMaximize(_ id: TerminalID, in scope: TerminalScope) {
-        if isMaximized(id, in: scope) {
-            restoreMaximize(in: scope)
-        } else {
-            maximize(id, in: scope)
-        }
-    }
-
-    public func restoreMaximize(in repoPath: String) {
-        restoreMaximize(in: .repo(repoPath))
-    }
-
-    public func restoreMaximize(in scope: TerminalScope) {
-        maximizedByScope[scope] = nil
-    }
-
-    public func isMaximized(_ id: TerminalID, in repoPath: String) -> Bool {
-        isMaximized(id, in: .repo(repoPath))
-    }
-
-    public func isMaximized(_ id: TerminalID, in scope: TerminalScope) -> Bool {
-        maximizedByScope[scope] == id
-    }
-
-    /// Aktif maximize hedefi — kart kapanmış/minimize olmuşsa nil döner
-    /// (görünür değil); stale dict girdisi okuma sırasında zararsızca yok sayılır.
-    public func maximizedTerminal(in repoPath: String) -> TerminalID? {
-        maximizedTerminal(in: .repo(repoPath))
-    }
-
-    public func maximizedTerminal(in scope: TerminalScope) -> TerminalID? {
-        guard let id = maximizedByScope[scope], isTerminalVisible(id, scope) else {
-            return nil
-        }
-        return id
-    }
-
-    // MARK: - Elle sıralama (karar 97)
-
-    public func isArranging(in repoPath: String) -> Bool {
-        isArranging(in: .repo(repoPath))
-    }
-
-    public func isArranging(in scope: TerminalScope) -> Bool {
-        arrangingScope == scope
-    }
-
-    /// Edit modu grid üzerinde çalışır: açılırken maximize/solo bırakılır.
-    public func toggleArranging(in repoPath: String) {
-        toggleArranging(in: .repo(repoPath))
-    }
-
-    public func toggleArranging(in scope: TerminalScope) {
-        if isArranging(in: scope) {
-            endArranging()
-        } else {
-            restoreMaximize(in: scope)
-            arrangingScope = scope
-        }
-    }
-
-    public func endArranging() {
-        arrangingScope = nil
-    }
-
-    // MARK: - Cache eviction (refactor 5.5)
-
-    /// Tab kapanınca oturumluk maximize kaydı düşer. `projectGridLayouts`
-    /// KASITLI olarak korunur: persist edilen bir kullanıcı tercihidir
-    /// (karar 9) — tab yeniden açıldığında yerleşimi geri gelmelidir.
-    /// All Terminals'ın kayıtları repo'ya ait değildir, dokunulmaz.
-    public func evict(_ repoPath: String) {
-        maximizedByScope.removeValue(forKey: .repo(repoPath))
-        if arrangingScope == .repo(repoPath) { endArranging() }
-    }
-
-    /// Karar 135: silinen view'ların oturumluk (maximize, Edit) ve kalıcı
-    /// (grid) kayıtları düşer.
-    public func forgetCustomViews(_ ids: [CustomViewID]) {
-        var changed = false
-        for id in ids {
-            maximizedByScope.removeValue(forKey: .custom(id))
-            if arrangingScope == .custom(id) { endArranging() }
-            changed = customViewGridLayouts.removeValue(forKey: id) != nil || changed
-        }
-        if changed { persist() }
-    }
-
-    /// Karar 135: açılışta artık var olmayan view'ların yerleşimleri düşer.
-    public func pruneCustomViewLayouts(keeping ids: Set<CustomViewID>) {
-        forgetCustomViews(customViewGridLayouts.keys.filter { !ids.contains($0) })
+        updatePanelLayout(newLayout)
     }
 
     // MARK: - Persistence
@@ -573,8 +300,6 @@ public final class LayoutStore {
             // yazıldıktan sonra Explorer da yazılır (bayat sekme kalmasın).
             projectToolsTab: hasProjectToolsTabKey || projectToolsTab != .explorer ? projectToolsTab : nil,
             allTerminalsGridLayout: allTerminalsGridLayout,
-            // Hiç dokunulmadıysa nil: aynı gerekçe. Sonra açık hâl `false`.
-            orchestratorActivityCollapsed: hasOrchestratorActivityKey ? !isOrchestratorActivityExpanded : nil,
             customViewGridLayouts: Dictionary(
                 uniqueKeysWithValues: customViewGridLayouts.map { ($0.key.rawValue, $0.value) }
             ),
@@ -652,14 +377,6 @@ public final class LayoutStore {
         set.contains(path) ? set.subtracting([path]) : set.union([path])
     }
 
-    // MARK: - Orchestrator Monitor bölmesi (karar 124)
-
-    public func toggleOrchestratorActivity() {
-        isOrchestratorActivityExpanded.toggle()
-        hasOrchestratorActivityKey = true
-        persist()
-    }
-
     // MARK: - Arayüz ölçeği (karar 61)
 
     public func zoomIn() { stepZoom(by: 1) }
@@ -706,7 +423,7 @@ public final class LayoutStore {
 
     /// Yazımlar tek zincirde serileştirilir (1.17): geç kalan BAYAT snapshot en
     /// son diske inmesin.
-    private func persist() {
+    func persist() {
         persist(snapshot)
     }
 
@@ -725,7 +442,6 @@ public final class LayoutStore {
                 state.uiFontFamily = snapshot.uiFontFamily
                 state.projectToolsTab = snapshot.projectToolsTab?.rawValue
                 state.allTerminalsGridLayout = snapshot.allTerminalsGridLayout
-                state.orchestratorActivityCollapsed = snapshot.orchestratorActivityCollapsed
                 // Karar 135: anahtar hiç yokken boş sözlük yazılmaz; bir kez
                 // yazıldıktan sonra boş hâli de yazılır (silinen view diskte kalmasın).
                 if !snapshot.customViewGridLayouts.isEmpty || state.customViewGridLayouts != nil {

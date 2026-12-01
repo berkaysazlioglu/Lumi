@@ -19,6 +19,8 @@ public struct ProjectsPanel: View {
     /// Proje seçici popover'ının hangi butona tutunduğu: ikisi aynı dialog
     /// durumunu paylaşır, aynı anda iki popover açılmasın.
     @State private var selectorAnchor = SelectorAnchor.header
+    /// Karar 163: proje sırasının sürükleme oturumu (sol üst bölümle ortak bileşen).
+    @State private var reorder = SidebarReorderController(scope: "projects")
 
     private enum SelectorAnchor { case header, startButton }
 
@@ -35,7 +37,10 @@ public struct ProjectsPanel: View {
             }
             .padding(.bottom, isSearchVisible ? Theme.Spacing.sm : Theme.Spacing.xs)
             if isSearchVisible {
-                LumiTextInput(text: $searchText, placeholder: "Search projects and workspaces")
+                // Büyüteç alanı açınca odak doğrudan alandadır; Esc aramayı
+                // temizleyip kapatır (eskiden önce alana tıklamak gerekiyordu).
+                LumiTextInput(text: $searchText, placeholder: "Search projects and workspaces", autofocus: true)
+                    .onExitCommand(perform: closeSearch)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                     .padding(.bottom, Theme.Spacing.sm)
             }
@@ -51,34 +56,68 @@ public struct ProjectsPanel: View {
     }
 
     private var projectList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                if filteredProjects.isEmpty, !searchText.isEmpty {
-                    emptyState
-                }
-                ForEach(filteredProjects) { project in
-                    VStack(alignment: .leading, spacing: 0) {
-                        projectRow(project)
-                        if isExpanded(project) {
-                            CheckoutRow(checkout: .original(project))
-                            ForEach(shell.workspaces.workspaces(for: project.path)) { workspace in
-                                if shell.workspaces.lastCreated?.path != workspace.path || !operationBelongs(to: project) {
-                                    CheckoutRow(checkout: .workspace(workspace))
-                                }
-                            }
-                            if operationBelongs(to: project) { WorkspaceOperationRow() }
-                            HiddenWorktreesRow(projectPath: project.path)
-                        }
+        let projects = filteredProjects
+        let order = projects.map(\.path)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                    if projects.isEmpty, !searchText.isEmpty {
+                        emptyState
                     }
-                    .padding(.bottom, Theme.Spacing.xs)
+                    ForEach(projects) { project in
+                        projectGroup(project)
+                    }
+                    // Karar 108: projesiz terminaller en altta; proje değildir,
+                    // ⌃1–9 indekslemesine girmez.
+                    OtherTerminalsSection(searchText: searchText)
                 }
-                // Karar 108: projesiz terminaller en altta; proje değildir,
-                // ⌃1–9 indekslemesine girmez.
-                OtherTerminalsSection(searchText: searchText)
+                // Sıra değişince (sürükle-bırak ya da telefondan) gruplar kayarak yer değiştirir.
+                .animation(Theme.Motion.standardEase, value: order)
+            }
+            .sidebarReorderContainer(reorder, order: order) { path, target in
+                Task { await shell.workspaces.moveProject(path, onto: target) }
+            } onScroll: { step in
+                withAnimation(Theme.Motion.quickEase) {
+                    proxy.scrollTo(step.id, anchor: step.edge == .top ? .top : .bottom)
+                }
             }
         }
-        // Karar 126: kaymış satıra inen ışık listenin kenarında kalır.
-        .flightAnchor(.projectsViewport)
+    }
+
+    /// Proje grubu: başlık + açıksa checkout'lar. Sıralamada grubun tamamı tek
+    /// satırdır (karar 163); tutamaç başlıktır.
+    private func projectGroup(_ project: Repo) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            projectRow(project)
+            if isExpanded(project) {
+                CheckoutRow(checkout: .original(project))
+                ForEach(shell.workspaces.workspaces(for: project.path)) { workspace in
+                    if shell.workspaces.lastCreated?.path != workspace.path || !operationBelongs(to: project) {
+                        CheckoutRow(checkout: .workspace(workspace))
+                    }
+                }
+                if operationBelongs(to: project) { WorkspaceOperationRow() }
+                HiddenWorktreesRow(projectPath: project.path)
+            }
+        }
+        .padding(.bottom, Theme.Spacing.xs)
+        .sidebarReorderFrame(project.path)
+    }
+
+    /// Aramada kapalıdır (karar 132 paritesi): süzülmüş liste gerçek komşuları
+    /// gizler, bırakılan yer kullanıcının gördüğü yer olmazdı.
+    private var isReorderEnabled: Bool {
+        searchQuery.isEmpty && shell.workspaces.addedProjects.count > 1
+    }
+
+    private func dragPreview(_ project: Repo) -> some View {
+        let appearance = shell.settings.current.appearance(ofProject: project.path)
+        return SidebarDragPreview(title: project.name) {
+            ProjectIconView(icon: appearance.resolvedIcon, size: .body, color: Theme.accentPrimary)
+            if let color = appearance.color {
+                ProjectColorDot(color: Theme.projectColor(color))
+            }
+        }
     }
 
     // MARK: - Üst şerit
@@ -88,9 +127,13 @@ public struct ProjectsPanel: View {
             systemName: isSearchVisible ? "xmark" : "magnifyingglass",
             label: isSearchVisible ? "Close project search" : "Search projects"
         ) {
-            isSearchVisible.toggle()
-            if !isSearchVisible { searchText = "" }
+            if isSearchVisible { closeSearch() } else { isSearchVisible = true }
         }
+    }
+
+    private func closeSearch() {
+        searchText = ""
+        isSearchVisible = false
     }
 
     private var addProjectButton: some View {
@@ -158,8 +201,12 @@ public struct ProjectsPanel: View {
 
     // MARK: - Türevler
 
+    private var searchQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     private var filteredProjects: [Repo] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = searchQuery
         let projects = shell.workspaces.addedProjects
         guard !query.isEmpty else { return projects }
         return projects.filter { project in
@@ -197,7 +244,6 @@ public struct ProjectsPanel: View {
         HoverReader { isHovering in
             projectRowContent(project, isHovering: isHovering)
         }
-        .flightAnchor(.projectRow(project.path))
         // Native `contextMenu` koyu panelde sistem görünümüyle çıkıyordu;
         // menü Lumi'nin kendi `PopoverMenu`suyla çizilir (karar 53 deseni).
         .onRightClick { menuProjectPath = project.path }
@@ -214,38 +260,6 @@ public struct ProjectsPanel: View {
 
     private func menuItems(_ project: Repo) -> [PopoverMenu.Item] {
         Self.projectMenuItems(project, shell: shell, isOperationRunning: operationBelongs(to: project))
-    }
-
-    /// Proje satırının sağ tık menüsü — view'dan bağımsız kurulur ki
-    /// kompozisyonu test edilebilsin (karar 120: `Appearance…`).
-    static func projectMenuItems(_ project: Repo, shell: ShellContext, isOperationRunning: Bool) -> [PopoverMenu.Item] {
-        [
-            .action("Create Workspace…", icon: "plus", isEnabled: !shell.workspaces.isCreating) {
-                shell.dialogs.present(.createWorkspace(projectPath: project.path))
-            },
-            .divider,
-            // Karar 120: renk + kök checkout ikonu/başlığı tek modalda.
-            .action("Appearance…", icon: "paintpalette") {
-                shell.dialogs.present(.projectAppearance(ProjectAppearanceDialogState(projectPath: project.path)))
-            },
-            .divider,
-            .action("Reveal in Finder", icon: "folder") { shell.actions.revealPath(project.path) },
-            .action("Copy Path", icon: "doc.on.doc") { Pasteboard.copy(project.path) },
-            .divider,
-            // Karar 158: projenin bütün checkout'larındaki terminaller, onayla.
-            .action(
-                "Close All Sessions", icon: "xmark.square", isDestructive: true,
-                isEnabled: !shell.projectTerminals(of: project.path).isEmpty
-            ) {
-                shell.requestCloseProjectSessions(project)
-            },
-            .action(
-                "Remove from Projects", icon: "trash", isDestructive: true,
-                isEnabled: !(shell.workspaces.isCreating && isOperationRunning)
-            ) {
-                shell.requestRemoveProject(project)
-            },
-        ]
     }
 
     private func projectRowContent(_ project: Repo, isHovering: Bool) -> some View {
@@ -306,21 +320,17 @@ public struct ProjectsPanel: View {
         }
         .padding(.horizontal, Theme.Spacing.xs)
         .padding(.vertical, Theme.Spacing.xxs)
+        // Ajan satırlarıyla aynı hover zemini: satırın tıklanabilir (ve
+        // sürüklenebilir) olduğu imleç gelince belli olur.
+        .background(isHovering ? Theme.bgElevated : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+        // Karar 163: başlık tutulup sürüklenince proje yeniden sıralanır.
+        .sidebarReorderHandle(project.path, isEnabled: isReorderEnabled) { dragPreview(project) }
     }
 
     /// Karar 150: daraltma durumu `LayoutStore`'da tutulur ve `ui-state`'e iner.
     private func toggleProject(_ project: Repo) {
         shell.layout.toggleSidebarProjectCollapsed(project.path)
-    }
-}
-
-/// Pano kopyası — tek yer (ExplorerRowView ile aynı çağrı).
-enum Pasteboard {
-    @MainActor
-    static func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
     }
 }
 

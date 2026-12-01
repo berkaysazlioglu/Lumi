@@ -24,8 +24,12 @@ public final class DeepSeekBalanceStore {
 
     @ObservationIgnored private let service: any DeepSeekBalanceServicing
     @ObservationIgnored private let now: @MainActor () -> Date
-    @ObservationIgnored private var lastAttemptAt: Date?
+    /// GÖZLEMLENİR: popover'ın refresh butonu bekleme süresinin bittiği anı
+    /// (`refreshAvailableAt`) buradan öğrenir (`UsageStore` ile aynı).
+    private var lastAttemptAt: Date?
     @ObservationIgnored private var hasLoadedOnce = false
+    /// Son başlatılan isteğin sırası — yalnız en yeni isteğin sonucu yazılır.
+    @ObservationIgnored private var fetchGeneration = 0
 
     public init(
         service: any DeepSeekBalanceServicing,
@@ -48,10 +52,18 @@ public final class DeepSeekBalanceStore {
         return .idle
     }
 
-    public var canRefresh: Bool {
+    public var canRefresh: Bool { canRefresh(at: now()) }
+
+    /// `canRefresh`'in verilen andaki değeri (`UsageStore.canRefresh(at:)`).
+    public func canRefresh(at date: Date) -> Bool {
         if !isEnabled || isLoading { return false }
-        guard let last = lastAttemptAt else { return true }
-        return now().timeIntervalSince(last) >= Self.minRefreshInterval
+        guard let available = refreshAvailableAt else { return true }
+        return date >= available
+    }
+
+    /// Anti-spam beklemesinin bittiği an; hiç deneme yoksa nil.
+    public var refreshAvailableAt: Date? {
+        lastAttemptAt?.addingTimeInterval(Self.minRefreshInterval)
     }
 
     // MARK: - Eylemler
@@ -82,26 +94,41 @@ public final class DeepSeekBalanceStore {
         await performFetch()
     }
 
-    /// Anahtar silindiğinde ekranda bayat bakiye bırakmamak için.
+    /// Anahtar silindiğinde ekranda bayat bakiye bırakmamak için. Uçuştaki
+    /// istek de geçersizlenir: silinen anahtarın bakiyesi sonradan geri
+    /// yazılmasın.
     public func clear() {
+        fetchGeneration += 1
+        isLoading = false
         balance = nil
         errorMessage = nil
         hasLoadedOnce = false
         lastAttemptAt = nil
     }
 
+    /// Yalnız EN YENİ isteğin sonucu yazılır: anahtar değişince eski
+    /// anahtarın uçuştaki isteği yenisinden sonra dönüp eski hesabın
+    /// bakiyesini geri getiremez (`UsageStore.performFetch` ile aynı kural).
     private func performFetch() async {
+        fetchGeneration += 1
+        let generation = fetchGeneration
         isLoading = true
         hasLoadedOnce = true
         lastAttemptAt = now()
-        defer { isLoading = false }
+        let result: Result<DeepSeekBalance, any Error>
         do {
-            balance = try await service.fetch()
-            errorMessage = nil
-        } catch let error as LumiError {
-            errorMessage = error.errorDescription
+            result = .success(try await service.fetch())
         } catch {
-            errorMessage = error.localizedDescription
+            result = .failure(error)
+        }
+        guard generation == fetchGeneration else { return }
+        isLoading = false
+        switch result {
+        case .success(let fetched):
+            balance = fetched
+            errorMessage = nil
+        case .failure(let error):
+            errorMessage = UsageErrorMessage.describe(error)
         }
     }
 }

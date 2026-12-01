@@ -25,8 +25,11 @@ struct TileButton<Icon: View>: View {
 
     private static var side: CGFloat { Theme.scaled(132) }
 
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
-        HoverReader { isHovering in
+        HoverReader { hovering in
+            let isHovering = hovering && isEnabled
             Button(action: action) {
                 VStack(spacing: Theme.Spacing.lg) {
                     icon()
@@ -57,6 +60,7 @@ struct TileButton<Icon: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
             .accessibilityLabel(subtitle.map { "\(title), \($0)" } ?? title)
         }
     }

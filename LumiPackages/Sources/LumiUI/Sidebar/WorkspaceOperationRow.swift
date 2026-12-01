@@ -30,8 +30,8 @@ struct WorkspaceOperationRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack { actions }
-                    VStack(alignment: .leading) { actions }
+                    HStack(spacing: Theme.Spacing.xs) { actions }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) { actions }
                 }
             }
         }
@@ -39,22 +39,27 @@ struct WorkspaceOperationRow: View {
         .padding(.vertical, Theme.Spacing.sm)
     }
 
+    /// Satır içi metin butonları (`SidebarTextButton`); birincil eylem accent.
     @ViewBuilder
     private var actions: some View {
         if shell.workspaces.needsSave {
-            Button("Retry Save") { Task { await shell.workspaces.retrySave() } }
+            SidebarTextButton(title: "Retry Save", isPrimary: true) { Task { await shell.workspaces.retrySave() } }
         }
         if shell.workspaces.libraryNeedsRetry {
-            Button("Retry Library") { Task { await shell.workspaces.retryLibrary() } }
+            SidebarTextButton(title: "Retry Library") { Task { await shell.workspaces.retryLibrary() } }
         }
         if let created = shell.workspaces.lastCreated, !shell.workspaces.needsSave {
-            Button(shell.workspaces.libraryNeedsRetry ? "Open without Library" : "Open") {
+            SidebarTextButton(
+                title: shell.workspaces.libraryNeedsRetry ? "Open without Library" : "Open", isPrimary: true
+            ) {
                 shell.openCreatedWorkspace(created, agent: shell.workspaces.agent)
                 shell.workspaces.clearForm()
             }
         } else if shell.workspaces.lastCreated == nil {
-            Button("Retry") { shell.workspaces.startCreation(projects: shell.repos.repos) }
+            SidebarTextButton(title: "Retry", isPrimary: true) {
+                shell.workspaces.startCreation(projects: shell.repos.repos)
+            }
         }
-        Button("Dismiss") { shell.workspaces.clearForm() }
+        SidebarTextButton(title: "Dismiss") { shell.workspaces.clearForm() }
     }
 }

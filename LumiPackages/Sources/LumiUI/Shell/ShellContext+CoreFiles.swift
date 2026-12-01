@@ -1,0 +1,54 @@
+import Foundation
+import LumiKit
+import LumiState
+
+/// Dosya sunumları ve Finder/çöp/tarayıcı yan etkileri: favori dosyalar (karar 107),
+/// yapıştırılan görseller (karar 139) ve terminal link niyetleri (karar 57).
+extension ShellContext {
+    // MARK: - Belirli checkout'taki dosyalar
+
+    /// Karar 107: favori dosyayı checkout'ta Lumi viewer'ında açar ya da
+    /// Finder'da gösterir. Dosya tık anında yeniden doğrulanır — menü açıkken
+    /// silinen dosya boş viewer ya da sessiz Finder yerine uyarı verir.
+    public func openFavoriteFile(_ relativePath: String, in checkoutPath: String, revealInFinder: Bool) {
+        guard favoriteFiles.fileExists(relativePath, in: checkoutPath) else {
+            toasts.show(.error, title: "File not found", message: "\(relativePath) was moved or deleted.")
+            return
+        }
+        if revealInFinder {
+            actions.revealPath(FavoriteFilePath.absolute(relativePath, in: checkoutPath))
+        } else {
+            Task { await fileViewer.presentView(repoPath: checkoutPath, filePath: relativePath) }
+        }
+    }
+
+    /// Karar 139: görsel kök dışında (`/private/tmp`) durur; viewer dosyanın
+    /// dizinini kök sayar.
+    public func openPastedImage(_ image: ClaudePastedImage, revealInFinder: Bool) {
+        if revealInFinder {
+            actions.revealPath(image.path)
+        } else {
+            Task { await fileViewer.presentView(repoPath: image.directory, filePath: image.fileName) }
+        }
+    }
+
+    // MARK: - Terminal link eylemleri (karar 57)
+
+    /// Store yalnız niyeti üretir; sekme/FileViewer/Finder burada işletilir.
+    public func performTerminalLinkIntent(_ intent: TerminalLinkIntent) {
+        switch intent {
+        case .openURL(let url):
+            actions.openURL(url)
+        case .switchWorkspace(let path):
+            navigation.openTab(path)
+        case .openFile(let repoPath, let filePath):
+            Task { await fileViewer.presentView(repoPath: repoPath, filePath: filePath) }
+        case .openWithDefaultApp(let path):
+            actions.openPath(path)
+        case .openInBrowser(let path):
+            actions.openInBrowser(path)
+        case .revealInFinder(let path):
+            actions.revealPath(path)
+        }
+    }
+}

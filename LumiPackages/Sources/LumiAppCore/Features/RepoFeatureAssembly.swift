@@ -309,10 +309,8 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
 
     private func startWorkspaceSync() {
         workspaceStore.onWorkspacesDropped = { [weak self] paths in
-            guard let self else { return }
-            for path in paths where shared.navigation.openTabs.contains(path) {
-                shared.navigation.closeTab(path)
-            }
+            // Aktif checkout en son kapanır: kardeşleri ara adımda öne alınmaz.
+            self?.shared.navigation.closeTabs(paths)
         }
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main

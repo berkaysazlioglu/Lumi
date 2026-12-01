@@ -42,20 +42,18 @@ public extension OverlayID {
     static let removeCodexAccountDialog = OverlayID("removeCodexAccountDialog")
     /// Karar 57: terminalde tıklanan link/path için eylem popover'ı.
     static let terminalLinkActions = OverlayID("terminalLinkActions")
-    /// Karar 114: orchestrator sohbet popup'ı.
-    static let orchestrator = OverlayID("orchestrator")
-    /// Karar 126: orchestrator ile terminaller/projeler arasında uçan ışık.
-    static let orchestratorFlights = OverlayID("orchestratorFlights")
     /// Karar 118: `Restart to Update` onayı (Cancel / Install on Quit / Restart Now).
     static let installUpdateDialog = OverlayID("installUpdateDialog")
+    /// Karar 161: ⌃Tab terminal değiştiricisi.
+    static let terminalSwitcher = OverlayID("terminalSwitcher")
 }
 
 /// Kabuğun üstüne binen bir katmanın tanımı (K33, Faz 6.5).
 ///
-/// `confirmationDialog`'lar da birer descriptor'dır: `makeView` sıfır boyutlu
-/// bir taşıyıcıya modifier'ı takar. Böylece "şu an bir overlay açık mı?"
-/// sorusunun elle `||` listesi kalkar — cevap `DialogRouter.active` ile
-/// descriptor'ların `isPresented` predikatlarından türer.
+/// Onay dialogları da birer descriptor'dır (Lumi'nin `ConfirmDialog`'u —
+/// kabukta native `confirmationDialog` kalmadı). Böylece "şu an bir overlay
+/// açık mı?" sorusunun elle `||` listesi kalkar — cevap `DialogRouter.active`
+/// ile descriptor'ların `isPresented` predikatlarından türer.
 public struct OverlayDescriptor: Identifiable {
     public let id: OverlayID
     public let alignment: Alignment

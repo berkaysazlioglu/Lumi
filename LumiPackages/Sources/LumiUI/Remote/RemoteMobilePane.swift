@@ -11,15 +11,14 @@ struct RemoteMobilePane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
-            Toggle(isOn: Binding(
-                get: { remote.config.enabled },
-                set: { value in Task { await remote.setEnabled(value) } }
-            )) {
-                Text("Mobile")
-                    .font(Theme.Typography.bodyMono)
-                    .foregroundStyle(Theme.textPrimary)
-            }
-            .toggleStyle(.switch)
+            LumiToggleRow(
+                title: "Mobile",
+                hint: "Let the Lumi mobile app reach this Mac through your relay server",
+                isOn: Binding(
+                    get: { remote.config.enabled },
+                    set: { value in Task { await remote.setEnabled(value) } }
+                )
+            )
 
             RemoteServerSection(remote: remote)
 
@@ -27,6 +26,7 @@ struct RemoteMobilePane: View {
                 Circle()
                     .fill(stateColor)
                     .frame(width: Theme.scaled(8), height: Theme.scaled(8))
+                    .accessibilityHidden(true)
                 Text(stateLabel)
                     .font(Theme.Typography.bodyMono)
                     .foregroundStyle(Theme.textSecondary)
@@ -34,7 +34,7 @@ struct RemoteMobilePane: View {
 
             if remote.config.enabled, remote.hasServer {
                 VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-                    Text("Eşleştirme QR'ı")
+                    Text("Pairing QR code")
                         .font(Theme.Typography.captionMono)
                         .foregroundStyle(Theme.textSecondary)
                     if let qr = QRCodeRenderer.image(for: remote.pairingString) {
@@ -51,8 +51,10 @@ struct RemoteMobilePane: View {
                         .textSelection(.enabled)
                         .lineLimit(3)
                         .truncationMode(.middle)
-                    Button("Token'ı yenile") { Task { await remote.regenerateToken() } }
-                        .font(Theme.Typography.bodyMono)
+                    LumiActionButton(title: "Regenerate Token") { Task { await remote.regenerateToken() } }
+                    Text("Phones paired with the old code must scan the new one.")
+                        .font(Theme.Typography.labelMono)
+                        .foregroundStyle(Theme.textMuted)
                 }
             }
 
@@ -63,17 +65,17 @@ struct RemoteMobilePane: View {
 
     private var stateColor: Color {
         switch remote.state {
-        case .connected: return .green
-        case .connecting: return .yellow
-        case .disconnected: return .red
+        case .connected: return Theme.success
+        case .connecting: return Theme.warning
+        case .disconnected: return Theme.error
         }
     }
 
     private var stateLabel: String {
         switch remote.state {
-        case .connected: return "Bağlı"
-        case .connecting: return "Bağlanıyor…"
-        case .disconnected: return "Bağlı değil"
+        case .connected: return "Connected"
+        case .connecting: return "Connecting…"
+        case .disconnected: return "Not connected"
         }
     }
 }

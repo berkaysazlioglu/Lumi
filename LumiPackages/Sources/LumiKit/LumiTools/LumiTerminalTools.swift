@@ -1,8 +1,7 @@
 import Foundation
 
 /// Bu Mac'teki terminallerin araçları (karar 155): listeleme, okuma, açma,
-/// mesaj gönderme, tuş basma ve kapatma. Orchestrator'ınkilerden (`OrchestratorTools`)
-/// farkı: her sağlayıcıyla çalışır ve izleme listesine dokunmaz.
+/// mesaj gönderme, tuş basma ve kapatma. Her sağlayıcıyla çalışır.
 public enum LumiTerminalTools {
     public static let listTerminals = "list_terminals"
     public static let readTerminal = "read_terminal"
@@ -17,8 +16,8 @@ public enum LumiTerminalTools {
 
     private static let terminalSchema = #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #"},"required":["terminal_id"],"additionalProperties":false}"#
 
-    public static let specs: [OrchestratorToolSpec] = [
-        OrchestratorToolSpec(
+    public static let specs: [MCPToolSpec] = [
+        MCPToolSpec(
             name: listTerminals,
             description: """
             List the terminals open in Lumi on this Mac: id, title, agent (claude / codex / shell), \
@@ -29,7 +28,7 @@ public enum LumiTerminalTools {
             """,
             inputSchema: #"{"type":"object","properties":{"query":{"type":"string","description":"Optional case-insensitive filter."}},"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: readTerminal,
             description: """
             Read a terminal once. A Claude terminal returns the last messages of its conversation \
@@ -37,7 +36,7 @@ public enum LumiTerminalTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #","limit":{"type":"integer","minimum":1,"maximum":200,"description":"Messages (Claude) or screen lines to return. Default 10 / 80."}},"required":["terminal_id"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: startTerminal,
             description: """
             Open a new terminal in a folder: a checkout path from list_projects, or any existing folder \
@@ -48,7 +47,7 @@ public enum LumiTerminalTools {
             """,
             inputSchema: #"{"type":"object","properties":{"path":{"type":"string","description":"Absolute folder path (~ is expanded)."},"kind":{"type":"string","enum":["claude","codex","deepseek","shell"]},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]}},"required":["path"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: sendToTerminal,
             description: """
             Type text into a terminal. With `submit` (default true) Enter is pressed too — for an agent \
@@ -57,7 +56,7 @@ public enum LumiTerminalTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #","text":{"type":"string"},"submit":{"type":"boolean"}},"required":["terminal_id","text"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: pressKey,
             description: """
             Press one key in a terminal: interrupt an agent (esc), answer its permission or question \
@@ -66,7 +65,7 @@ public enum LumiTerminalTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + "," + TerminalKey.argument + #"},"required":["terminal_id","key"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: closeTerminal,
             description: "Close (kill) a terminal on this Mac. Only when the user asked for it.",
             inputSchema: terminalSchema

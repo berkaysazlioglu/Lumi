@@ -36,24 +36,7 @@ public struct ProjectToolsPanel: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                ForEach(available, id: \.self) { tab in
-                    Button { shell.layout.setProjectToolsTab(tab) } label: {
-                        VStack(spacing: 0) {
-                            Image(systemName: tab.icon)
-                                .font(Theme.Typography.ui(.base))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: Theme.Spacing.xxxl)
-                            Rectangle().fill(selected == tab ? Theme.accentPrimary : .clear)
-                                .frame(height: Theme.Spacing.xxs)
-                        }
-                        .foregroundStyle(selected == tab ? Theme.textPrimary : Theme.textSecondary)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(tab.title)
-                    .accessibilityLabel(tab.title)
-                    .accessibilityAddTraits(selected == tab ? [.isSelected] : [])
-                }
+                ForEach(available, id: \.self) { tab in tabButton(tab) }
             }
             Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline)
             Text(selected.title.uppercased())
@@ -82,6 +65,30 @@ public struct ProjectToolsPanel: View {
         .background(Theme.bgSurface)
         .foregroundStyle(Theme.textPrimary)
         .environment(\.colorScheme, .dark)
+    }
+
+    /// İkon sekmesi: seçili olan altı çizili ve parlak; diğerleri hover'da
+    /// aydınlanır (eskiden hover hiçbir geri bildirim vermiyordu).
+    private func tabButton(_ tab: ProjectToolsTab) -> some View {
+        let isSelected = selected == tab
+        return HoverReader { hovering in
+            Button { shell.layout.setProjectToolsTab(tab) } label: {
+                VStack(spacing: 0) {
+                    Image(systemName: tab.icon)
+                        .font(Theme.Typography.ui(.base))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: Theme.Spacing.xxxl)
+                    Rectangle().fill(isSelected ? Theme.accentPrimary : .clear)
+                        .frame(height: Theme.Spacing.xxs)
+                }
+                .foregroundStyle(isSelected || hovering ? Theme.textPrimary : Theme.textSecondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(tab.title)
+            .accessibilityLabel(tab.title)
+            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        }
     }
 }
 

@@ -3,8 +3,7 @@ import LumiKit
 
 extension TerminalTranscriptReading {
     /// Terminalin Claude oturumundaki son metinli asistan mesajı; oturum
-    /// kimliği ya da transkript yoksa nil. Orchestrator özetleri (karar 114)
-    /// ve bildirim gövdesi (karar 145) aynı kaynağı okur.
+    /// kimliği ya da transkript yoksa nil. Bildirim gövdesi (karar 145) okur.
     func lastClaudeAssistantText(of meta: TerminalMeta) async -> String? {
         guard let sessionID = meta.claudeSessionID else { return nil }
         let messages = await recentClaudeMessages(sessionID: sessionID, cwd: meta.repoPath)

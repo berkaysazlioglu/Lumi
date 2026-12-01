@@ -34,8 +34,12 @@ public final class UsageStore {
     /// `UsageServicing` cache kavramını taşımaz).
     @ObservationIgnored private let cache: (any UsageCacheInvalidating)?
     @ObservationIgnored private let now: @MainActor () -> Date
-    @ObservationIgnored private var lastAttemptAt: Date?
+    /// GÖZLEMLENİR: popover'ın refresh butonu bekleme süresinin bittiği anı
+    /// (`refreshAvailableAt`) buradan öğrenir.
+    private var lastAttemptAt: Date?
     @ObservationIgnored private var hasLoadedOnce = false
+    /// Son başlatılan isteğin sırası — yalnız en yeni isteğin sonucu yazılır.
+    @ObservationIgnored private var fetchGeneration = 0
 
     public init(
         service: any UsageServicing,
@@ -70,10 +74,24 @@ public final class UsageStore {
     }
 
     /// Yenilenebilir mi? (açık + yüklenmiyor + son denemeden bu yana min aralık geçti)
-    public var canRefresh: Bool {
+    public var canRefresh: Bool { canRefresh(at: now()) }
+
+    /// `canRefresh`'in verilen andaki değeri — popover bekleme bittiğinde
+    /// kendi zaman çizelgesinin anıyla sorar (`IndicatorRefreshButton`).
+    public func canRefresh(at date: Date) -> Bool {
         if !isEnabled || isLoading { return false }
-        guard let last = lastAttemptAt else { return true }
-        return now().timeIntervalSince(last) >= Self.minRefreshInterval
+        guard let available = refreshAvailableAt else { return true }
+        return date >= available
+    }
+
+    /// Anti-spam beklemesinin bittiği an; hiç deneme yoksa nil.
+    ///
+    /// `canRefresh` zamana bağlıdır ama zaman gözlemlenmez: popover açıkken
+    /// bekleme dolunca hiçbir şey yeniden çizim tetiklemiyor, buton popover
+    /// kapatılıp açılana kadar soluk kalıyordu. View bu anı zaman çizelgesine
+    /// koyar.
+    public var refreshAvailableAt: Date? {
+        lastAttemptAt?.addingTimeInterval(Self.minRefreshInterval)
     }
 
     /// Config'ten gelen açık/kapalı durumu. Kapatıldığında "ilk yükleme yapıldı"
@@ -112,18 +130,41 @@ public final class UsageStore {
         await performFetch()
     }
 
+    /// Yalnız EN YENİ isteğin sonucu yazılır. Hesap değişince
+    /// (`refreshAfterSourceChange`) eski hesabın uçuştaki isteği yenisinden
+    /// sonra dönerse eski yüzde ekrana geri geliyordu; ayrıca ilk dönen istek
+    /// `isLoading`'i erkenden düşürüyordu.
     private func performFetch() async {
+        fetchGeneration += 1
+        let generation = fetchGeneration
         isLoading = true
         hasLoadedOnce = true
         lastAttemptAt = now()
-        defer { isLoading = false }
+        let result: Result<UsageSnapshot, any Error>
         do {
-            snapshot = try await service.fetch()
-            errorMessage = nil
-        } catch let error as LumiError {
-            errorMessage = error.errorDescription
+            result = .success(try await service.fetch())
         } catch {
-            errorMessage = error.localizedDescription
+            result = .failure(error)
         }
+        guard generation == fetchGeneration else { return }
+        isLoading = false
+        switch result {
+        case .success(let fetched):
+            snapshot = fetched
+            errorMessage = nil
+        case .failure(let error):
+            errorMessage = UsageErrorMessage.describe(error)
+        }
+    }
+}
+
+/// Servis hatasının kullanıcıya dönük metni — kullanım ve DeepSeek bakiye
+/// store'larının ortak kuralı.
+enum UsageErrorMessage {
+    static func describe(_ error: any Error) -> String {
+        if let error = error as? LumiError, let description = error.errorDescription {
+            return description
+        }
+        return error.localizedDescription
     }
 }

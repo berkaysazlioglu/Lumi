@@ -217,15 +217,32 @@ final class ShellToolbarCompositionTests: XCTestCase {
     // MARK: - All Terminals (karar 103)
 
     /// Yüzey kontrolleri (Edit + grid) kalır, repo'ya bağlı olanlar (hızlı
-    /// komutlar, favori dosyalar) düşer, route başlığı gelir. New <Provider>
-    /// kalır — All Terminals'ta serbest terminal açar (karar 108).
+    /// komutlar, favori dosyalar) düşer, route başlığı grubun BAŞINA gelir
+    /// (birincil CTA'nın sağına değil). New <Provider> kalır — All
+    /// Terminals'ta serbest terminal açar (karar 108).
     func testAllTerminalsRouteKeepsSurfaceControlsButDropsRepoActions() {
         fixture.openRepo()
         fixture.context.navigation.setRoute(AllTerminalsRoute.route)
 
         XCTAssertEqual(
             ids(.center),
-            [.arrangeTerminals, .gridSettings, .newTerminal, ToolbarItemID("route.allTerminals")]
+            [ToolbarItemID("route.allTerminals"), .arrangeTerminals, .gridSettings, .newTerminal]
+        )
+    }
+
+    /// Dar pencerenin son kademesinde yüzey başlığı düşer, kontroller kalır.
+    func testSurfaceTitleIsTheOnlyItemDroppedWhenTheBarIsNarrow() {
+        fixture.openRepo()
+        fixture.context.navigation.setRoute(AllTerminalsRoute.route)
+
+        XCTAssertEqual(
+            registries.toolbar.items(in: .center, context: fixture.context, density: .minimal).map(\.id),
+            [.arrangeTerminals, .gridSettings, .newTerminal]
+        )
+        XCTAssertEqual(
+            registries.toolbar.items(in: .trailing, context: fixture.context, density: .minimal).map(\.id),
+            ids(.trailing),
+            "durum göstergeleri ve global kontroller düşmez"
         )
     }
 
@@ -250,7 +267,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
 
         XCTAssertEqual(
             ids(.center),
-            [.arrangeTerminals, .gridSettings, .newTerminal, ToolbarItemID("route.customView")]
+            [ToolbarItemID("route.customView"), .arrangeTerminals, .gridSettings, .newTerminal]
         )
     }
 
@@ -351,10 +368,6 @@ private struct ShellFixture {
                 terminals: shared.terminals, terminalService: terminalService, sampler: FakeProcessSampler()
             ),
             appUpdate: AppUpdateStore(currentVersion: "0.8.0", service: FakeAppReleaseService(), installer: FakeAppUpdateInstaller()),
-            orchestrator: OrchestratorStore(
-                terminal: FakeTerminalService(), viewProvider: FakeTerminalViewProvider(),
-                launcher: FakeOrchestratorLauncher(), config: FakeConfigService(), workingDirectory: "/tmp/orchestrator"
-            ),
             viewProvider: FakeTerminalViewProvider(),
             highlighter: NoopHighlighter(),
             markdownParser: FakeMarkdownParser(),

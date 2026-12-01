@@ -23,10 +23,6 @@ public struct LumiPaths: Sendable {
     public var claudeAccountsDir: URL { configDir.appendingPathComponent("claude-accounts") }
     /// Hızlı komutların çalıştırılan, çözülmüş script'leri (karar 92).
     public var quickCommandsDir: URL { configDir.appendingPathComponent("quick-commands") }
-    /// Orchestrator Claude'unun çalışma dizini (karar 114): hiçbir projenin
-    /// `CLAUDE.md`'si yüklenmez, transkriptler projelerin Agent History'sine
-    /// karışmaz.
-    public var orchestratorDir: URL { configDir.appendingPathComponent("orchestrator") }
     /// Isolated Codex homes: `<id>/home/auth.json`.
     public var codexAccountsDir: URL { configDir.appendingPathComponent("codex-accounts") }
     /// Lumi terminallerindeki Claude'a yüklenen modlar (karar 142): `<id>/`

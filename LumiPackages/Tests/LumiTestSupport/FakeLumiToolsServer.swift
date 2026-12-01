@@ -6,13 +6,13 @@ public final class FakeLumiToolsServer: LumiToolsServing, @unchecked Sendable {
     public static let endpoint = LumiToolsEndpoint(port: 4343, token: "fake-lumi-token")
 
     private let lock = NSLock()
-    private var _handler: (any OrchestratorToolHandling)?
+    private var _handler: (any MCPToolHandling)?
 
     public init() {}
 
-    public var handler: (any OrchestratorToolHandling)? { lock.withLock { _handler } }
+    public var handler: (any MCPToolHandling)? { lock.withLock { _handler } }
 
-    public func start(handler: any OrchestratorToolHandling) async throws -> LumiToolsEndpoint {
+    public func start(handler: any MCPToolHandling) async throws -> LumiToolsEndpoint {
         lock.withLock { _handler = handler }
         return Self.endpoint
     }

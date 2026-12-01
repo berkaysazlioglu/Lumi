@@ -47,23 +47,9 @@ public struct UIState: Sendable, Equatable {
     /// dahil) sıfırlanıyordu. Ham `String`: `ProjectToolsTab` LumiState'te
     /// tanımlı, LumiKit onu göremez; bilinmeyen değer okumada varsayılana iner.
     public var projectToolsTab: String?
-    /// Karar 123 (additive): orchestrator Codex'inin sürdürülen thread'i
-    /// (`codex resume`). nil = dosyada yok → ilk açılışta yeni konuşma; kimlik
-    /// Codex'in hook'undan öğrenilir.
-    public var orchestratorCodexThreadID: String?
-    /// Karar 114 (additive): orchestrator'ın izlediği Claude terminallerinin
-    /// oturum kimlikleri — terminal kimliği yeniden açılışta değiştiği için
-    /// oturum kimliğiyle tutulur. nil = orchestrator hiç izleme yapmadı (anahtar
-    /// yazılmaz); izleme bir kez başladıysa boş liste de yazılır ki son
-    /// terminalin bırakılması diske insin.
-    public var orchestratorWatchedSessions: [String]?
     /// Karar 137 (additive): task ↔ ajan bağlantıları. nil = hiç kullanılmadı
     /// (yazılmaz); bir kez kullanıldıysa boş liste de yazılır.
     public var taskLinks: [TaskAgentLinkRecord]?
-    /// Karar 124 (additive): orchestrator panelinin Monitor bölmesi (izlenen
-    /// terminaller + Activity) daraltılmış mı. nil = dosyada yok → açık; yalnız
-    /// daraltılmışken `true` yazılır.
-    public var orchestratorActivityCollapsed: Bool?
     /// Karar 103 (additive): All Terminals görünümünün grid yerleşimi. nil =
     /// dosyada yok → varsayılan yerleşim. `projectGridLayouts`'a girmez: o
     /// sözlüğün anahtarı repo yoludur (karar 9).
@@ -129,10 +115,7 @@ public struct UIState: Sendable, Equatable {
         uiFontFamily: UIFontFamily? = nil,
         lastCheckouts: [String: String] = [:],
         projectToolsTab: String? = nil,
-        orchestratorCodexThreadID: String? = nil,
-        orchestratorWatchedSessions: [String]? = nil,
         taskLinks: [TaskAgentLinkRecord]? = nil,
-        orchestratorActivityCollapsed: Bool? = nil,
         allTerminalsGridLayout: GridLayout? = nil,
         allTerminalsOrder: [String] = [],
         recentLooseLocations: [String] = [],
@@ -159,10 +142,7 @@ public struct UIState: Sendable, Equatable {
         self.uiFontFamily = uiFontFamily
         self.lastCheckouts = lastCheckouts
         self.projectToolsTab = projectToolsTab
-        self.orchestratorCodexThreadID = orchestratorCodexThreadID
-        self.orchestratorWatchedSessions = orchestratorWatchedSessions
         self.taskLinks = taskLinks
-        self.orchestratorActivityCollapsed = orchestratorActivityCollapsed
         self.allTerminalsGridLayout = allTerminalsGridLayout
         self.allTerminalsOrder = allTerminalsOrder
         self.recentLooseLocations = recentLooseLocations

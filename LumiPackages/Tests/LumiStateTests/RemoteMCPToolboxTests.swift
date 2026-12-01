@@ -57,7 +57,7 @@ private final class ScriptedController: RemoteControllerServicing {
 
 @MainActor
 struct RemoteMCPToolboxTests {
-    private func call(_ toolbox: RemoteMCPToolbox, _ name: String, _ args: [String: Any] = [:]) async -> OrchestratorToolResult {
+    private func call(_ toolbox: RemoteMCPToolbox, _ name: String, _ args: [String: Any] = [:]) async -> MCPToolResult {
         await toolbox.call(name: name, arguments: try! JSONSerialization.data(withJSONObject: args))
     }
 

@@ -15,8 +15,12 @@ struct CommitMessageField: View {
     let canGenerate: Bool
     let onGenerate: () -> Void
 
+    /// Odakta kenarlık accent olur — `LumiTextInput` ile aynı dil.
+    @FocusState private var isFocused: Bool
+
     var body: some View {
         TextField(placeholder, text: $text, axis: .vertical)
+            .focused($isFocused)
             .lineLimit(3...6)
             .font(Theme.Typography.ui(.body))
             .textFieldStyle(.plain)
@@ -28,7 +32,7 @@ struct CommitMessageField: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.md)
-                    .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
+                    .stroke(isFocused ? Theme.accentVivid : Theme.border, lineWidth: Theme.Stroke.hairline)
             )
             .overlay(alignment: .bottomTrailing) {
                 generateControl
@@ -50,8 +54,8 @@ struct CommitMessageField: View {
                 label: canGenerate ? "Generate message with Claude" : "Select files to generate a message",
                 action: onGenerate
             )
+            // Pasif hâli (soluk, hover'sız) `IconButton`'ın kendisinde.
             .disabled(!canGenerate)
-            .foregroundStyle(canGenerate ? Theme.textSecondary : Theme.textMuted)
         }
     }
 }
