@@ -14,6 +14,12 @@ import UniformTypeIdentifiers
 /// yuvayı `SidebarReorder` ile saf olarak çözer. Sıra değişmeyecekse (satırın
 /// kendi üstü/altı) gösterge çizilmez ve bırakma reddedilir — görüntü yerine
 /// kayarak döner.
+///
+/// Bırakma "iner" (karar 163 eki): sürükleme görüntüsü imlecin altında
+/// kaybolduğu an satır orada belirir. Sıra değişimi o an kayma animasyonu
+/// almaz — almasaydı satır ESKİ yerinden yeni yerine kayardı ve göz
+/// bırakılan yerde boşluk, listenin başka yerinde kayan bir satır görürdü.
+/// İnen satır kısa bir süre vurgulanır.
 @MainActor
 @Observable
 final class SidebarReorderController {
@@ -35,14 +41,27 @@ final class SidebarReorderController {
     @ObservationIgnored var viewportHeight: CGFloat = 0
     @ObservationIgnored private var lastScroll: ContinuousClock.Instant?
 
+    /// Az önce bırakılan satır — vurgulanır; varken sıra değişimi kaymaz.
+    private(set) var landed: String?
+    @ObservationIgnored private var landingTask: Task<Void, Never>?
+    private let landingDuration: Duration
+
     /// Kenar kaydırmasında iki adım arası.
     private static let scrollInterval: Duration = .milliseconds(220)
+    /// İnen satırın vurgusu bu kadar kalır, sonra söner.
+    static let defaultLandingDuration: Duration = .milliseconds(900)
 
-    init(scope: String) {
+    init(scope: String, landingDuration: Duration = defaultLandingDuration) {
         dragType = UTType(tag: "lumi-reorder-\(scope)", tagClass: .filenameExtension, conformingTo: .data)
             ?? UTType(exportedAs: "com.lumi.reorder.\(scope)")
         coordinateSpace = "sidebarReorder.\(scope)"
+        self.landingDuration = landingDuration
     }
+
+    /// Listenin sıra animasyonu: bırakmanın indiği an yok (satır bırakıldığı
+    /// yerde belirir), diğer değişimlerde (telefon, `Move ▸` menüsü) gruplar
+    /// kayarak yer değiştirir.
+    var reorderAnimation: Animation? { landed == nil ? Theme.Motion.standardEase : nil }
 
     /// Sürükleme başlar: yük yalnız bu listenin türünü taşır.
     func begin(_ id: String) -> NSItemProvider {
@@ -79,7 +98,22 @@ final class SidebarReorderController {
         }
         guard let dragging else { return nil }
         let slot = SidebarReorder.slot(at: location.y, order: order, frames: frames)
-        return SidebarReorder.target(moving: dragging, toSlot: slot, in: order).map { (dragging, $0) }
+        guard let target = SidebarReorder.target(moving: dragging, toSlot: slot, in: order) else { return nil }
+        land(dragging)
+        return (dragging, target)
+    }
+
+    /// Bırakılan satırı "indirir": sıra değişimi animasyonsuz uygulanır ve
+    /// satır `landingDuration` boyunca vurgulanır.
+    private func land(_ id: String) {
+        landed = id
+        landingTask?.cancel()
+        let duration = landingDuration
+        landingTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.landed = nil
+        }
     }
 
     /// Kenar kaydırmasının sıradaki adımı — `scrollInterval` ile seyreltilir.
@@ -192,6 +226,7 @@ private struct SidebarReorderFrame: ViewModifier {
             } action: { frame in
                 controller.frames[id] = frame
             }
+            .overlay { SidebarLandingHighlight(isOn: controller.landed == id) }
         } else {
             content
         }
@@ -271,5 +306,28 @@ private struct SidebarReorderIndicator: View {
         .animation(Theme.Motion.quickEase, value: y)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// İnen satırın vurgusu: bırakıldığı an belirir (animasyonsuz), süre dolunca
+/// yavaşça söner — göz satırı yeni yerinde bulur.
+private struct SidebarLandingHighlight: View {
+    let isOn: Bool
+
+    private static var fillOpacity: Double { 0.12 }
+    private static var strokeOpacity: Double { 0.5 }
+    private static var fadeOut: Animation { .easeOut(duration: Theme.Motion.panel * 2) }
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Theme.Radius.md)
+            .fill(Theme.accentPrimary.opacity(Self.fillOpacity))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.md)
+                    .strokeBorder(Theme.accentPrimary.opacity(Self.strokeOpacity), lineWidth: Theme.Stroke.hairline)
+            )
+            .opacity(isOn ? 1 : 0)
+            .animation(isOn ? nil : Self.fadeOut, value: isOn)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

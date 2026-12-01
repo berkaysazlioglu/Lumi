@@ -35,7 +35,8 @@ public struct TasksPanelItem: View {
                 itemRow(item)
             }
         }
-        .animation(Theme.Motion.standardEase, value: items)
+        // Sürükle-bırakta satır bırakıldığı yerde belirir (kaymaz).
+        .animation(reorder.reorderAnimation, value: items)
         // Kap boş alanı da kapsar: son satırın altına bırakmak sona taşır.
         .frame(maxWidth: .infinity, minHeight: Self.minContentHeight, alignment: .top)
         .sidebarReorderContainer(reorder, order: items.map(\.key)) { key, target in
