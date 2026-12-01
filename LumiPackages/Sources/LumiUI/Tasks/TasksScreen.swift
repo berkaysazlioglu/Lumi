@@ -52,8 +52,7 @@ public struct TasksScreen: View {
     @ViewBuilder
     private var content: some View {
         if store.entries.isEmpty, store.visibleSources.allSatisfy({ $0.phase == .loading }) {
-            ProgressView()
-                .controlSize(.small)
+            LumiSpinner()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             switch store.layout {

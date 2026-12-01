@@ -139,7 +139,7 @@ struct KeepAwakeMenu: View {
             HStack(alignment: .top, spacing: Theme.Spacing.sm) {
                 Group {
                     if lid.isPending {
-                        ProgressView().controlSize(.mini)
+                        LumiSpinner(size: .caption)
                     } else {
                         Image(systemName: lid.isOn ? "checkmark.square.fill" : "square")
                             .font(Theme.Typography.ui(.caption))

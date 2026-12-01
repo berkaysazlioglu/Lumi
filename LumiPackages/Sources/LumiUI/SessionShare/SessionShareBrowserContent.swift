@@ -88,7 +88,7 @@ struct SessionShareBrowserContent: View {
                     SessionShareFailureView(failure: failure).padding(Theme.Spacing.xl)
                 }
                 if store.isRefreshing && store.sessions.isEmpty {
-                    ProgressView().controlSize(.small).padding(Theme.Spacing.xl)
+                    LumiSpinner().padding(Theme.Spacing.xl)
                 } else if store.visibleSessions.isEmpty && store.listFailure == nil {
                     EmptyStatePlaceholder(
                         store.sessions.isEmpty
@@ -191,7 +191,7 @@ private struct SessionShareRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if isBusy {
-                ProgressView().controlSize(.small)
+                LumiSpinner()
             } else if isConfirmingDelete {
                 LumiActionButton(title: "Cancel", action: onCancelDelete)
                 LumiActionButton(title: "Delete", kind: .destructive, action: onConfirmDelete)

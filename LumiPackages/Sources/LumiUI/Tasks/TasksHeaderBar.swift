@@ -227,7 +227,7 @@ struct TasksHeaderBar: View {
                         .font(Theme.Typography.mono(.caption))
                         .foregroundStyle(Theme.textMuted)
                 } else if store.isRefreshing {
-                    ProgressView().controlSize(.mini)
+                    LumiSpinner(size: .caption)
                 } else if let oldest = store.visibleSources.compactMap(\.lastUpdated).min() {
                     Text("Updated \(TaskPresentation.relative(oldest, now: context.date))")
                         .font(Theme.Typography.mono(.caption))

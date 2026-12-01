@@ -50,7 +50,7 @@ struct QuickCommandListRow: View {
     @ViewBuilder
     private var trailingMark: some View {
         if isGenerating {
-            ProgressView().controlSize(.mini)
+            LumiSpinner(size: .caption)
         } else if hasChanges {
             Circle().fill(Theme.warning)
                 .frame(width: Theme.Spacing.sm, height: Theme.Spacing.sm)

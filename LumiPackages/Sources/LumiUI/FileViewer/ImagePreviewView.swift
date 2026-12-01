@@ -104,7 +104,7 @@ private struct ImagePane: View {
                 .font(Theme.Typography.mono(.caption))
                 .foregroundStyle(Theme.textMuted)
         } else if !didDecode {
-            ProgressView()
+            LumiSpinner(size: .heading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if data != nil {
             // Bayt var ama AppKit çözemedi (bozuk/desteklenmeyen kodek)

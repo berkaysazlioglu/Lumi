@@ -46,7 +46,7 @@ struct UsageStatusRow: View {
             EmptyView()
         case .loading:
             HStack(spacing: Metrics.spacing) {
-                ProgressView().controlSize(.small)
+                LumiSpinner()
                 text("Checking…", color: Theme.textMuted)
             }
         case .failed(let message):

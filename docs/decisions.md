@@ -1988,3 +1988,12 @@ Kullanıcı isteği: "remote ekranındakileri de lumi stiline çek." Karar 170 S
 - **Erişilebilirlik.** Sağ tık menülerinin eylemleri öğenin kendisinde de var (`Close Terminal`, `Copy Output`); hub satırları, daraltılmış ajan ikonları ve sidebar sekmeleri ad + durumla tek düğme okunur.
 - **Kapsam dışı.** Paylaşılan `AgentActivityIcon`'un "çalışıyor" spinner'ı (Projects, kartlar, Remote ortak), başka ekranlardaki `ProgressView`'lar ve ayna (SwiftTerm) değişmedi.
 - Davranış ve persistence formatı değişmez. Testler: `SettingsNativeControlLintTests.testRemoteRouteUsesLumiControlsOnly` (bütün `LumiUI/Remote/**`), `testRemoteRuleCatchesNativeControlsButNotLumiOnes`, `LumiSpinnerTests`.
+
+### 175. Uygulamanın tek yükleme göstergesi `LumiSpinner` (2026-12-01)
+
+Kullanıcı isteği: "spinner'ı her yerde LumiSpinner'a geçir." Karar 174 `LumiSpinner`'ı yalnız Remote route'unda kullanmıştı.
+
+- **Kapsam.** LumiUI'daki bütün sistem `ProgressView` spinner'ları (33 dosya, 42 yer) `LumiSpinner` oldu: `.mini` → `.caption`, `.small` → varsayılan `.label`, tam alan yükleme göstergeleri (dosya görüntüleyici, görsel, diff, onboarding kontrolleri) → `.heading`. Projects satırı ve terminal kartı başlığındaki "çalışıyor" göstergesi (`AgentActivityIcon`) ikonun boyutunda ve `Theme.warning` renginde döner.
+- **Dönüş Core Animation'da.** `LumiSpinner` artık `TimelineView` ile her karede SwiftUI yeniden çizimi yapmaz: halka + yay iki `CAShapeLayer`, yay `CABasicAnimation` ile render sunucusunda döner (`SpinnerNSView`) — çalışan her ajanın kartında ve satırında aynı anda dönen göstergeler CPU harcamaz. Katman pencereden ayrılıp dönünce animasyon yeniden takılır; "reduce motion"da yay sabit çizilir; gösterge tıklamaları yutmaz. Görünüm ve API (`size`, `color`, `label`) aynı.
+- Testler: `LumiSpinnerTests` (tempo, Core Animation dönüşü ve reduce motion, tık geçirgenliği, LumiUI'da `ProgressView` / `NSProgressIndicator` sıfırda kilitli).
+

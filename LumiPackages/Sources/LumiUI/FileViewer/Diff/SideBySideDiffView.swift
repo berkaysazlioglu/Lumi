@@ -19,7 +19,7 @@ struct SideBySideDiffView: View {
             if let model {
                 content(model)
             } else {
-                ProgressView()
+                LumiSpinner(size: .heading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

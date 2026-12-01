@@ -95,8 +95,7 @@ struct SourceControlSectionSwitch: View {
 /// Liste gövdesinin ilk yüklemesi — her sekmede aynı küçük gösterge.
 struct ToolsLoadingRow: View {
     var body: some View {
-        ProgressView()
-            .controlSize(.small)
+        LumiSpinner()
             .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.Spacing.lg)
             .accessibilityLabel("Loading")

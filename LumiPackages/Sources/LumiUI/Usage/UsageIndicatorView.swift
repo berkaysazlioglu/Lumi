@@ -170,7 +170,7 @@ private struct UsagePopover: View {
             }
         } else if store.isLoading {
             HStack(spacing: Theme.Spacing.md) {
-                ProgressView().controlSize(.small)
+                LumiSpinner()
                 Text("Loading…")
                     .font(Theme.Typography.bodyMono)
                     .foregroundStyle(Theme.textSecondary)

@@ -77,7 +77,7 @@ struct ExplorerContentSearchView: View {
                 .foregroundStyle(Theme.textSecondary)
             Spacer(minLength: 0)
             if loading {
-                ProgressView().controlSize(.mini).accessibilityLabel("Searching")
+                LumiSpinner(size: .caption).accessibilityLabel("Searching")
             }
         }
         .padding(.horizontal, Theme.Spacing.md)

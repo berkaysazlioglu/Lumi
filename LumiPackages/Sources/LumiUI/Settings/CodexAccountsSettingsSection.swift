@@ -28,7 +28,7 @@ struct CodexAccountsSettingsSection: View {
             }
             .settingsEnabled(!store.isBusy)
             if store.isSigningIn {
-                ProgressView().controlSize(.small)
+                LumiSpinner()
                 Text("Finish the sign-in in your browser…")
                     .font(Theme.Typography.labelMono).foregroundStyle(Theme.textMuted)
                 LumiBrowseButton(icon: "xmark", label: "Cancel") {

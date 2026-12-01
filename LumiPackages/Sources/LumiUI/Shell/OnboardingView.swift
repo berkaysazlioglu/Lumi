@@ -63,7 +63,7 @@ struct OnboardingView: View {
                 .font(Theme.Typography.mono(.headline, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
             if store.isRunningChecks {
-                ProgressView()
+                LumiSpinner(size: .heading)
                     .frame(maxWidth: .infinity)
             }
             ForEach(store.checks) { check in

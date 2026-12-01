@@ -41,8 +41,7 @@ public struct PromptsScreen: View {
             } else {
                 // Seçili sekme ayarlarla birlikte gelir; yüklenmeden çizmek
                 // yanlış sekmeyi bir an gösterirdi.
-                ProgressView()
-                    .controlSize(.small)
+                LumiSpinner()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -154,7 +153,7 @@ struct PromptImportStatus: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.md) {
-            ProgressView().controlSize(.small)
+            LumiSpinner()
             Text(text)
                 .font(Theme.Typography.labelMono)
                 .foregroundStyle(Theme.textSecondary)

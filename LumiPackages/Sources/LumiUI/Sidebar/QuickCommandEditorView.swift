@@ -112,7 +112,7 @@ struct QuickCommandEditorView: View {
                 LumiActionButton(title: generateTitle, kind: .secondary, action: onGenerate)
                     .disabled(!canGenerate)
                 if isGenerating {
-                    ProgressView().controlSize(.small)
+                    LumiSpinner()
                     Text("Claude is exploring the project…")
                         .font(Theme.Typography.labelMono)
                         .foregroundStyle(Theme.textMuted)

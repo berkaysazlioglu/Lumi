@@ -191,7 +191,7 @@ struct FileViewerView: View {
     ) -> some View {
         switch loadable {
         case .loading:
-            ProgressView()
+            LumiSpinner(size: .heading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             failureState(message)
@@ -373,7 +373,7 @@ private struct RenderedMarkdownDocumentView: View {
                     scrollSync: scrollSync
                 )
             } else {
-                ProgressView()
+                LumiSpinner(size: .heading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -418,7 +418,7 @@ private struct RenderedMarkdownDiffView: View {
             if let model {
                 MarkdownDiffView(model: model)
             } else {
-                ProgressView()
+                LumiSpinner(size: .heading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -472,7 +472,7 @@ private struct HighlightedCodeView: View {
                     scrollSync: scrollSync
                 )
             } else {
-                ProgressView()
+                LumiSpinner(size: .heading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
