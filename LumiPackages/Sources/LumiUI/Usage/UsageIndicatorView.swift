@@ -176,10 +176,11 @@ private struct UsagePopover: View {
                     .foregroundStyle(Theme.textSecondary)
             }
         } else {
-            Text(store.errorMessage ?? "No usage data.")
+            // Hatanın metni alt bilgidedir (`UsageStatusRow` `.failed`);
+            // burada da kırmızıyla yazılınca aynı cümle iki kez görünüyordu.
+            Text("No usage data.")
                 .font(Theme.Typography.bodyMono)
-                .foregroundStyle(Theme.error)
-                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.textMuted)
         }
     }
 

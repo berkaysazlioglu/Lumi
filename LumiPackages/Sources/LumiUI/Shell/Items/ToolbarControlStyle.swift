@@ -6,8 +6,17 @@ import SwiftUI
 /// stilini ve çerçeveyi ayrı ayrı yazıyordu; ölçüler burada tek yerdedir.
 enum ToolbarControlStyle {
     /// Hover'da yükselen zemin, çerçevenin köşesiyle aynı yarıçap.
-    static var outlined: HoverButtonStyle {
-        HoverButtonStyle(hoverBackground: Theme.bgElevated, cornerRadius: Theme.Radius.md)
+    ///
+    /// `accent` verilirse (Edit modundaki `Done`) etiket o renkte kalır. Renk
+    /// stile verilmelidir: `HoverButtonStyle` ön planı etiketin İÇİNDE
+    /// uyguladığı için butonun dışındaki `.foregroundStyle` hiç görünmüyordu.
+    static func outlined(accent: Color? = nil) -> HoverButtonStyle {
+        HoverButtonStyle(
+            foreground: accent ?? Theme.textSecondary,
+            hoverForeground: accent ?? Theme.textPrimary,
+            hoverBackground: Theme.bgElevated,
+            cornerRadius: Theme.Radius.md
+        )
     }
 }
 

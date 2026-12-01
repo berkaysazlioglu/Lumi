@@ -17,7 +17,7 @@ public struct FavoriteFilesToolbarItem: View {
             Button { isMenuOpen.toggle() } label: {
                 ToolbarControlLabel(icon: "star", title: "Files", showsTitle: density.showsLabels, hasChevron: true)
             }
-            .buttonStyle(ToolbarControlStyle.outlined)
+            .buttonStyle(ToolbarControlStyle.outlined())
             .toolbarControlOutline()
             .help("Favorite files")
             .accessibilityLabel("Favorite files")

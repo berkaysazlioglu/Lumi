@@ -44,8 +44,7 @@ public struct ArrangeTerminalsToolbarItem: View {
                         showsTitle: density.showsLabels
                     )
                 }
-                .buttonStyle(ToolbarControlStyle.outlined)
-                .foregroundStyle(isArranging ? Theme.accentPrimary : Theme.textSecondary)
+                .buttonStyle(ToolbarControlStyle.outlined(accent: isArranging ? Theme.accentPrimary : nil))
                 .toolbarControlOutline(isArranging ? Theme.accentPrimary : Theme.border)
                 .help(isArranging ? "Finish arranging terminals (Esc)" : "Arrange terminals — drag a card onto another to swap")
                 .accessibilityLabel(isArranging ? "Done arranging terminals" : "Arrange terminals")

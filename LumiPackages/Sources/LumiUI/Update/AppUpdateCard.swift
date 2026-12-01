@@ -23,6 +23,7 @@ public struct AppUpdateCard: View {
 
     private static var width: CGFloat { Theme.scaled(360) }
     private static var badgeSide: CGFloat { Theme.scaled(30) }
+    private static var closeHitSide: CGFloat { Theme.scaled(20) }
     private static let badgeOpacity = 0.15
 
     public var body: some View {
@@ -77,11 +78,13 @@ public struct AppUpdateCard: View {
                     .lineLimit(1)
             }
             Spacer(minLength: Theme.Spacing.sm)
+            // Glyph toast'larınki kadar küçük kalır (Orca paritesi) ama tıklama
+            // alanı karedir: `side: nil` ~9 pt'lik bir hedef bırakıyordu.
             IconButton(
                 systemName: "xmark",
                 label: "Remind me later",
                 size: .micro,
-                side: nil,
+                side: Self.closeHitSide,
                 showsHoverBackground: false
             ) {
                 store.dismissCard()

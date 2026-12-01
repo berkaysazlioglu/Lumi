@@ -124,10 +124,10 @@ private struct DeepSeekBalancePopover: View {
                     .foregroundStyle(Theme.textSecondary)
             }
         } else {
-            Text(store.errorMessage ?? "No balance data.")
+            // Hatanın metni alt bilgidedir (`UsageStatusRow` `.failed`).
+            Text("No balance data.")
                 .font(Theme.Typography.bodyMono)
-                .foregroundStyle(Theme.error)
-                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.textMuted)
         }
     }
 

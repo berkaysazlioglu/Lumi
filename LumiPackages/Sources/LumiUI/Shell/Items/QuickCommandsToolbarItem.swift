@@ -47,7 +47,7 @@ public struct QuickCommandsToolbarItem: View {
                         .frame(height: TopBarMetrics.controlHeight)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(ToolbarControlStyle.outlined)
+                .buttonStyle(ToolbarControlStyle.outlined())
                 .help("More actions")
                 .accessibilityLabel("More actions")
             }
@@ -55,7 +55,7 @@ public struct QuickCommandsToolbarItem: View {
             Button { isMenuOpen.toggle() } label: {
                 ToolbarControlLabel(icon: "bolt", title: "Actions", showsTitle: density.showsLabels, hasChevron: true)
             }
-            .buttonStyle(ToolbarControlStyle.outlined)
+            .buttonStyle(ToolbarControlStyle.outlined())
             .help("Project actions")
             .accessibilityLabel("Project actions")
         }
@@ -73,7 +73,7 @@ public struct QuickCommandsToolbarItem: View {
                 showsTitle: density.showsLabels
             )
         }
-        .buttonStyle(ToolbarControlStyle.outlined)
+        .buttonStyle(ToolbarControlStyle.outlined())
         .disabled(target.isMissing || isLaunching)
         .help(isLaunching ? "Starting \(name)…" : "Start App in \(name) (runs in the background)")
         .accessibilityLabel(isLaunching ? "Starting \(name)" : "Start App in \(name)")
