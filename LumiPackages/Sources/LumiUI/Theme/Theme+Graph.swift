@@ -4,6 +4,11 @@ import SwiftUI
 
 /// Commit graph'ının ölçü ve renk token'ları (karar 40).
 ///
+/// Ölçüler `var` + `Theme.scaled`'dir (karar 61): satır yüksekliği
+/// (`compactRowHeight`, `Row.commit`) zoom'la büyürken lane adımı, düğüm ve
+/// rozet tavanı `let` olarak %100'de donuyordu — %200'de graph sıkışıyor,
+/// eğriler bozuluyor, ref rozeti kırpılıyordu.
+///
 /// Ölçüler Orca'nın swimlane SVG'sinden alınır; renkler Lumi paletinden
 /// seçilir. `laneColors` sırası `CommitGraph`in palet indeksleriyle BİREBİR
 /// eşleşir: indeks 0 checkout edilmiş branch'e ayrılmıştır
@@ -11,19 +16,19 @@ import SwiftUI
 public extension Theme {
     enum Graph {
         /// 11pt — iki lane arasındaki yatay adım (Orca `SWIMLANE_WIDTH`).
-        public static let laneWidth: CGFloat = 11
+        public static var laneWidth: CGFloat { Theme.scaled(11) }
         /// 3.5pt — commit düğümü yarıçapı (Orca `CIRCLE_RADIUS`).
-        public static let nodeRadius: CGFloat = 3.5
+        public static var nodeRadius: CGFloat { Theme.scaled(3.5) }
         /// 5pt — lane kayarken kullanılan yumuşatma yarıçapı.
-        public static let curveRadius: CGFloat = 5
+        public static var curveRadius: CGFloat { Theme.scaled(5) }
         /// HEAD halkasının ve merge iç deliğinin düğüm yarıçapına eklediği pay.
-        public static let ringInset: CGFloat = 3
+        public static var ringInset: CGFloat { Theme.scaled(3) }
         /// 96pt — kayan (marquee) ref rozetinin tavanı (karar 46 eki): rozet
         /// bundan geniş olamaz, uzun ad rozet içinde kayar, yorum yer bulur.
-        public static let refBadgeMaxWidth: CGFloat = 96
+        public static var refBadgeMaxWidth: CGFloat { Theme.scaled(96) }
         /// Rozet marquee'sinin döngü aralığı: metin bir tur attıktan sonra bu
         /// kadar boşluk bırakılır (`MarqueeText.trailingGap`in dar rozet sürümü).
-        public static let refBadgeMarqueeGap: CGFloat = 24
+        public static var refBadgeMarqueeGap: CGFloat { Theme.scaled(24) }
 
         /// 5 basamaklı lane paleti. 0 = checkout edilmiş branch (mor vurgu).
         public static let laneColors: [Color] = [
@@ -39,7 +44,7 @@ public extension Theme {
         public static let remoteRefColor = Theme.graphOrange
 
         /// Sınır (Incoming/Outgoing) düğümünün kesikli halka deseni (Orca `4 2`).
-        public static let boundaryDash: [CGFloat] = [4, 2]
+        public static var boundaryDash: [CGFloat] { [Theme.scaled(4), Theme.scaled(2)] }
         /// Hover kartının açılma gecikmesi — satırların üstünden geçerken kart
         /// yanıp sönmesin.
         public static let hoverCardDelay: Duration = .milliseconds(450)

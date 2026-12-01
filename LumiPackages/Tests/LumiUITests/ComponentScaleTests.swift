@@ -24,6 +24,14 @@ final class ComponentScaleTests: XCTestCase {
         XCTAssertEqual(Theme.Typography.sectionTracking, 1.2, accuracy: 0.0001)
     }
 
+    func testCommitGraphMetricsScaleWithItsRows() {
+        let laneToRow = Theme.Graph.laneWidth / Theme.Graph.compactRowHeight
+        Theme.uiScale = 2
+        XCTAssertEqual(Theme.Graph.laneWidth / Theme.Graph.compactRowHeight, laneToRow, accuracy: 0.01)
+        XCTAssertEqual(Theme.Graph.nodeRadius, 7)
+        XCTAssertEqual(Theme.Graph.refBadgeMaxWidth, 192, "rozet tavanı da puntoyla büyür")
+    }
+
     func testDisabledOpacityIsASingleVisibleValue() {
         XCTAssertGreaterThan(Theme.Interaction.disabledOpacity, 0)
         XCTAssertLessThan(Theme.Interaction.disabledOpacity, Theme.Interaction.pressedOpacity)

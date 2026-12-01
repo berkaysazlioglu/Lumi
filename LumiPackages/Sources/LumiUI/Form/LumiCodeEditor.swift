@@ -66,7 +66,8 @@ private struct CodeTextView: NSViewRepresentable {
     }
 
     private static var font: NSFont {
-        NSFont.monospacedSystemFont(ofSize: Theme.Typography.Size.body.scaledPoints, weight: .regular)
+        // Seçili arayüz yüzü (karar 63) — SF Mono sabitlenmişti.
+        Theme.monoNSFont(size: Theme.Typography.Size.body.scaledPoints)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

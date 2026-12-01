@@ -60,8 +60,9 @@ private struct EdgeRevealZone: View {
 
     @State private var pendingTask: Task<Void, Never>?
 
-    /// Görünmez tetikleme şeridinin genişliği.
-    private static let triggerWidth: CGFloat = Theme.Spacing.md
+    /// Görünmez tetikleme şeridinin genişliği. `var`: `let` ilk erişimdeki
+    /// ölçekte donar (karar 61).
+    private static var triggerWidth: CGFloat { Theme.Spacing.md }
 
     private var edge: Edge { slot == .right ? .trailing : .leading }
 
