@@ -49,23 +49,9 @@ public struct UsageIndicatorView: View {
     }
 
     private var compact: some View {
-        // 5pt: ölçek dışı ara değer (v1 paritesi korunuyor).
-        HStack(spacing: Theme.scaled(5)) {
+        TopBarIndicatorChip(text: label, tint: tint) {
             ProviderIcon(provider: store.provider, size: .body)
-            Text(label)
-                // 11.5pt → ölçekte `label` (11); yuvarlama asla büyütmez.
-                .font(Theme.Typography.mono(.label, weight: .semibold))
-                .foregroundStyle(tint)
         }
-        .padding(.horizontal, Theme.Spacing.md)
-        .frame(height: TopBarMetrics.controlHeight)
-        .background(Theme.bgElevated)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.md)
-                .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
-        )
-        .contentShape(Rectangle())
     }
 
     private var label: String {
@@ -152,30 +138,14 @@ private struct UsagePopover: View {
         .padding(.vertical, Metrics.rowInset)
     }
 
-    /// `IconButton` değil: yükleme sırasında ikonun yerini bir `ProgressView`
-    /// alır, yani "ikonu-tek buton" sözleşmesine girmez.
     private var refreshButton: some View {
-        Button {
-            Task { await store.refresh() }
-        } label: {
-            Group {
-                if store.isLoading {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(Theme.Typography.ui(.body, weight: .semibold))
-                }
-            }
-            .frame(width: TopBarMetrics.controlHeight, height: TopBarMetrics.controlHeight)
-            .foregroundStyle(store.canRefresh ? Theme.accentPrimary : Theme.textMuted)
-            .background(Theme.bgSurface)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!store.canRefresh)
-        .accessibilityLabel("Refresh \(store.provider.displayName) usage")
-        .help(store.canRefresh ? "Refresh" : "Too frequent — wait a bit")
+        IndicatorRefreshButton(
+            isLoading: store.isLoading,
+            availableAt: store.refreshAvailableAt,
+            canRefresh: { store.canRefresh(at: $0) },
+            accessibilityLabel: "Refresh \(store.provider.displayName) usage",
+            action: { Task { await store.refresh() } }
+        )
     }
 
     @ViewBuilder
