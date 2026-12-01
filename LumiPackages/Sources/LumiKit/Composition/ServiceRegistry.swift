@@ -93,21 +93,10 @@ public protocol ServiceRegistry: AnyObject {
     /// PTY'siz `claude --output-format stream-json` child'larıdır.
     var chatSessions: any ChatSessionServicing { get }
 
-    /// Karar 123: orchestrator Codex'inin kendi terminal yöneticisi — ana
-    /// servisten ayrıdır ki terminali grid'e, Projects'e, telefona ve resume
-    /// listesine hiç girmesin.
-    var orchestratorTerminal: any TerminalServicing { get }
-    var orchestratorViewProvider: any TerminalViewProviding { get }
-    /// Karar 123: Codex açılış komutu + `codex queue`.
-    var orchestratorLauncher: any OrchestratorLaunching { get }
-    /// Karar 114 Faz 2: orchestrator'ın Lumi'yi yönettiği loopback MCP sunucusu.
-    var orchestratorControl: any OrchestratorControlServing { get }
     /// Claude terminallerinin transkript kuyruğu (`read_terminal`).
     var terminalTranscripts: any TerminalTranscriptReading { get }
     /// Karar 152: kart chat görünümünün canlı transkript akışı.
     var terminalChatSource: any ChatTranscriptSourcing { get }
-    /// Faz 4: uzun ajan mesajlarının haiku özeti.
-    var terminalDigests: any TerminalDigestSummarizing { get }
 
     /// Karar 152: prompt kütüphanesinin diski, Claude kayıtlarından okuma ve
     /// haiku etiketleyicisi.

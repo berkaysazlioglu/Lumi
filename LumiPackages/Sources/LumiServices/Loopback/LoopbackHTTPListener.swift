@@ -3,8 +3,8 @@ import LumiKit
 import Network
 
 /// `127.0.0.1:<rastgele port>` üzerinde dinleyen asgari HTTP sunucusu — hook
-/// sunucusu (karar 45) ve orchestrator'ın MCP sunucusu (karar 114) ortak
-/// kullanır. Her bağlantı tek isteklik: istek `HTTPRequestParser` ile çözülür,
+/// sunucusu (karar 45), Lumi araç sunucusu (karar 155) ve task ajanı MCP
+/// sunucusu (karar 137) ortak kullanır. Her bağlantı tek isteklik: istek `HTTPRequestParser` ile çözülür,
 /// handler'a verilir, handler'ın `reply`'ı yanıtı yazıp bağlantıyı kapatır.
 ///
 /// Handler dinleyici kuyruğunda çağrılır; `reply` istenen an (eşzamanlı ya da

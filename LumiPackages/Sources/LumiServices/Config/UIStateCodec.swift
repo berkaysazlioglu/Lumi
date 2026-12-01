@@ -66,18 +66,6 @@ enum UIStateCodec {
         if let raw = dict["projectToolsTab"] as? String {
             state.projectToolsTab = raw
         }
-        // Karar 123 (additive): orchestrator Codex thread'i. Yoksa nil → yeni konuşma.
-        if let raw = dict["orchestratorCodexThreadID"] as? String, !raw.isEmpty {
-            state.orchestratorCodexThreadID = raw
-        }
-        // Karar 124 (additive): Monitor bölmesi daraltılmış mı. Yoksa nil → açık.
-        if let collapsed = JSONValue.bool(dict["orchestratorActivityCollapsed"]) {
-            state.orchestratorActivityCollapsed = collapsed
-        }
-        // Karar 114 (additive): izlenen oturumlar. Yalnız dolu String'ler alınır.
-        if let raw = dict["orchestratorWatchedSessions"] as? [Any] {
-            state.orchestratorWatchedSessions = raw.compactMap { $0 as? String }.filter { !$0.isEmpty }
-        }
         // Karar 137 (additive): task ↔ ajan bağlantıları; bozuk girdi atılır.
         if let raw = dict["taskLinks"] as? [Any] {
             state.taskLinks = raw.compactMap(TaskLinkCodec.decode)
@@ -175,19 +163,6 @@ enum UIStateCodec {
         // eski dosyalarda olmayan bir anahtar üretilmez (karar 9).
         if let tab = state.projectToolsTab {
             overlay["projectToolsTab"] = tab
-        }
-        // Karar 123 (additive): yalnız DOLU iken yazılır (karar 9).
-        if let threadID = state.orchestratorCodexThreadID {
-            overlay["orchestratorCodexThreadID"] = threadID
-        }
-        // Karar 124 (additive): hiç dokunulmadıysa yazılmaz (karar 9); bir kez
-        // yazıldıktan sonra açık hâli `false` olarak yazılır.
-        if let collapsed = state.orchestratorActivityCollapsed {
-            overlay["orchestratorActivityCollapsed"] = collapsed
-        }
-        // nil → yazılmaz; boş liste YAZILIR (merge bayat listeyi diskte bırakmasın).
-        if let watched = state.orchestratorWatchedSessions {
-            overlay["orchestratorWatchedSessions"] = watched
         }
         if let links = state.taskLinks {
             overlay["taskLinks"] = links.map(TaskLinkCodec.overlay)
@@ -287,9 +262,7 @@ enum PanelLayoutCodec {
             slots: slots,
             visibleSlots: visible,
             widths: widths,
-            autoRevealSlots: autoReveal,
-            // Karar 124 (additive): anahtar yoksa varsayılan açık.
-            exclusiveRightPanels: JSONValue.bool(dict["exclusiveRight"]) ?? true
+            autoRevealSlots: autoReveal
         )
     }
 
@@ -302,10 +275,7 @@ enum PanelLayoutCodec {
         }
         // Karar 44: `visibleSlots` gibi deterministik sırayla (allCases).
         let autoReveal = PanelSlot.allCases.filter(layout.isAutoReveal).map(\.rawValue)
-        var dict: [String: Any] = ["slots": slots, "widths": widths, "autoReveal": autoReveal]
-        // Karar 124: varsayılan (açık) değer diske yazılmaz.
-        if !layout.exclusiveRightPanels { dict["exclusiveRight"] = false }
-        return dict
+        return ["slots": slots, "widths": widths, "autoReveal": autoReveal]
     }
 
     /// Deterministik sıra: `.sortedKeys` yalnız sözlükleri sıralar, diziyi değil.

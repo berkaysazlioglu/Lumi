@@ -83,8 +83,6 @@ public final class ShellContext {
     public let resourceUsage: ResourceUsageStore
     /// Settings ▸ About'un sürüm kontrolü (karar 102).
     public let appUpdate: AppUpdateStore
-    /// Karar 114: orchestrator sohbeti.
-    public let orchestrator: OrchestratorStore
     /// Karar 139: claude terminaline yapıştırılan görseller.
     public let pastedImages: ClaudePastedImageStore
 
@@ -98,8 +96,6 @@ public final class ShellContext {
     @ObservationIgnored public let highlighter: any SyntaxHighlighting
     @ObservationIgnored public let markdownParser: any MarkdownParsing
     @ObservationIgnored public let actions: ShellActions
-    /// Karar 126: ışık süzmelerinin iniş/kalkış çerçeveleri (izlenmez).
-    @ObservationIgnored public let flightAnchors = FlightAnchorRegistry()
 
     public init(
         navigation: NavigationStore,
@@ -136,7 +132,6 @@ public final class ShellContext {
         computerAwake: ComputerAwakeStore,
         resourceUsage: ResourceUsageStore,
         appUpdate: AppUpdateStore,
-        orchestrator: OrchestratorStore,
         pastedImages: ClaudePastedImageStore = ClaudePastedImageStore(),
         viewProvider: any TerminalViewProviding,
         highlighter: any SyntaxHighlighting,
@@ -178,7 +173,6 @@ public final class ShellContext {
         self.computerAwake = computerAwake
         self.resourceUsage = resourceUsage
         self.appUpdate = appUpdate
-        self.orchestrator = orchestrator
         self.pastedImages = pastedImages
         self.viewProvider = viewProvider
         self.highlighter = highlighter
@@ -228,7 +222,7 @@ public final class ShellContext {
     }
 
     /// Karar 108: Projects ▸ `Other` grubu — kural ve gruplama `ProjectTree`'de
-    /// (telefon ve orchestrator ile ortak); sahiplik açık tab'ları da sayar.
+    /// (telefon ve Lumi araçlarıyla ortak); sahiplik açık tab'ları da sayar.
     /// Grup içi sıra panelin ajan sıralamasıdır (`AgentRow.Model.sorted`),
     /// burada terminal listesinin sırası korunur.
     public var looseTerminalGroups: [LooseTerminalGroup] {
@@ -236,12 +230,6 @@ public final class ShellContext {
     }
 
     public var isFocusMode: Bool { layout.isFocusMode }
-
-    /// Karar 124: orchestrator'ın panel ⇄ popup geçiş kuralları (⌘J, top bar,
-    /// iki yüzeyin başlık butonları).
-    public var orchestratorPresentation: OrchestratorPresentation {
-        OrchestratorPresentation(layout: layout, dialogs: dialogs, orchestrator: orchestrator)
-    }
 }
 
 // MARK: - Environment

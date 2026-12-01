@@ -66,7 +66,7 @@ final class AppCommandsTests: XCTestCase {
         for command in AppCommands.all() where command.isSystemStandard {
             XCTAssertFalse(referenced.contains(command.id), "\(command.title) tabloda olmamalı")
         }
-        XCTAssertEqual(AppCommands.reference().count, 21, "21 kullanıcı kısayolu")
+        XCTAssertEqual(AppCommands.reference().count, 20, "20 kullanıcı kısayolu")
     }
 
     func testReferenceIsSortedByReferenceOrder() {
@@ -85,7 +85,7 @@ final class AppCommandsTests: XCTestCase {
                 "Maximize Terminal", "Find in Terminal", "Find Next", "Find Previous",
                 "Toggle Left Sidebar", "Toggle Right Sidebar",
                 "Focus Mode", "Zoom In", "Zoom Out", "Actual Size",
-                "Orchestrator", "Settings", "Quit",
+                "Settings", "Quit",
             ]
         )
     }

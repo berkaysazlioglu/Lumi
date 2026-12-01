@@ -18,51 +18,11 @@ final class PanelLayoutTests: XCTestCase {
         XCTAssertEqual(layout.width(for: .right), 340, "sağ proje paneli daha geniş açılır (K42)")
     }
 
-    // MARK: - Sağ kenarda tek panel (karar 124)
-
-    func testOrchestratorSlotDefaults() {
-        let layout = PanelLayout.defaults
-        XCTAssertEqual(layout.items(in: .innerRight), [.orchestrator])
-        XCTAssertFalse(layout.isVisible(.innerRight), "orchestrator paneli kapalı doğar")
-        XCTAssertEqual(layout.width(for: .innerRight), PanelLayout.orchestratorPanelWidth)
-        XCTAssertTrue(layout.exclusiveRightPanels, "varsayılan: aynı anda tek sağ panel")
-    }
-
-    func testExclusiveRuleClosesTheRightEdgePartner() {
-        let right = PanelLayout.defaults.settingVisible(.right, true)
-        let orchestrator = right.settingVisible(.innerRight, true)
-        XCTAssertTrue(orchestrator.isVisible(.innerRight))
-        XCTAssertFalse(orchestrator.isVisible(.right), "orchestrator açılınca sağ panel kapanır")
-
-        let back = orchestrator.togglingVisible(.right)
-        XCTAssertTrue(back.isVisible(.right))
-        XCTAssertFalse(back.isVisible(.innerRight), "sağ panel açılınca orchestrator kapanır")
-        XCTAssertTrue(back.isVisible(.left), "sol yuva kuraldan etkilenmez")
-    }
-
-    func testBothRightPanelsStayOpenWhenRuleIsOff() {
-        let layout = PanelLayout.defaults
-            .settingExclusiveRightPanels(false)
-            .settingVisible(.right, true)
-            .settingVisible(.innerRight, true)
+    func testRightAndLeftSlotsOpenIndependently() {
+        let layout = PanelLayout.defaults.settingVisible(.right, true)
+        XCTAssertTrue(layout.isVisible(.left))
         XCTAssertTrue(layout.isVisible(.right))
-        XCTAssertTrue(layout.isVisible(.innerRight))
-    }
-
-    func testEnablingRuleWithBothOpenClosesOrchestrator() {
-        let both = PanelLayout.defaults
-            .settingExclusiveRightPanels(false)
-            .settingVisible(.right, true)
-            .settingVisible(.innerRight, true)
-        let exclusive = both.settingExclusiveRightPanels(true)
-        XCTAssertTrue(exclusive.exclusiveRightPanels)
-        XCTAssertTrue(exclusive.isVisible(.right))
-        XCTAssertFalse(exclusive.isVisible(.innerRight))
-    }
-
-    func testHidingASlotNeverOpensItsPartner() {
-        let layout = PanelLayout.defaults.settingVisible(.right, true).settingVisible(.right, false)
-        XCTAssertFalse(layout.isVisible(.innerRight))
+        XCTAssertEqual(PanelLayout.horizontalSlots, [.left, .right])
     }
 
     func testMigratingDerivesVisibilityFromLegacyBooleans() {
@@ -246,8 +206,8 @@ final class PanelLayoutTests: XCTestCase {
             PanelLayout.legacyProjectPanelWidth,
             "K42 migration'ı 280'i eski default sayar — sürüklemeyle üretilememeli"
         )
-        XCTAssertEqual(PanelLayout.defaults.settingWidth(10_000, for: .innerRight).width(for: .innerRight), 800)
-        XCTAssertEqual(PanelLayout.defaults.settingWidth(0, for: .innerRight).width(for: .innerRight), 360)
+        XCTAssertEqual(PanelLayout.defaults.settingWidth(10_000, for: .right).width(for: .right), 640)
+        XCTAssertEqual(PanelLayout.defaults.settingWidth(0, for: .right).width(for: .right), 300)
     }
 
     func testStoredOutOfRangeWidthIsReadInsideTheSlotRange() {
@@ -276,7 +236,7 @@ final class PanelLayoutTests: XCTestCase {
             .settingVisible(.right, true)
             .settingWidth(400, for: .left)
             .settingWidth(600, for: .right)
-            .settingWidth(700, for: .innerRight)
+            .settingWidth(500, for: .bottom)
         let reset = custom.resettingWidths()
         for slot in PanelSlot.allCases {
             XCTAssertEqual(reset.width(for: slot), PanelLayout.defaultWidth(for: slot))

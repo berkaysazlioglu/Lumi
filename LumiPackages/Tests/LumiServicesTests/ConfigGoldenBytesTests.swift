@@ -81,8 +81,6 @@ final class ConfigGoldenBytesTests: XCTestCase {
             config.computerAwakeMode = .auto
             config.agentHooksEnabled = false
             config.terminalLinkActionsEnabled = false
-            // Karar 114 Faz 4 additive anahtar.
-            config.orchestratorDigestsEnabled = false
             // Karar 121 additive anahtar.
             config.claudeModelShortcutsEnabled = false
             // Karar 160 additive anahtar.
@@ -186,7 +184,6 @@ final class ConfigGoldenBytesTests: XCTestCase {
         "unseenIntervalMinutes" : 7
       },
       "onboardingCompleted" : true,
-      "orchestratorDigestsEnabled" : false,
       "projectAppearance" : {
         "/Users/dev/another" : {
           "color" : "pink"
@@ -267,9 +264,6 @@ final class ConfigGoldenBytesTests: XCTestCase {
           "bottom" : [
 
           ],
-          "innerRight" : [
-            "orchestrator"
-          ],
           "left" : [
             "tasks",
             "projects"
@@ -280,7 +274,6 @@ final class ConfigGoldenBytesTests: XCTestCase {
         },
         "widths" : {
           "bottom" : 280,
-          "innerRight" : 460,
           "left" : 280,
           "right" : 320
         }

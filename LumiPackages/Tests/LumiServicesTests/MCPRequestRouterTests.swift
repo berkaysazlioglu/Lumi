@@ -3,7 +3,8 @@ import LumiKit
 import XCTest
 @testable import LumiServices
 
-/// Karar 114 Faz 2: MCP Streamable HTTP'nin Lumi'nin kullandığı alt kümesi.
+/// MCP Streamable HTTP'nin Lumi'nin kullandığı alt kümesi — Lumi araç sunucusu
+/// (karar 155) ve task ajanı sunucusu (karar 137) ortak yönlendiricisi.
 final class MCPRequestRouterTests: XCTestCase {
     private func request(
         method: String = "POST", path: String = "/mcp", token: String? = "secret", body: String
@@ -14,7 +15,9 @@ final class MCPRequestRouterTests: XCTestCase {
     }
 
     private func route(_ request: HTTPRequest) -> MCPRequestRouter.Disposition {
-        MCPRequestRouter.route(request, token: "secret", serverVersion: "0.9.0")
+        MCPRequestRouter.route(
+            request, isAuthorized: { $0 == "Bearer secret" }, tools: LumiTools.specs, serverVersion: "0.9.0"
+        )
     }
 
     private func json(_ disposition: MCPRequestRouter.Disposition) throws -> [String: Any] {
@@ -38,7 +41,7 @@ final class MCPRequestRouterTests: XCTestCase {
         let reply = try json(route(request(body: #"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#)))
         XCTAssertEqual(reply["id"] as? String, "a", "metin kimlik aynen döner")
         let tools = try XCTUnwrap((reply["result"] as? [String: Any])?["tools"] as? [[String: Any]])
-        XCTAssertEqual(tools.map { $0["name"] as? String }, OrchestratorTools.specs.map(\.name))
+        XCTAssertEqual(tools.map { $0["name"] as? String }, LumiTools.specs.map(\.name))
         for tool in tools {
             XCTAssertEqual((tool["inputSchema"] as? [String: Any])?["type"] as? String, "object")
         }
@@ -79,47 +82,10 @@ final class MCPRequestRouterTests: XCTestCase {
         XCTAssertEqual(route(request(method: "GET", body: "")), .reply(status: 405, body: nil), "SSE akışı yok")
         guard case .reply(400, _) = route(request(body: "not json")) else { return XCTFail("400 bekleniyordu") }
     }
-}
 
-/// Karar 114 Faz 2: gerçek loopback MCP sunucusu.
-final class LumiMCPServerTests: XCTestCase {
-    private struct EchoTools: OrchestratorToolHandling {
-        func call(name: String, arguments: Data) async -> OrchestratorToolResult {
-            OrchestratorToolResult(text: "\(name):\(String(decoding: arguments, as: UTF8.self))")
-        }
-    }
-
-    private func post(_ endpoint: OrchestratorControlEndpoint, token: String, body: String) async throws -> (Int, [String: Any]?) {
-        var request = URLRequest(url: URL(string: endpoint.url)!)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.httpBody = Data(body.utf8)
-        request.timeoutInterval = 5
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-        return (status, try? JSONSerialization.jsonObject(with: data) as? [String: Any])
-    }
-
-    func testToolCallRoundTripsThroughTheExecutor() async throws {
-        let server = LumiMCPServer(tokenGenerator: { "tok" })
-        let endpoint = try await server.start(handler: EchoTools())
-        let again = try await server.start(handler: EchoTools())
-        XCTAssertEqual(endpoint, again, "idempotent")
-
-        let (status, reply) = try await post(endpoint, token: "tok", body: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_terminals","arguments":{}}}"#)
-
-        XCTAssertEqual(status, 200)
-        let content = (reply?["result"] as? [String: Any])?["content"] as? [[String: Any]]
-        XCTAssertEqual(content?.first?["text"] as? String, "list_terminals:{}")
-        await server.stop()
-    }
-
-    func testWrongTokenIsRejected() async throws {
-        let server = LumiMCPServer(tokenGenerator: { "tok" })
-        let endpoint = try await server.start(handler: EchoTools())
-        let (status, _) = try await post(endpoint, token: "bad", body: #"{"jsonrpc":"2.0","id":1,"method":"ping"}"#)
-        XCTAssertEqual(status, 401)
-        await server.stop()
+    func testReasonPhrasesCoverRoutedStatuses() {
+        XCTAssertEqual(MCPRequestRouter.reason(401), "Unauthorized")
+        XCTAssertEqual(MCPRequestRouter.reason(405), "Method Not Allowed")
+        XCTAssertEqual(MCPRequestRouter.reason(500), "Error")
     }
 }

@@ -20,13 +20,11 @@ final class SettingsLayoutTests: XCTestCase {
     }
 
     /// Bool ayar ipucunun altında anahtar olarak çizilmez — tek kalıp
-    /// `SettingsToggleField` (anahtar sağda). Orchestrator satırları ayrı bir
-    /// işle kaldırılacağı için bilinçli olarak sayılmaz.
+    /// `SettingsToggleField` (anahtar sağda).
     func testBooleanSettingsUseTheSharedToggleField() throws {
         for (name, source) in try tabSources() {
-            let switches = source.components(separatedBy: "LumiToggleSwitch(").count - 1
-            let orchestratorSwitches = source.components(separatedBy: "label: \"Orchestrator").count - 1
-            XCTAssertEqual(switches, orchestratorSwitches, "\(name) anahtarı elle yerleştiriyor")
+            XCTAssertFalse(source.contains("LumiToggleSwitch("), "\(name) anahtarı elle yerleştiriyor")
+            XCTAssertFalse(source.contains("LumiToggleRow("), "\(name) eski ipucu-altı anahtar satırını kullanıyor")
         }
     }
 

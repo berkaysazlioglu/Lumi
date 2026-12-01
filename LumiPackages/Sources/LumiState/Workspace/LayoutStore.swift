@@ -21,8 +21,6 @@ public struct LayoutSnapshot: Equatable, Sendable {
     public var projectToolsTab: ProjectToolsTab?
     /// Karar 103: All Terminals'ın grid yerleşimi. Hiç seçilmediyse `nil`.
     public var allTerminalsGridLayout: GridLayout?
-    /// Karar 124: Monitor bölmesi daraltılmış mı. Hiç dokunulmadıysa `nil`.
-    public var orchestratorActivityCollapsed: Bool?
     /// Karar 135: Custom View id → grid yerleşimi.
     public var customViewGridLayouts: [String: GridLayout]
     /// Karar 150: Projects panelinde daraltılmış proje / ajan listesi yolları
@@ -41,7 +39,6 @@ public struct LayoutSnapshot: Equatable, Sendable {
         uiFontFamily: UIFontFamily? = nil,
         projectToolsTab: ProjectToolsTab? = nil,
         allTerminalsGridLayout: GridLayout? = nil,
-        orchestratorActivityCollapsed: Bool? = nil,
         customViewGridLayouts: [String: GridLayout] = [:],
         collapsedSidebarProjects: [String]? = nil,
         collapsedSidebarAgentLists: [String]? = nil,
@@ -54,7 +51,6 @@ public struct LayoutSnapshot: Equatable, Sendable {
         self.uiFontFamily = uiFontFamily
         self.projectToolsTab = projectToolsTab
         self.allTerminalsGridLayout = allTerminalsGridLayout
-        self.orchestratorActivityCollapsed = orchestratorActivityCollapsed
         self.customViewGridLayouts = customViewGridLayouts
         self.collapsedSidebarProjects = collapsedSidebarProjects
         self.collapsedSidebarAgentLists = collapsedSidebarAgentLists
@@ -156,15 +152,6 @@ public final class LayoutStore {
     /// diskte bırakır, yeniden açılışta Explorer yerine o sekme gelirdi.
     @ObservationIgnored private var hasProjectToolsTabKey = false
 
-    /// Karar 124: orchestrator panelinin Monitor bölmesi (izlenen terminaller +
-    /// Activity) açık mı. Panel kapanınca view yok olduğu için `@State`'te
-    /// tutulamaz (karar 72 ile aynı gerekçe); `ui-state`'e iner.
-    public private(set) var isOrchestratorActivityExpanded = true
-    /// Anahtar diskte var mı (ya da bu oturumda dokunuldu mu): varsa açık hâl
-    /// `false` olarak yazılır — yazılmazsa merge eski `true`'yu diskte bırakır
-    /// ve bölme her açılışta daraltılmış döner.
-    @ObservationIgnored private var hasOrchestratorActivityKey = false
-
     /// Karar 150: Projects panelinde daraltılmış projeler ve "N agents"
     /// listesi daraltılmış checkout'lar (yol kümeleri). View'ın `@State`'inde
     /// dururken panel her yeniden kuruluşta (yuva kapanıp açılınca, route
@@ -241,8 +228,6 @@ public final class LayoutStore {
         // karar 72: anahtar yoksa/bozuksa Explorer.
         projectToolsTab = state.projectToolsTab.flatMap(ProjectToolsTab.init(rawValue:)) ?? .explorer
         hasProjectToolsTabKey = state.projectToolsTab != nil
-        isOrchestratorActivityExpanded = state.orchestratorActivityCollapsed != true
-        hasOrchestratorActivityKey = state.orchestratorActivityCollapsed != nil
         isSidebarOtherCollapsed = state.sidebarOtherCollapsed == true
         hasSidebarOtherCollapsedKey = state.sidebarOtherCollapsed != nil
         collapsedSidebarProjects = Set(state.collapsedSidebarProjects ?? [])
@@ -297,14 +282,6 @@ public final class LayoutStore {
         panelLayout != panelLayout.resettingWidths()
     }
 
-    /// Karar 124: sağ panel ile orchestrator paneli aynı anda açık durabilir mi.
-    public var exclusiveRightPanels: Bool { panelLayout.exclusiveRightPanels }
-
-    /// Idempotent (Settings → Appearance toggle'ı).
-    public func setExclusiveRightPanels(_ enabled: Bool) {
-        apply(panelLayout.settingExclusiveRightPanels(enabled))
-    }
-
     private func apply(_ newLayout: PanelLayout) {
         updatePanelLayout(newLayout)
     }
@@ -323,8 +300,6 @@ public final class LayoutStore {
             // yazıldıktan sonra Explorer da yazılır (bayat sekme kalmasın).
             projectToolsTab: hasProjectToolsTabKey || projectToolsTab != .explorer ? projectToolsTab : nil,
             allTerminalsGridLayout: allTerminalsGridLayout,
-            // Hiç dokunulmadıysa nil: aynı gerekçe. Sonra açık hâl `false`.
-            orchestratorActivityCollapsed: hasOrchestratorActivityKey ? !isOrchestratorActivityExpanded : nil,
             customViewGridLayouts: Dictionary(
                 uniqueKeysWithValues: customViewGridLayouts.map { ($0.key.rawValue, $0.value) }
             ),
@@ -402,14 +377,6 @@ public final class LayoutStore {
         set.contains(path) ? set.subtracting([path]) : set.union([path])
     }
 
-    // MARK: - Orchestrator Monitor bölmesi (karar 124)
-
-    public func toggleOrchestratorActivity() {
-        isOrchestratorActivityExpanded.toggle()
-        hasOrchestratorActivityKey = true
-        persist()
-    }
-
     // MARK: - Arayüz ölçeği (karar 61)
 
     public func zoomIn() { stepZoom(by: 1) }
@@ -475,7 +442,6 @@ public final class LayoutStore {
                 state.uiFontFamily = snapshot.uiFontFamily
                 state.projectToolsTab = snapshot.projectToolsTab?.rawValue
                 state.allTerminalsGridLayout = snapshot.allTerminalsGridLayout
-                state.orchestratorActivityCollapsed = snapshot.orchestratorActivityCollapsed
                 // Karar 135: anahtar hiç yokken boş sözlük yazılmaz; bir kez
                 // yazıldıktan sonra boş hâli de yazılır (silinen view diskte kalmasın).
                 if !snapshot.customViewGridLayouts.isEmpty || state.customViewGridLayouts != nil {

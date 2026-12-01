@@ -1,15 +1,13 @@
 import Foundation
 import LumiKit
 
-/// Araç çıktılarının biçimi (karar 114): model için kısa, kararlı ve
-/// tekdüze. View'sız saf fonksiyonlar — test edilir.
-enum OrchestratorToolFormat {
+/// Lumi araç çıktılarının biçimi (karar 155): model için kısa, kararlı ve
+/// tekdüze. View'sız saf fonksiyonlar.
+enum LumiToolFormat {
     /// Tek mesaj metninin üst sınırı — uzun cevaplar bağlamı doldurmasın.
     static let maxTextLength = 2_000
     /// Araç çağrısı / sonucu satırının üst sınırı.
     static let maxToolLineLength = 240
-    /// Transkripti olmayan terminalde döndürülen ekran satırı sayısı.
-    static let screenLineCount = 80
 
     static func json(_ object: [String: Any]) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
@@ -91,15 +89,6 @@ enum OrchestratorToolFormat {
             }
         }
         return (lines, hasText)
-    }
-
-    /// Ekranın son satırları; sondaki boş satırlar atılır.
-    static func screenTail(_ text: String) -> String {
-        var lines = text.components(separatedBy: "\n").map { line in
-            String(line.reversed().drop(while: \.isWhitespace).reversed())
-        }
-        while let last = lines.last, last.isEmpty { lines.removeLast() }
-        return lines.suffix(screenLineCount).joined(separator: "\n")
     }
 
     static func truncated(_ text: String, to limit: Int) -> String {

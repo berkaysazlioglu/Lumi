@@ -41,13 +41,6 @@ public struct TranscriptChatSource: ChatTranscriptSourcing {
         }
     }
 
-    /// Transkriptin o anki tamamı — tek okuma, tail yok (karar 114: resume
-    /// edilen orchestrator konuşmasının geçmişi). Dosya yoksa boş.
-    public func messages(sessionID: String, repoPath: String) -> [ChatMessage] {
-        let file = Self.transcriptURL(home: home, sessionID: sessionID, repoPath: repoPath)
-        return readAppended(file, from: 0, index: 0).0
-    }
-
     /// Kuyruk okuması: büyük transkriptin yalnız son `maxBytes`'ı çözülür
     /// (ortadan başlayan ilk yarım satır JSON olmadığı için kendiliğinden atlanır).
     public func tailMessages(sessionID: String, repoPath: String, maxBytes: Int = Self.tailBytes) -> [ChatMessage] {

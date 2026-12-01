@@ -34,7 +34,6 @@ private extension PanelSlot {
         case .left: return "Left"
         case .right: return "Right"
         case .bottom: return "Bottom"
-        case .innerRight: return "Orchestrator"
         }
     }
 }

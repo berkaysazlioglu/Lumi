@@ -239,7 +239,7 @@ final class WorkspaceBootResumeTests: XCTestCase {
         await assembly.shutdown()
     }
 
-    /// Orchestrator `start_terminal` / telefon `start_session` route'u
+    /// Lumi araçlarının `start_terminal`'ı / telefon `start_session` route'u
     /// değiştirmeden spawn eder: tab'ı kapalı checkout'ta doğan ajan açık tab
     /// sayılmazsa `resumableEntries` onu quit sonrası atlıyordu. Serbest yol
     /// tab olmaz (karar 108).

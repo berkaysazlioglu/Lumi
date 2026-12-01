@@ -137,7 +137,6 @@ struct LumiSetting: Sendable {
         },
         bool("claudeModelShortcutsEnabled", { $0.claudeModelShortcutsEnabled }, { $0.claudeModelShortcutsEnabled = $1 }),
         bool("sidebarAgentsSortedByStatus", { $0.sidebarAgentsSortedByStatus }, { $0.sidebarAgentsSortedByStatus = $1 }),
-        bool("orchestratorDigestsEnabled", { $0.orchestratorDigestsEnabled }, { $0.orchestratorDigestsEnabled = $1 }),
         LumiSetting(key: "uiScale", kind: .numberChoice(LayoutStore.uiScaleSteps.map { Double($0) }), storage: .layout(
             read: { .number(Double($0.uiScale)) },
             write: { store, value in
@@ -154,14 +153,6 @@ struct LumiSetting: Sendable {
         )),
         panel("panels.left", .left),
         panel("panels.right", .right),
-        panel("panels.orchestrator", .innerRight),
-        LumiSetting(key: "panels.onlyOneRightPanel", kind: .bool, storage: .layout(
-            read: { .bool($0.exclusiveRightPanels) },
-            write: { store, value in
-                guard let enabled = value.bool else { return }
-                store.setExclusiveRightPanels(enabled)
-            }
-        )),
         autoReveal("panels.autoRevealLeft", .left),
         autoReveal("panels.autoRevealRight", .right),
     ]

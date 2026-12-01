@@ -2,11 +2,10 @@ import Foundation
 import LumiKit
 
 /// `LumiTerminalTools`'un yürütücüsü (karar 155): bu Mac'teki terminalleri
-/// listeler, okur, açar, mesaj gönderir, tuş basar ve kapatır. Orchestrator'ın
-/// toolbox'ından farkı her sağlayıcıyla çalışması ve izleme listesine
-/// dokunmamasıdır; onay kapısı Claude Code'un kendi araç izni sorusudur.
+/// listeler, okur, açar, mesaj gönderir, tuş basar ve kapatır. Her sağlayıcıyla
+/// çalışır; onay kapısı Claude Code'un kendi araç izni sorusudur.
 @MainActor
-public final class LumiTerminalToolbox: OrchestratorToolHandling {
+public final class LumiTerminalToolbox: MCPToolHandling {
     private let terminals: TerminalListStore
     private let workspaces: ProjectWorkspaceStore
     private let repos: RepoStore
@@ -43,7 +42,7 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
         self.now = now
     }
 
-    public func call(name: String, arguments: Data) async -> OrchestratorToolResult {
+    public func call(name: String, arguments: Data) async -> MCPToolResult {
         let args = LumiToolSupport.arguments(arguments)
         do {
             switch name {
@@ -64,7 +63,7 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
 
     // MARK: - list_terminals
 
-    private func listTerminals(_ args: [String: Any]) -> OrchestratorToolResult {
+    private func listTerminals(_ args: [String: Any]) -> MCPToolResult {
         let locations = terminalLocations()
         let filter = LumiToolSupport.string(args, "query")?.lowercased() ?? ""
         let date = now()
@@ -86,26 +85,26 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
                 return row
             }
         guard !rows.isEmpty else {
-            return OrchestratorToolResult(text: filter.isEmpty ? "No terminals are open in Lumi." : "No terminal matches \"\(filter)\".")
+            return MCPToolResult(text: filter.isEmpty ? "No terminals are open in Lumi." : "No terminal matches \"\(filter)\".")
         }
-        return OrchestratorToolResult(text: OrchestratorToolFormat.json(["terminals": rows]))
+        return MCPToolResult(text: LumiToolFormat.json(["terminals": rows]))
     }
 
     // MARK: - read_terminal
 
-    private func readTerminal(_ args: [String: Any]) async throws -> OrchestratorToolResult {
+    private func readTerminal(_ args: [String: Any]) async throws -> MCPToolResult {
         let meta = try terminal(args)
-        let header = OrchestratorToolFormat.header(for: meta, status: LumiToolSupport.status(of: meta, in: terminals))
+        let header = LumiToolFormat.header(for: meta, status: LumiToolSupport.status(of: meta, in: terminals))
         if let sessionID = meta.claudeSessionID {
             let messages = await transcripts.recentClaudeMessages(sessionID: sessionID, cwd: meta.repoPath)
             if !messages.isEmpty {
                 let limit = Self.limit(args["limit"], default: LumiTerminalTools.defaultMessageLimit)
-                return OrchestratorToolResult(text: header + "\n\n" + OrchestratorToolFormat.transcript(messages, limit: limit))
+                return MCPToolResult(text: header + "\n\n" + LumiToolFormat.transcript(messages, limit: limit))
             }
         }
         let lines = Self.limit(args["limit"], default: LumiTerminalTools.defaultScreenLines)
         let tail = RemoteMCPFormat.screenTail(screenText(meta.id), lines: lines)
-        return OrchestratorToolResult(text: header + "\n\nLast screen lines:\n" + (tail.isEmpty ? "(screen is empty)" : tail))
+        return MCPToolResult(text: header + "\n\nLast screen lines:\n" + (tail.isEmpty ? "(screen is empty)" : tail))
     }
 
     // MARK: - start_terminal
@@ -118,7 +117,7 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
         let needsTrust: Bool
     }
 
-    private func startTerminal(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func startTerminal(_ args: [String: Any]) throws -> MCPToolResult {
         let path = try LumiToolSupport.path(args)
         guard directoryExists(path) else { throw LumiToolFailure("\(path) is not an existing folder.") }
         let launch = try launch(args)
@@ -127,7 +126,7 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
         guard let meta = terminals.spawn(in: path, command: launch.command, task: launch.task) else {
             throw LumiToolFailure("Lumi could not open a terminal in \(path).")
         }
-        return OrchestratorToolResult(text: "Started \(launch.label) at \(path) — terminal id \(meta.id).")
+        return MCPToolResult(text: "Started \(launch.label) at \(path) — terminal id \(meta.id).")
     }
 
     private func launch(_ args: [String: Any]) throws -> Launch {
@@ -162,7 +161,7 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
 
     // MARK: - send_to_terminal / press_key / close_terminal
 
-    private func sendToTerminal(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func sendToTerminal(_ args: [String: Any]) throws -> MCPToolResult {
         let meta = try terminal(args)
         guard let text = args["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw LumiToolFailure("text is required.")
@@ -170,33 +169,33 @@ public final class LumiTerminalToolbox: OrchestratorToolHandling {
         let title = "\"\(meta.displayTitle)\""
         guard args["submit"] as? Bool ?? true else {
             guard terminals.paste(text, into: meta.id) else { throw LumiToolFailure("Writing to \(title) failed.") }
-            return OrchestratorToolResult(text: "Pasted into \(title) without pressing Enter.")
+            return MCPToolResult(text: "Pasted into \(title) without pressing Enter.")
         }
         // Kuyruk yalnız ajanın turn'ü içindir; shell'in durumu turn taşımaz.
         guard meta.provider != nil, LumiToolSupport.delivery(for: meta, in: terminals) == .queued, let promptQueue else {
             guard terminals.submit(text, to: meta.id) else { throw LumiToolFailure("Writing to \(title) failed.") }
-            return OrchestratorToolResult(text: "Sent to \(title) (\(meta.id)).")
+            return MCPToolResult(text: "Sent to \(title) (\(meta.id)).")
         }
         promptQueue.enqueue(text, for: meta.id)
         let paused = promptQueue.isPaused(meta.id) ? " Its queue is paused, so it waits until the user resumes it." : ""
-        return OrchestratorToolResult(
+        return MCPToolResult(
             text: "\(title) is busy — queued at position \(promptQueue.count(for: meta.id)); it is sent when the agent finishes its current turn.\(paused)"
         )
     }
 
-    private func pressKey(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func pressKey(_ args: [String: Any]) throws -> MCPToolResult {
         let meta = try terminal(args)
         guard let key = LumiToolSupport.string(args, "key").flatMap(TerminalKey.init(rawValue:)) else {
             throw LumiToolFailure("key must be one of: \(TerminalKey.allCases.map(\.rawValue).joined(separator: ", ")).")
         }
         guard terminals.press(key, in: meta.id) else { throw LumiToolFailure("Writing to \"\(meta.displayTitle)\" failed.") }
-        return OrchestratorToolResult(text: "Pressed \(key.rawValue) in \"\(meta.displayTitle)\".")
+        return MCPToolResult(text: "Pressed \(key.rawValue) in \"\(meta.displayTitle)\".")
     }
 
-    private func closeTerminal(_ args: [String: Any]) throws -> OrchestratorToolResult {
+    private func closeTerminal(_ args: [String: Any]) throws -> MCPToolResult {
         let meta = try terminal(args)
         terminals.close(meta.id)
-        return OrchestratorToolResult(text: "Closed \"\(meta.displayTitle)\" (\(meta.id)).")
+        return MCPToolResult(text: "Closed \"\(meta.displayTitle)\" (\(meta.id)).")
     }
 
     // MARK: - Ortak

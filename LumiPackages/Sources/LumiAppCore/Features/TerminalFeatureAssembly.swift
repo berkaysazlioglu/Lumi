@@ -129,7 +129,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         }
         // Karar 57
         if old.terminalLinkActionsEnabled != new.terminalLinkActionsEnabled {
-            appearanceTargets.forEach { $0.applyLinkActions(enabled: new.terminalLinkActionsEnabled) }
+            services.terminal.applyLinkActions(enabled: new.terminalLinkActionsEnabled)
         }
         // Karar 24
         if old.autoMinimizeOnSend != new.autoMinimizeOnSend {
@@ -149,7 +149,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     private func applyAppearance(_ config: AppConfig) {
         applyFont(config)
         applyCursor(config)
-        appearanceTargets.forEach { $0.applyLinkActions(enabled: config.terminalLinkActionsEnabled) }
+        services.terminal.applyLinkActions(enabled: config.terminalLinkActionsEnabled)
     }
 
     /// Karar 61: kullanıcının font boyutu ayarı arayüz ölçeğiyle ÇARPILIR —
@@ -159,16 +159,11 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             family: config.terminalFontFamily,
             size: Theme.scaled(CGFloat(config.terminalFontSize))
         )
-        appearanceTargets.forEach { $0.applyFont(font) }
+        services.terminal.applyFont(font)
     }
 
     private func applyCursor(_ config: AppConfig) {
         let shape = TerminalCursorShape.parse(config.terminalCursorStyle)
-        appearanceTargets.forEach { $0.applyCursor(shape: shape, blink: config.terminalCursorBlink) }
-    }
-
-    /// Karar 123: orchestrator Codex'inin terminali de aynı görünümü taşır.
-    private var appearanceTargets: [any TerminalAppearanceControlling] {
-        [services.terminal, services.orchestratorTerminal]
+        services.terminal.applyCursor(shape: shape, blink: config.terminalCursorBlink)
     }
 }

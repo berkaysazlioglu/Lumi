@@ -79,7 +79,7 @@ public enum ProjectIcon: Equatable, Hashable, Sendable {
 
 /// Kök checkout başlığının kuralı.
 public enum ProjectRootTitle {
-    /// Bugünkü sabit başlık. Telefon/orchestrator ağacı (`ProjectTree.originalTitle`)
+    /// Bugünkü sabit başlık. Telefon/Lumi araçları ağacı (`ProjectTree.originalTitle`)
     /// bundan bağımsızdır ve değişmez.
     public static var defaultTitle: String { ProjectIdentityRules.defaultRootTitle }
     /// Panel satırına sığan makul üst sınır (grapheme).

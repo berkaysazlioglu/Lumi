@@ -1,10 +1,9 @@
 import LumiKit
 import SwiftUI
 
-/// Arayüz yazı tipi (karar 63) + panel görünürlükleri + sağ kenarda tek panel
-/// kuralı (karar 124) + panel genişliklerini sıfırlama (karar 125) + kenar
-/// hover'ıyla açılma (karar 44) + Projects panelinde ajan sırası (karar 160)
-/// — anında uygulanır ve hatırlanır.
+/// Arayüz yazı tipi (karar 63) + panel görünürlükleri + panel genişliklerini
+/// sıfırlama (karar 125) + kenar hover'ıyla açılma (karar 44) + Projects
+/// panelinde ajan sırası (karar 160) — anında uygulanır ve hatırlanır.
 struct AppearanceSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .appearance
 
@@ -76,22 +75,6 @@ struct AppearanceSettingsTab: SettingsTabContent {
             hint: autoRevealHint(.right),
             isOn: autoRevealBinding(.right)
         )
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
-            LumiToggleRow(
-                title: "Orchestrator Panel",
-                hint: "Codex orchestrator between the terminals and the right sidebar (⌘J)",
-                isOn: slotBinding(shell.orchestratorPresentation.panelSlot)
-            )
-            LumiToggleRow(
-                title: "One Right Panel at a Time",
-                hint: "Opening the orchestrator panel closes the right sidebar, and vice versa",
-                isOn: Binding(
-                    get: { shell.layout.exclusiveRightPanels },
-                    set: { shell.layout.setExclusiveRightPanels($0) }
-                )
-            )
-        }
-        .padding(.bottom, Theme.Spacing.xxl)
         LumiField(
             title: "Panel Sizes",
             hint: "Drag a panel's inner edge to resize it; double-click the edge to reset that panel. "

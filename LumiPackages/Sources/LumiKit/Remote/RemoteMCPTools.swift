@@ -18,8 +18,8 @@ public enum RemoteMCPTools {
     private static let hubArgument = #""hub":{"type":"string","description":"Hub name or id from remote_list_hubs."}"#
     private static let terminalArgument = #""terminal_id":{"type":"string","description":"Terminal id from remote_list_terminals (a unique prefix of 6+ characters is enough)."}"#
 
-    public static let specs: [OrchestratorToolSpec] = [
-        OrchestratorToolSpec(
+    public static let specs: [MCPToolSpec] = [
+        MCPToolSpec(
             name: listHubs,
             description: """
             List the other Macs (hubs) shared on this Lumi network: name, id, whether they are online \
@@ -27,7 +27,7 @@ public enum RemoteMCPTools {
             """,
             inputSchema: #"{"type":"object","properties":{},"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: connectHub,
             description: """
             Connect to a hub. Without `password` the password the user saved in Lumi is used; ask the \
@@ -35,7 +35,7 @@ public enum RemoteMCPTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + #","password":{"type":"string"}},"required":["hub"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: listTerminals,
             description: """
             List a connected hub's projects, checkouts (with their paths) and terminals: id, title, \
@@ -43,7 +43,7 @@ public enum RemoteMCPTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + #"},"required":["hub"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: readTerminal,
             description: """
             Read a terminal on a hub once. A Claude terminal returns its recent conversation (your \
@@ -51,7 +51,7 @@ public enum RemoteMCPTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + #","limit":{"type":"integer","minimum":1,"maximum":200,"description":"Messages (Claude) or screen lines to return. Default 20 / 80."}},"required":["hub","terminal_id"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: sendToTerminal,
             description: """
             Type text into a terminal on a hub. With `submit` (default true) Enter is pressed too — for a \
@@ -60,7 +60,7 @@ public enum RemoteMCPTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + #","text":{"type":"string"},"submit":{"type":"boolean"}},"required":["hub","terminal_id","text"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: startTerminal,
             description: """
             Open a new terminal in a checkout on a hub (checkout path from remote_list_terminals). \
@@ -69,7 +69,7 @@ public enum RemoteMCPTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + #","checkout_path":{"type":"string"},"kind":{"type":"string","enum":["claude","shell"]},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]}},"required":["hub","checkout_path"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: pressKey,
             description: """
             Press one key in a terminal on a hub: interrupt an agent (esc), answer its permission or \
@@ -78,12 +78,12 @@ public enum RemoteMCPTools {
             """,
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + "," + TerminalKey.argument + #"},"required":["hub","terminal_id","key"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: closeTerminal,
             description: "Close (kill) a terminal on a hub. Only when the user asked for it.",
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + #"},"required":["hub","terminal_id"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: disconnectHub,
             description: "Disconnect this Mac from a hub. Its terminals keep running there.",
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + #"},"required":["hub"],"additionalProperties":false}"#

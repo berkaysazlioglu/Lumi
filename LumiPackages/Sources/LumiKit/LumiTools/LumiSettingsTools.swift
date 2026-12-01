@@ -8,8 +8,8 @@ public enum LumiSettingsTools {
     public static let updateSettings = "update_settings"
     public static let getUsage = "get_usage"
 
-    public static let specs: [OrchestratorToolSpec] = [
-        OrchestratorToolSpec(
+    public static let specs: [MCPToolSpec] = [
+        MCPToolSpec(
             name: getSettings,
             description: """
             Read the Lumi settings an agent may change: every key with its current value and the \
@@ -18,7 +18,7 @@ public enum LumiSettingsTools {
             """,
             inputSchema: LumiTools.emptySchema
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: updateSettings,
             description: """
             Change Lumi settings. `settings` maps keys from get_settings to new values, e.g. \
@@ -27,7 +27,7 @@ public enum LumiSettingsTools {
             """,
             inputSchema: #"{"type":"object","properties":{"settings":{"type":"object","description":"Key → new value; keys and accepted values come from get_settings."}},"required":["settings"],"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: getUsage,
             description: """
             Read the usage shown in Lumi's top bar: Claude and Codex plan limits (percent used and reset \

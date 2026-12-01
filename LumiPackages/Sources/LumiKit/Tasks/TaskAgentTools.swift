@@ -2,24 +2,24 @@ import Foundation
 
 /// Task ajanının araçları (karar 137, Faz 3): Lumi'nin task-ajanı MCP
 /// sunucusu `tools/list`'i buradan döner, terminale verilen izin kuralı
-/// (`--allowedTools`) buradan türer. Sunucu adı orchestrator'la aynıdır
-/// (`lumi`) — prompt "the lumi MCP server" der.
+/// (`--allowedTools`) buradan türer. Sunucu adı Lumi araç sunucusuyla aynıdır
+/// (`lumi`, `LumiTools.serverName`) — prompt "the lumi MCP server" der.
 public enum TaskAgentTools {
     public static let getTask = "get_task"
     public static let submitForReview = TaskAgentPrompt.submitTool
 
     /// `claude --allowedTools` değeri: yalnız bu iki araç, onaysız.
     public static var allowedTools: String {
-        [getTask, submitForReview].map { "mcp__\(OrchestratorTools.serverName)__\($0)" }.joined(separator: ",")
+        [getTask, submitForReview].map { "mcp__\(LumiTools.serverName)__\($0)" }.joined(separator: ",")
     }
 
-    public static let specs: [OrchestratorToolSpec] = [
-        OrchestratorToolSpec(
+    public static let specs: [MCPToolSpec] = [
+        MCPToolSpec(
             name: getTask,
             description: "Read the task you were started for: its id, title, status and description.",
             inputSchema: #"{"type":"object","properties":{},"additionalProperties":false}"#
         ),
-        OrchestratorToolSpec(
+        MCPToolSpec(
             name: submitForReview,
             description: """
             Call this once the task is complete and verified (it builds, tests pass). Lumi moves the task \

@@ -2,7 +2,7 @@ import Foundation
 
 /// `claude -p --output-format json` zarfı:
 /// `{"type":"result","subtype":"success","is_error":false,"result":"…","total_cost_usd":…,"duration_ms":…}`.
-/// Orchestrator'ın arka plan çağrıları (özet — Faz 4, `ask_project` — Faz 5) ortak okur.
+/// Prompt etiketleme (`ClaudePromptTagService`, karar 152) okur.
 struct ClaudePrintEnvelope: Equatable {
     let result: String
     let isError: Bool

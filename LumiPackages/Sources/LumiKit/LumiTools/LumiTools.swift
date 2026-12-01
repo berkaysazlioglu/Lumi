@@ -4,14 +4,13 @@ import Foundation
 ///
 /// Her Lumi Claude terminali gömülü `lumi` modu (karar 142) üzerinden TEK bir
 /// loopback MCP sunucusu görür; araçlar alan başına gruplanır ve `tools/list`
-/// bu listeyi aynen döner. Orchestrator'ın (`OrchestratorTools`) ve task
-/// ajanının (`TaskAgentTools`) sunucuları ayrıdır: farklı süreçlere, farklı
-/// yetkiyle verilirler.
+/// bu listeyi aynen döner. Task ajanının (`TaskAgentTools`) sunucusu ayrıdır:
+/// farklı süreçlere, farklı yetkiyle verilir.
 public enum LumiTools {
     /// Mod ve MCP sunucu adı — Claude araçları `mcp__plugin_lumi_lumi__<ad>` olarak görür.
     public static let serverName = "lumi"
 
-    public static let specs: [OrchestratorToolSpec] =
+    public static let specs: [MCPToolSpec] =
         LumiProjectTools.specs + LumiTerminalTools.specs + LumiSettingsTools.specs + LumiTaskTools.specs
             + RemoteMCPTools.specs
 
@@ -44,6 +43,6 @@ public struct LumiToolsEndpoint: Sendable, Equatable {
 
 public protocol LumiToolsServing: Sendable {
     /// Sunucuyu başlatır (idempotent — çalışıyorsa aynı uç döner).
-    func start(handler: any OrchestratorToolHandling) async throws -> LumiToolsEndpoint
+    func start(handler: any MCPToolHandling) async throws -> LumiToolsEndpoint
     func stop() async
 }

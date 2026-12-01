@@ -1,10 +1,11 @@
 import Foundation
 import LumiKit
 
-/// MCP Streamable HTTP'nin Lumi'nin ihtiyacı kadarı (karar 114): tek uç
-/// (`POST /mcp`), yalnız JSON yanıt (SSE yok — `GET` 405 döner, istemci
-/// akışsız devam eder), oturum başlığı yok. Saf yönlendirici: HTTP isteğini
-/// yanıta ya da araç çağrısına çevirir, sunucudan bağımsız test edilir.
+/// MCP Streamable HTTP'nin Lumi'nin ihtiyacı kadarı: tek uç (`POST /mcp`),
+/// yalnız JSON yanıt (SSE yok — `GET` 405 döner, istemci akışsız devam eder),
+/// oturum başlığı yok. Saf yönlendirici: HTTP isteğini yanıta ya da araç
+/// çağrısına çevirir, sunucudan bağımsız test edilir. Lumi araç sunucusu
+/// (karar 155) ve task ajanı sunucusu (karar 137) ortak kullanır.
 enum MCPRequestRouter {
     /// JSON-RPC istek kimliği — sayı ya da metin olabilir, aynen geri yazılır.
     enum RequestID: Equatable, Sendable {
@@ -47,16 +48,12 @@ enum MCPRequestRouter {
         static let invalidParams = -32602
     }
 
-    static func route(_ request: HTTPRequest, token: String, serverVersion: String) -> Disposition {
-        route(request, isAuthorized: { $0 == "Bearer \(token)" }, tools: OrchestratorTools.specs, serverVersion: serverVersion)
-    }
-
-    /// Araç listesi ve yetki kuralı parametreli yönlendirme — task ajanlarının
-    /// sunucusu (karar 137) kendi araçlarını ve terminal başına token'larını verir.
+    /// Araç listesi ve yetki kuralı sunucudan gelir — task ajanlarının sunucusu
+    /// (karar 137) kendi araçlarını ve terminal başına token'larını verir.
     static func route(
         _ request: HTTPRequest,
         isAuthorized: (String?) -> Bool,
-        tools: [OrchestratorToolSpec],
+        tools: [MCPToolSpec],
         serverVersion: String
     ) -> Disposition {
         guard request.path.split(separator: "?").first.map(String.init) == path else {
@@ -89,7 +86,7 @@ enum MCPRequestRouter {
             return .reply(status: 200, body: result(id: id, [
                 "protocolVersion": version,
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": OrchestratorTools.serverName, "version": serverVersion],
+                "serverInfo": ["name": LumiTools.serverName, "version": serverVersion],
             ]))
         case "ping":
             return .reply(status: 200, body: result(id: id, [:]))
@@ -107,15 +104,28 @@ enum MCPRequestRouter {
         }
     }
 
+    /// Yönlendiricinin ürettiği durum kodlarının HTTP gerekçe metni.
+    static func reason(_ status: Int) -> String {
+        switch status {
+        case 200: return "OK"
+        case 202: return "Accepted"
+        case 400: return "Bad Request"
+        case 401: return "Unauthorized"
+        case 404: return "Not Found"
+        case 405: return "Method Not Allowed"
+        default: return "Error"
+        }
+    }
+
     /// `tools/call` sonucu.
-    static func toolResponse(id: RequestID, result toolResult: OrchestratorToolResult) -> Data {
+    static func toolResponse(id: RequestID, result toolResult: MCPToolResult) -> Data {
         result(id: id, [
             "content": [["type": "text", "text": toolResult.text]],
             "isError": toolResult.isError,
         ])
     }
 
-    private static func toolList(_ specs: [OrchestratorToolSpec]) -> [[String: Any]] {
+    private static func toolList(_ specs: [MCPToolSpec]) -> [[String: Any]] {
         specs.map { spec in
             let schema = (try? JSONSerialization.jsonObject(with: Data(spec.inputSchema.utf8))) ?? ["type": "object"]
             return ["name": spec.name, "description": spec.description, "inputSchema": schema]

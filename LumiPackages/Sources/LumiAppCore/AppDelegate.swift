@@ -72,9 +72,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             closeActiveProject: { [weak self] in
                 self?.composition.shell.context.requestCloseActiveProject()
             },
-            toggleOrchestrator: { [weak self] in
-                self?.composition.shell.context.orchestratorPresentation.toggle()
-            },
             spawnTerminal: { [weak self] scope, command in
                 self?.composition.shell.context.spawnTerminal(in: scope, command: command)
             },
@@ -262,7 +259,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.replaceContentView(content)
         // Reparent sonrası canlı terminal view'ları yeni host'lara oturur.
         composition.registry.viewProvider.refreshAttachedViews()
-        composition.registry.orchestratorViewProvider.refreshAttachedViews()
     }
 
     private func applyTerminalFont() {
@@ -272,8 +268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             size: Theme.scaledFontSize(CGFloat(config.terminalFontSize))
         )
         composition.registry.terminal.applyFont(font)
-        // Karar 123: orchestrator terminali de aynı ölçeği alır.
-        composition.registry.orchestratorTerminal.applyFont(font)
     }
 
     /// Fullscreen giriş/çıkışı terminal NSView'larını bayat/boş bırakabilir
