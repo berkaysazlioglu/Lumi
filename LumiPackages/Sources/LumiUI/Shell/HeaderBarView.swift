@@ -68,8 +68,9 @@ struct HeaderBarView: View {
 
     /// Üretim bölgesi sığdığı ilk yoğunluk kademesinde çizilir
     /// (`ToolbarDensity`): metin kırpılmaz, bölge sol parçanın üstüne taşmaz.
-    /// Sol dolgu bu yüzden vardır — en dar kademe de sığmazsa taşma
-    /// `ViewThatFits`'in ölçtüğü alanın içinde kalsın.
+    /// Sol dolgu, sol panel gizliyken (sol parça doğal genişlikte) de iki
+    /// grup arasında en az `regionGap` kalmasını ve ölçümün onu saymasını
+    /// sağlar.
     private var centerRegion: some View {
         ViewThatFits(in: .horizontal) {
             centerRegion(.regular)
