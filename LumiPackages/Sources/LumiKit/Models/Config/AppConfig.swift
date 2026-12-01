@@ -69,6 +69,10 @@ public struct AppConfig: Sendable, Equatable {
     /// New Claude dropdown'unun başında model kısayolları (Fable / Opus /
     /// Sonnet / Haiku — karar 121). Additive (karar 9): yoksa açık.
     public var claudeModelShortcutsEnabled: Bool
+    /// Karar 160: Projects panelindeki ajan satırları duruma göre mi sıralanır
+    /// (dikkat → çalışan → biten, Orca `smart`). Kapalıyken checkout'un kart
+    /// sırası korunur. Additive (karar 9): yoksa kapalı.
+    public var sidebarAgentsSortedByStatus: Bool
     /// Mod klasörü adı → Lumi terminallerindeki Claude'a yüklensin mi (karar
     /// 142). Kaydı olmayan mod Lumi'ninse açık, kullanıcınınsa kapalıdır.
     /// Additive (karar 9): yoksa boş.
@@ -137,6 +141,7 @@ public struct AppConfig: Sendable, Equatable {
         terminalLinkActionsEnabled: true,
         orchestratorDigestsEnabled: true,
         claudeModelShortcutsEnabled: true,
+        sidebarAgentsSortedByStatus: false,
         claudeMods: [:],
         hubSuspendedClaudeMods: [:],
         claudeAccounts: [],
@@ -173,6 +178,7 @@ public struct AppConfig: Sendable, Equatable {
         terminalLinkActionsEnabled: Bool = true,
         orchestratorDigestsEnabled: Bool = true,
         claudeModelShortcutsEnabled: Bool = true,
+        sidebarAgentsSortedByStatus: Bool = false,
         claudeMods: [String: Bool] = [:],
         hubSuspendedClaudeMods: [String: Bool] = [:],
         claudeAccounts: [ClaudeAccount] = [],
@@ -209,6 +215,7 @@ public struct AppConfig: Sendable, Equatable {
         self.terminalLinkActionsEnabled = terminalLinkActionsEnabled
         self.orchestratorDigestsEnabled = orchestratorDigestsEnabled
         self.claudeModelShortcutsEnabled = claudeModelShortcutsEnabled
+        self.sidebarAgentsSortedByStatus = sidebarAgentsSortedByStatus
         self.claudeMods = claudeMods
         self.hubSuspendedClaudeMods = hubSuspendedClaudeMods
         self.claudeAccounts = claudeAccounts

@@ -195,6 +195,7 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         terminalLinkActionsEnabled: false,
         orchestratorDigestsEnabled: false,
         claudeModelShortcutsEnabled: false,
+        sidebarAgentsSortedByStatus: true,
         claudeMods: ["image-preview": false, "mine": true],
         hubSuspendedClaudeMods: ["image-preview": true],
         claudeAccounts: [

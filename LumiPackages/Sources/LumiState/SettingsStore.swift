@@ -139,6 +139,11 @@ public final class SettingsStore: StoreLifecycle {
         apply { $0.claudeModelShortcutsEnabled = enabled }
     }
 
+    /// Karar 160: Projects panelinde ajanları duruma göre sıralama.
+    public func setSidebarAgentsSortedByStatus(_ enabled: Bool) {
+        apply { $0.sidebarAgentsSortedByStatus = enabled }
+    }
+
     /// Karar 142: modun Lumi terminallerindeki Claude'a yüklenmesi.
     public func setClaudeModEnabled(_ modID: String, _ enabled: Bool) {
         apply { $0.claudeMods[modID] = enabled }

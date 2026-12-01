@@ -43,6 +43,15 @@ struct AppearanceSettingsTab: SettingsTabContent {
                 isOn: slotBinding(.left)
             )
             LumiToggleRow(
+                title: "Sort Agents by Status",
+                hint: "Projects panel lists agents needing attention first, then running, then finished. "
+                    + "Off keeps each checkout's terminal order.",
+                isOn: Binding(
+                    get: { shell.settings.current.sidebarAgentsSortedByStatus },
+                    set: { shell.settings.setSidebarAgentsSortedByStatus($0) }
+                )
+            )
+            LumiToggleRow(
                 title: "Right Sidebar",
                 hint: "Project Tools (Explorer · Agent History · Source Control)",
                 isOn: slotBinding(.right)
