@@ -309,7 +309,10 @@ public final class PlasticStore {
 
     // MARK: - Cache eviction
 
-    public func evict(_ workspacePath: String) {
+    /// Sağ panel hedefi açık tab'ı olmayan bir çalışma alanından ayrılınca
+    /// okunan veri bırakılır; checkin yorumu ve seçim kalır (`GitStore.release`
+    /// ile aynı kural). Uçuştaki `loadAll` sayacını kendi `defer`'i düşürür.
+    public func release(_ workspacePath: String) {
         evictions.advance(workspacePath)
         infoTokens.invalidate(workspacePath)
         statusTokens.invalidate(workspacePath)
@@ -318,6 +321,10 @@ public final class PlasticStore {
         changesets.removeValue(forKey: workspacePath)
         histories.removeValue(forKey: workspacePath)
         changes.removeValue(forKey: workspacePath)
+    }
+
+    public func evict(_ workspacePath: String) {
+        release(workspacePath)
         checkinMessages.removeValue(forKey: workspacePath)
         selectedFiles.evict(workspacePath)
         reposWithUserSelection.remove(workspacePath)

@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Alt bar Resource Manager segmenti (karar 43; Orca `ResourceUsageTrigger`):
 /// bellek ikonu + Σ RSS + `·` + terminal ikonu + oturum sayısı. Tıklama üstte
-/// `ResourceManagerPopover`ı açar; popover açıkken örnekleme sıklaşır.
+/// `ResourceManagerPopover`ı açar; popover açıkken örnekleme sıklaşır,
+/// segment ekranda değilken durur.
 public struct ResourceManagerStatusItem: View {
     @Shell private var shell
     @State private var isOpen = false
@@ -37,9 +38,14 @@ public struct ResourceManagerStatusItem: View {
             ResourceManagerPopover()
         }
         .onChange(of: isOpen) { store.isPresented = isOpen }
-        // Alt bar focus mode'da kalkar (karar 43): popover açıkken kalkarsa
-        // `onChange` hiç gelmez ve 2 sn'lik sık örnekleme kalıcı olurdu.
-        .onDisappear { store.isPresented = false }
+        // Örnekleme yalnız segment ekrandayken koşar (focus mode'da alt bar
+        // kalkar). Alt bar popover açıkken kalkarsa `onChange` hiç gelmez ve
+        // 2 sn'lik sık örnekleme kalıcı olurdu.
+        .onAppear { store.segmentAppeared() }
+        .onDisappear {
+            store.isPresented = false
+            store.segmentDisappeared()
+        }
     }
 
     private var tooltip: String {
