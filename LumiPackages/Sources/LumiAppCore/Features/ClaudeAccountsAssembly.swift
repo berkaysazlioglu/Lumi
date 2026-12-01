@@ -38,6 +38,8 @@ final class ClaudeAccountsAssembly: FeatureAssembly, ShellContributing {
     func registerShellItems(into registries: ShellRegistries) {
         registries.overlays.register(OverlayDescriptor(
             id: .removeClaudeAccountDialog,
+            // Settings ▸ Accounts'tan açılır: Settings'in üstünde çizilir.
+            layer: .dialog,
             isPresented: { $0.dialogs.removeClaudeAccountDialog != nil },
             makeView: { AnyView(RemoveClaudeAccountDialogOverlay()) }
         ))

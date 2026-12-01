@@ -8,7 +8,6 @@ struct SessionSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .session
 
     private static var inputWidth: CGFloat { Theme.scaled(260) }
-    private static var timeWidth: CGFloat { Theme.scaled(140) }
 
     @Shell private var shell
 
@@ -36,12 +35,21 @@ struct SessionSettingsTab: SettingsTabContent {
                     set: { value in updateTrigger { $0.enabled = value } }
                 )
             )
-            LumiField(title: "Time", hint: "Local time; fires at the next matching time each day") {
-                DatePicker("", selection: triggerTimeBinding, displayedComponents: .hourAndMinute)
-                    .labelsHidden()
-                    .font(Theme.Typography.bodyMono)
-                    .frame(width: Self.timeWidth, alignment: .leading)
-                    .accessibilityLabel("Daily trigger time")
+            LumiField(title: "Time", hint: "Local time, 24-hour; fires at the next matching time each day") {
+                // Native `DatePicker` yerine Lumi'nin saat seçicisi (sistem
+                // mavisi segment vurgusu ve yerel AM/PM düzeni yok).
+                LumiTimePicker(
+                    hour: Binding(
+                        get: { trigger.hour },
+                        set: { value in updateTrigger { $0.hour = value } }
+                    ),
+                    minute: Binding(
+                        get: { trigger.minute },
+                        set: { value in updateTrigger { $0.minute = value } }
+                    )
+                )
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Daily trigger time")
             }
             LumiField(
                 title: "Prompt",
@@ -107,26 +115,6 @@ struct SessionSettingsTab: SettingsTabContent {
 
     private func updateTrigger(_ mutate: @escaping @Sendable (inout SessionTrigger) -> Void) {
         shell.settings.updateSessionTrigger(mutate)
-    }
-
-    private var triggerTimeBinding: Binding<Date> {
-        Binding(
-            get: {
-                Calendar.current.date(
-                    bySettingHour: trigger.hour,
-                    minute: trigger.minute,
-                    second: 0,
-                    of: Date()
-                ) ?? Date()
-            },
-            set: { date in
-                let components = Calendar.current.dateComponents([.hour, .minute], from: date)
-                updateTrigger {
-                    $0.hour = components.hour ?? $0.hour
-                    $0.minute = components.minute ?? $0.minute
-                }
-            }
-        )
     }
 }
 

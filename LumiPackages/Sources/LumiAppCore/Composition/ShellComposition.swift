@@ -125,7 +125,9 @@ struct ShellComposition {
     }
 
     /// Kabuğun KENDİ overlay'leri — bir feature'a ait olmayanlar (focus mode
-    /// barı, dosya görüntüleyici, ayarlar, toast'lar, iki onay dialogu).
+    /// barı, dosya görüntüleyici, ayarlar ve Settings ▸ General'in proje yolu
+    /// onayı, toast'lar, close-tab / quit onayları). Onaylar `.dialog`
+    /// katmanındadır: kayıt sırasından bağımsız olarak Settings'in üstünde.
     /// Karar 44: İLK kayıt — diğer overlay'lerin (modal, toast, dialog) altında
     /// kalır. Yalnız en az bir yuva kenar hover'ına uygunken çizilir.
     ///
@@ -180,6 +182,12 @@ struct ShellComposition {
             makeView: { AnyView(SettingsOverlay()) }
         ))
         registries.overlays.register(OverlayDescriptor(
+            id: .removeProjectPathDialog,
+            layer: .dialog,
+            isPresented: { $0.dialogs.removeProjectPathDialog != nil },
+            makeView: { AnyView(RemoveProjectPathDialogOverlay()) }
+        ))
+        registries.overlays.register(OverlayDescriptor(
             id: .terminalSwitcher,
             isPresented: { $0.terminalSwitcher.isVisible },
             makeView: { AnyView(TerminalSwitcherOverlay()) }
@@ -193,11 +201,13 @@ struct ShellComposition {
         ))
         registries.overlays.register(OverlayDescriptor(
             id: .closeTabDialog,
+            layer: .dialog,
             isPresented: { $0.dialogs.closeTabDialog != nil },
             makeView: { AnyView(CloseTabDialogOverlay()) }
         ))
         registries.overlays.register(OverlayDescriptor(
             id: .quitDialog,
+            layer: .dialog,
             isPresented: { $0.dialogs.quitDialogTerminalCount != nil },
             makeView: { AnyView(QuitDialogOverlay()) }
         ))

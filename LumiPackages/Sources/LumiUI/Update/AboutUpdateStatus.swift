@@ -21,8 +21,8 @@ struct AboutUpdateStatus: View {
             ) {
                 Task { await store.check() }
             }
-            .disabled(store.isChecking)
-            .opacity(store.isChecking ? 0.5 : 1)
+            // Settings'in öteki pasif butonlarıyla aynı soluklukta (karar 167).
+            .settingsEnabled(!store.isChecking)
         }
     }
 

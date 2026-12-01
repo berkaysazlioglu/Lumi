@@ -80,7 +80,8 @@ struct GeneralSettingsTab: SettingsTabContent {
                 size: .tiny,
                 side: Theme.scaled(24)
             ) {
-                shell.settings.removeAdditionalPath(id: entry.id)
+                // Kök altındaki projeleri Projects'ten düşürür: onaydan geçer.
+                shell.requestRemoveProjectPath(entry)
             }
         }
         .padding(.horizontal, Theme.Spacing.md)

@@ -21,8 +21,12 @@ public final class OnboardingStore {
     public private(set) var step: OnboardingStep = .welcome
     public private(set) var checks: [SystemCheckResult] = []
     public private(set) var isRunningChecks = false
-    /// Welcome adımındaki sağlayıcı seçimi; `complete()` config'e yazar.
-    public var provider: AgentProvider = .claude
+
+    /// Lumi Claude Code için kurulmuş bir uygulamadır: onboarding sağlayıcı
+    /// SORMAZ — kontroller Claude için koşar, tamamlama `aiProvider`'ı
+    /// `.claude` yazar. Codex desteği (New Codex, Codex hesapları, Settings ▸
+    /// General ▸ AI Provider) yerinde kalır; yalnız ilk açılışın sorusu kalktı.
+    public static let provider: AgentProvider = .claude
 
     @ObservationIgnored private let system: any SystemServicing
     @ObservationIgnored private let settings: SettingsStore
@@ -83,7 +87,7 @@ public final class OnboardingStore {
     public func runChecks() async {
         guard !isRunningChecks else { return }
         isRunningChecks = true
-        checks = await system.runChecks(selectedProvider: provider)
+        checks = await system.runChecks(selectedProvider: Self.provider)
         isRunningChecks = false
     }
 
@@ -102,9 +106,9 @@ public final class OnboardingStore {
     /// koordinatör yan etkileri kendisi tetikler. Projeler kökü sorulmaz
     /// (karar 119): kullanıcı All Terminals'tan projesiz başlar.
     public func complete() {
-        let selectedProvider = provider
+        let provider = Self.provider
         settings.apply {
-            $0.aiProvider = selectedProvider
+            $0.aiProvider = provider
             $0.onboardingCompleted = true
         }
         onComplete()
