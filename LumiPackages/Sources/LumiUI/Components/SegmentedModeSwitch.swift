@@ -26,19 +26,25 @@ struct SegmentedModeSwitch<Option: Hashable>: View {
         .accessibilityLabel(accessibilityLabel)
     }
 
+    /// Seçili olmayan bölme hover'da aydınlanır — modülün diğer
+    /// kontrolleriyle aynı geri bildirim (önceden tepkisizdi).
     private func segment(_ option: Option) -> some View {
         let isActive = selection == option
         return Button { selection = option } label: {
             Text(title(option))
                 .font(Theme.Typography.ui(.label, weight: isActive ? .medium : .regular))
-                .foregroundStyle(isActive ? Theme.textPrimary : Theme.textSecondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Theme.Spacing.xs)
-                .background(isActive ? Theme.bgDeep : .clear)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HoverButtonStyle(
+            foreground: isActive ? Theme.textPrimary : Theme.textSecondary,
+            hoverForeground: Theme.textPrimary,
+            // Seçili olmayanın hover'ı yalnız metindir: zemin seçili bölmenin
+            // dilidir, hover'da onu taklit etmek seçim sanılırdı.
+            background: isActive ? Theme.bgDeep : .clear,
+            hoverBackground: isActive ? Theme.bgDeep : .clear,
+            cornerRadius: Theme.Radius.sm
+        ))
         .help(help?(option) ?? title(option))
         .accessibilityLabel(help?(option) ?? title(option))
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)

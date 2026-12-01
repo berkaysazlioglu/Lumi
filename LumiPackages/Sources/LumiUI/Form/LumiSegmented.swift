@@ -13,6 +13,8 @@ struct LumiSegmented<Value: Hashable>: View {
     let options: [Option]
     @Binding var selection: Value
 
+    private static var activeBackground: Color { Theme.accentVivid.opacity(0.1) }
+
     var body: some View {
         HStack(spacing: Theme.Spacing.md) {
             ForEach(options) { option in
@@ -29,10 +31,8 @@ struct LumiSegmented<Value: Hashable>: View {
         } label: {
             Text(option.label)
                 .font(Theme.Typography.bodyMono)
-                .foregroundStyle(isActive ? Theme.accentPrimary : Theme.textSecondary)
                 .padding(.horizontal, Theme.Spacing.xl)
                 .padding(.vertical, Theme.Spacing.md)
-                .background(isActive ? Theme.accentVivid.opacity(0.1) : Theme.bgDeep)
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.Radius.md)
                         .stroke(
@@ -40,10 +40,16 @@ struct LumiSegmented<Value: Hashable>: View {
                             lineWidth: Theme.Stroke.hairline
                         )
                 )
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        // Seçili olmayan seçenek hover'da aydınlanır (önceden tepkisizdi);
+        // pasif seçenek `HoverButtonStyle` gereği aydınlanmaz.
+        .buttonStyle(HoverButtonStyle(
+            foreground: isActive ? Theme.accentPrimary : Theme.textSecondary,
+            hoverForeground: isActive ? Theme.accentPrimary : Theme.textPrimary,
+            background: isActive ? Self.activeBackground : Theme.bgDeep,
+            hoverBackground: isActive ? Self.activeBackground : Theme.bgElevated,
+            cornerRadius: Theme.Radius.md
+        ))
         .disabled(!option.isEnabled)
         .opacity(option.isEnabled ? 1 : Theme.Interaction.disabledOpacity)
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
