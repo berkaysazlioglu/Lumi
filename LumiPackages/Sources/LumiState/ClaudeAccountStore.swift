@@ -25,6 +25,8 @@ public final class ClaudeAccountStore {
     public private(set) var systemDefaultEmail: String?
     public private(set) var activity: Activity = .idle
 
+    /// Kullanıcı süren login'i iptal etti; akışın hatası toast olmaz.
+    @ObservationIgnored private var isCancellingLogin = false
     @ObservationIgnored private let service: any ClaudeAccountServicing
     @ObservationIgnored private let toasts: ToastStore
     /// Hesap değişince kullanım göstergesi başka bir hesabı gösterir —
@@ -76,15 +78,23 @@ public final class ClaudeAccountStore {
     }
 
     /// Süren login'i iptal eder (tarayıcı açıldı ama kullanıcı vazgeçti).
+    /// İptalin doğurduğu "sign-in was cancelled" hatası toast olmaz —
+    /// kullanıcı vazgeçtiğini zaten biliyor.
     public func cancelPendingLogin() async {
         guard isSigningIn else { return }
+        isCancellingLogin = true
         await service.cancelPendingLogin()
     }
 
     public func reauthenticate(_ account: ClaudeAccount) async {
-        await run(.reauthenticating(accountID: account.id)) { [service] in
+        let succeeded = await run(.reauthenticating(accountID: account.id)) { [service] in
             try await service.reauthenticate(accountID: account.id)
         }
+        guard succeeded else { return }
+        toasts.show(.success, title: "Signed in again", message: "\(account.email) has fresh credentials.")
+        // Etkin hesabın kimlik bilgisi değişti: kullanım göstergesi eski
+        // token'ın hatasını bir sonraki otomatik yenilemeye kadar taşımasın.
+        if selection == .account(account.id) { onAccountSwitched() }
     }
 
     public func removeAccount(_ account: ClaudeAccount) async {
@@ -131,10 +141,17 @@ public final class ClaudeAccountStore {
     ) async -> Bool {
         guard !isBusy else { return false }
         self.activity = activity
-        defer { self.activity = .idle }
-        return await toasts.reporting { [weak self] in
-            let snapshot = try await operation()
-            self?.apply(snapshot)
+        isCancellingLogin = false
+        defer {
+            self.activity = .idle
+            isCancellingLogin = false
+        }
+        do {
+            apply(try await operation())
+            return true
+        } catch {
+            if !isCancellingLogin { _ = toasts.reporting { throw error } }
+            return false
         }
     }
 

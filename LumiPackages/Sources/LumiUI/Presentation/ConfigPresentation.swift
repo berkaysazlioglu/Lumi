@@ -21,6 +21,17 @@ extension UsageAutoRefresh {
     }
 }
 
+/// Settings ▸ Shortcuts segment etiketi (karar 62). ⌃/⌘ 1–9'un bir ekseni
+/// karar 65'ten beri repo tab'ına değil Projects'teki projelere vurur.
+extension IndexShortcutStyle {
+    var displayLabel: String {
+        switch self {
+        case .repoOnControl: return "⌃ Project · ⌘ Terminal"
+        case .repoOnCommand: return "⌘ Project · ⌃ Terminal"
+        }
+    }
+}
+
 /// Terminal font boyutu ayarı: sınırların tek tanımı modeldeki
 /// `AppConfig.terminalFontSizeRange`; ipucu metni ondan türer (refactor 5.7).
 extension AppConfig {

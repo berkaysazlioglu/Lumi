@@ -2,8 +2,9 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Uzaktan erişim ayarları: eşleştirme QR'ı, enable toggle, relay URL,
-/// bağlantı durumu ve token yenileme (karar 22, spec/22 §5).
+/// Telefon eşleştirmesi (karar 22): Mobile anahtarı, sunucu (karar 146), durum,
+/// QR ve token yenileme. Gövde Remote route'unun `Mobile` sekmesiyle ortak
+/// `RemoteMobilePane`'dir (karar 143).
 struct RemoteSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .remote
 
@@ -11,18 +12,13 @@ struct RemoteSettingsTab: SettingsTabContent {
 
     init() {}
 
-    private var remote: RemoteStore { shell.remote }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
-            LumiSectionTitle(
-                title: "Remote",
-                description: "Telefondan bağlan: QR'ı Lumi mobil uygulamasında okut. Mac'ten Mac'e ağ ve bu Mac'in hub olarak paylaşılması soldaki Remote'tadır; relay adresi ikisinde ortaktır."
-            )
-
-            RemoteMobilePane(remote: remote)
-
-            Spacer()
+        SettingsPage(
+            tab: Self.tab,
+            description: "Connect from your phone: scan the QR code with the Lumi mobile app. "
+                + "Mac-to-Mac sharing lives in Remote on the left; the server is shared by both."
+        ) {
+            RemoteMobilePane(remote: shell.remote)
         }
     }
 }

@@ -34,6 +34,14 @@ public final class DeepSeekStore {
         !isBusy && DeepSeekEnvironment.isValidAPIKey(apiKeyDraft)
     }
 
+    /// Alan dolu ama anahtar sınır doğrulamasından geçmiyor (boşluk, tırnak,
+    /// `$`, `\` — kabuk enjeksiyonu, karar 54). Kurulum butonu bu yüzden
+    /// pasifse UI sebebini söyler.
+    public var isDraftKeyRejected: Bool {
+        let trimmed = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && !DeepSeekEnvironment.isValidAPIKey(apiKeyDraft)
+    }
+
     /// Alandaki anahtar diskteki anahtardan farklı = kaydedilmemiş değişiklik.
     public var hasUnsavedKey: Bool {
         let trimmed = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)

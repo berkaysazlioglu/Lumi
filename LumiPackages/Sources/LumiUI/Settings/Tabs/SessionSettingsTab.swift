@@ -1,31 +1,38 @@
 import Foundation
 import LumiKit
+import LumiState
 import SwiftUI
 
 /// Günlük oturum tetikleyicisi (headless `claude -p`).
 struct SessionSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .session
 
+    private static var inputWidth: CGFloat { Theme.scaled(260) }
+    private static var timeWidth: CGFloat { Theme.scaled(140) }
+
     @Shell private var shell
 
     init() {}
 
+    private var trigger: SessionTrigger { shell.settings.current.sessionTrigger }
+    private var schedule: SessionScheduleStore { shell.sessionSchedule }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
-            LumiSectionTitle(
-                title: "Session Trigger",
-                description: "Start your Claude usage window automatically at a set time each day."
-            )
+        SettingsPage(
+            tab: Self.tab,
+            description: "Start your Claude usage window automatically at a set time each day."
+        ) {
             InfoCard(
                 "When enabled and Lumi is running, a headless \"claude -p\" request with the "
                     + "prompt below is sent at the chosen time to kick off the 5-hour window. "
                     + "It runs in the background and never touches your open terminals."
             )
-            LumiToggleRow(
-                title: "Daily Trigger",
+            .padding(.bottom, Theme.Spacing.xxl)
+            SettingsToggleField(
+                "Daily Trigger",
                 hint: "Send the prompt automatically every day",
                 isOn: Binding(
-                    get: { shell.settings.current.sessionTrigger.enabled },
+                    get: { trigger.enabled },
                     set: { value in updateTrigger { $0.enabled = value } }
                 )
             )
@@ -33,113 +40,68 @@ struct SessionSettingsTab: SettingsTabContent {
                 DatePicker("", selection: triggerTimeBinding, displayedComponents: .hourAndMinute)
                     .labelsHidden()
                     .font(Theme.Typography.bodyMono)
-                    .frame(width: Theme.scaled(140), alignment: .leading)
+                    .frame(width: Self.timeWidth, alignment: .leading)
                     .accessibilityLabel("Daily trigger time")
             }
             LumiField(
                 title: "Prompt",
-                hint: "Sent to start the session — \"hello\" is enough",
-                isLast: true
+                hint: "Sent to start the session — \"\(SessionTrigger.defaultPrompt)\" is used when empty"
             ) {
                 LumiTextInput(
                     text: Binding(
-                        get: { shell.settings.current.sessionTrigger.prompt },
+                        get: { trigger.prompt },
                         set: { value in updateTrigger { $0.prompt = value } }
                     ),
-                    placeholder: "hello",
-                    width: Theme.scaled(260)
+                    placeholder: SessionTrigger.defaultPrompt,
+                    width: Self.inputWidth
                 )
+                .accessibilityLabel("Session trigger prompt")
             }
-            statusRow
+            LumiField(title: "Run Now", hint: "Send the prompt once without waiting for the scheduled time", isLast: true) {
+                runNowField
+            }
         }
     }
 
-    private var statusRow: some View {
+    private var runNowField: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-            if shell.settings.current.sessionTrigger.enabled,
-               let next = shell.sessionSchedule.nextFireDate {
-                HStack(spacing: Theme.Spacing.sm) {
-                    Image(systemName: "clock")
-                        .font(Theme.Typography.label)
-                        .foregroundStyle(Theme.accentPrimary)
-                        .accessibilityHidden(true)
-                    Text("Next trigger")
-                        .font(Theme.Typography.bodyMono)
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(next, format: .dateTime.weekday(.abbreviated).hour().minute())
-                        .font(Theme.Typography.mono(.body, weight: .medium))
-                        .foregroundStyle(Theme.textPrimary)
+            HStack(spacing: Theme.Spacing.md) {
+                LumiActionButton(title: schedule.isStarting ? "Starting…" : "Start Session Now") {
+                    Task { await schedule.fireNow() }
                 }
-            }
-            // 10pt: ölçek dışı ara değer (v1 paritesi korunuyor).
-            HStack(spacing: Theme.scaled(10)) {
-                startNowButton
-                lastRunLabel
-            }
-        }
-    }
-
-    private var startNowButton: some View {
-        Button {
-            Task { await shell.sessionSchedule.fireNow() }
-        } label: {
-            HStack(spacing: Theme.Spacing.sm) {
-                if shell.sessionSchedule.isStarting {
+                .disabled(schedule.isStarting)
+                if schedule.isStarting {
                     ProgressView().controlSize(.small)
                 }
-                Text(shell.sessionSchedule.isStarting ? "Starting…" : "Start session now")
-                    .font(Theme.Typography.mono(.body, weight: .medium))
-                    .foregroundStyle(Theme.textPrimary)
             }
-            // 14/7pt: ölçek dışı ara değerler (v1 paritesi korunuyor).
-            .padding(.horizontal, Theme.scaled(14))
-            .padding(.vertical, Theme.scaled(7))
-            .background(Theme.bgElevated)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.md)
-                    .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
-            )
-            .contentShape(Rectangle())
+            if trigger.enabled, let next = schedule.nextFireDate {
+                SettingsStatusLine(
+                    icon: "clock",
+                    tint: Theme.accentPrimary,
+                    text: "Next trigger \(next.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+                )
+            }
+            lastRunLine
         }
-        .buttonStyle(.plain)
-        .disabled(shell.sessionSchedule.isStarting)
     }
 
     @ViewBuilder
-    private var lastRunLabel: some View {
-        switch shell.sessionSchedule.lastRun {
+    private var lastRunLine: some View {
+        switch schedule.lastRun {
         case .success(let date):
-            statusLine(icon: "checkmark.circle", tint: Theme.accentCyan) {
-                Text(date, format: .dateTime.hour().minute())
-                    .font(Theme.Typography.labelMono)
-                    .foregroundStyle(Theme.textMuted)
-            }
-        case .failure(let detail, _):
-            statusLine(icon: "exclamationmark.triangle", tint: Theme.accentPrimary) {
-                Text(detail)
-                    .font(Theme.Typography.labelMono)
-                    .foregroundStyle(Theme.textMuted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
+            SettingsStatusLine(
+                icon: "checkmark.circle",
+                tint: Theme.accentCyan,
+                text: "Last run succeeded at \(date.formatted(date: .omitted, time: .shortened))"
+            )
+        case .failure(let detail, let date):
+            SettingsStatusLine(
+                icon: "exclamationmark.triangle",
+                tint: Theme.error,
+                text: "Last run failed at \(date.formatted(date: .omitted, time: .shortened)) — \(detail)"
+            )
         case .none:
             EmptyView()
-        }
-    }
-
-    private func statusLine(
-        icon: String,
-        tint: Color,
-        @ViewBuilder content: () -> some View
-    ) -> some View {
-        // 5pt: ölçek dışı ara değer (v1 paritesi korunuyor).
-        HStack(spacing: Theme.scaled(5)) {
-            Image(systemName: icon)
-                .font(Theme.Typography.label)
-                .foregroundStyle(tint)
-                .accessibilityHidden(true)
-            content()
         }
     }
 
@@ -150,8 +112,7 @@ struct SessionSettingsTab: SettingsTabContent {
     private var triggerTimeBinding: Binding<Date> {
         Binding(
             get: {
-                let trigger = shell.settings.current.sessionTrigger
-                return Calendar.current.date(
+                Calendar.current.date(
                     bySettingHour: trigger.hour,
                     minute: trigger.minute,
                     second: 0,

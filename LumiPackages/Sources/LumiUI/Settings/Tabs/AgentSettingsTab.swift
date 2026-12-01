@@ -11,34 +11,25 @@ struct AgentSettingsTab: SettingsTabContent {
 
     init() {}
 
-    private var deepSeek: DeepSeekStore { shell.deepSeek }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LumiSectionTitle(
-                title: "Agent",
-                description: "The orchestrator and extra agent backends available to new terminals."
-            )
-            SectionHeader(title: "Claude Models", icon: "cpu")
-                .padding(.bottom, Theme.Spacing.md)
-            LumiField(
-                title: "Model Shortcuts",
-                hint: "Lists New Claude Fable, Opus, Sonnet and Haiku at the top of the New Claude "
-                    + "dropdown. Each starts Claude Code with that model alias (claude --model …), "
-                    + "always the latest model of that family.",
-                isLast: true
-            ) {
-                LumiToggleSwitch(
+        SettingsPage(
+            tab: Self.tab,
+            description: "Claude model shortcuts, Claude mods and extra agent backends for new terminals."
+        ) {
+            SettingsSection(title: "Claude Models", icon: "cpu") {
+                SettingsToggleField(
+                    "Model Shortcuts",
+                    hint: "Lists New Claude Fable, Opus, Sonnet and Haiku at the top of the New Claude "
+                        + "dropdown. Each starts Claude Code with that model alias (claude --model …), "
+                        + "always the latest model of that family.",
                     isOn: Binding(
                         get: { shell.settings.current.claudeModelShortcutsEnabled },
                         set: { shell.settings.setClaudeModelShortcutsEnabled($0) }
                     ),
-                    label: "Claude model shortcuts"
+                    isLast: true
                 )
             }
-            .padding(.bottom, Theme.Spacing.xxl)
             ClaudeModsSettingsSection()
-                .padding(.bottom, Theme.Spacing.xxl)
             SectionHeader(title: "Orchestrator", icon: OrchestratorToolbarItem.iconName)
                 .padding(.bottom, Theme.Spacing.md)
             LumiField(
@@ -57,86 +48,8 @@ struct AgentSettingsTab: SettingsTabContent {
                 )
             }
             .padding(.bottom, Theme.Spacing.xxl)
-            SectionHeader(title: "DeepSeek", icon: "sparkles")
-                .padding(.bottom, Theme.Spacing.md)
-            InfoCard(
-                "Setup writes an env file that points the Claude Code CLI at DeepSeek's "
-                    + "Anthropic-compatible API. Your Anthropic subscription is never overridden: "
-                    + "only terminals started with \"New DeepSeek\" source that file, plain "
-                    + "\"New Claude\" keeps using your Anthropic account."
-            )
-            .padding(.bottom, Theme.Spacing.xxl)
-            LumiField(
-                title: "API Key",
-                hint: "Kept only in \(pathHint) with 0600 permissions — never in Lumi's config"
-            ) {
-                LumiTextInput(
-                    text: Binding(
-                        get: { deepSeek.apiKeyDraft },
-                        set: { deepSeek.apiKeyDraft = $0 }
-                    ),
-                    placeholder: "sk-…",
-                    isSecure: true,
-                    onSubmit: install
-                )
-            }
-            LumiField(title: "Setup", hint: setupHint, isLast: true) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-                    HStack(spacing: Theme.Spacing.md) {
-                        LumiBrowseButton(
-                            icon: "sparkles",
-                            label: deepSeek.isInstalled ? "Update DeepSeek Setup" : "DeepSeek Setup",
-                            action: install
-                        )
-                        .disabled(!deepSeek.canInstall)
-                        .opacity(deepSeek.canInstall ? 1 : 0.5)
-                        if deepSeek.isInstalled {
-                            LumiBrowseButton(icon: "trash", label: "Remove", action: remove)
-                                .disabled(deepSeek.isBusy)
-                        }
-                    }
-                    statusRow
-                }
-            }
+            DeepSeekSettingsSection()
         }
-    }
-
-    private var statusRow: some View {
-        HStack(spacing: Theme.Spacing.sm) {
-            Image(systemName: deepSeek.isInstalled ? "checkmark.circle" : "circle.dashed")
-                .font(Theme.Typography.label)
-                .foregroundStyle(deepSeek.isInstalled ? Theme.accentCyan : Theme.textMuted)
-                .accessibilityHidden(true)
-            Text(statusText)
-                .font(Theme.Typography.labelMono)
-                .foregroundStyle(Theme.textMuted)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-    }
-
-    private var statusText: String {
-        guard deepSeek.isInstalled else { return "Not configured" }
-        return deepSeek.hasUnsavedKey
-            ? "Configured — the key in the field is not saved yet"
-            : "Configured · \(pathHint)"
-    }
-
-    private var setupHint: String {
-        "Writes the env file; existing DeepSeek terminals are not affected"
-    }
-
-    /// Yol henüz okunmadıysa konvansiyonel gösterim.
-    private var pathHint: String {
-        deepSeek.envFilePath ?? "~/\(DeepSeekEnvironment.directoryName)/\(DeepSeekEnvironment.fileName)"
-    }
-
-    private func install() {
-        Task { await deepSeek.install() }
-    }
-
-    private func remove() {
-        Task { await deepSeek.remove() }
     }
 }
 

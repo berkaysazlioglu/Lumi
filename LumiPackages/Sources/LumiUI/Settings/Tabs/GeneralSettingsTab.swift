@@ -1,7 +1,7 @@
 import LumiKit
 import SwiftUI
 
-/// Repo keşfi + varsayılan sağlayıcı (Faz 7.3).
+/// Proje yolları (karar 119) + varsayılan sağlayıcı (Faz 7.3).
 struct GeneralSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .general
 
@@ -10,11 +10,7 @@ struct GeneralSettingsTab: SettingsTabContent {
     init() {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LumiSectionTitle(
-                title: "General",
-                description: "Repo discovery and default AI provider."
-            )
+        SettingsPage(tab: Self.tab, description: "Where Lumi finds your projects and which CLI new terminals start.") {
             LumiField(
                 title: "Project Paths",
                 hint: "root: subdirectories are scanned · repo: added on its own"
@@ -27,10 +23,7 @@ struct GeneralSettingsTab: SettingsTabContent {
                 isLast: true
             ) {
                 LumiSegmented(
-                    options: [
-                        .init(value: AgentProvider.claude, label: "Claude"),
-                        .init(value: AgentProvider.codex, label: "Codex"),
-                    ],
+                    options: AgentProvider.allCases.map { .init(value: $0, label: $0.displayName) },
                     selection: Binding(
                         get: { shell.settings.current.aiProvider },
                         set: { shell.settings.setProvider($0) }
@@ -72,7 +65,15 @@ struct GeneralSettingsTab: SettingsTabContent {
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(entry.path)
             Spacer(minLength: 0)
+            // Taşınmış/silinmiş klasör sessizce hiç proje üretmiyordu;
+            // kullanıcı Projects'in neden boş kaldığını buradan görür.
+            if !Self.folderExists(entry.path) {
+                Text("Folder not found")
+                    .font(Theme.Typography.labelMono)
+                    .foregroundStyle(Theme.warning)
+            }
             IconButton(
                 systemName: "xmark",
                 label: "Remove \(entry.path)",
@@ -87,6 +88,12 @@ struct GeneralSettingsTab: SettingsTabContent {
         .frame(minHeight: Theme.Spacing.xxxl)
         .background(Theme.bgDeep)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+    }
+
+    private static func folderExists(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        let expanded = (path as NSString).expandingTildeInPath
+        return FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     private func addPath(type: AdditionalPath.PathType) {

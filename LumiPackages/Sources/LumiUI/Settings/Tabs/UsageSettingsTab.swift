@@ -11,85 +11,96 @@ struct UsageSettingsTab: SettingsTabContent {
 
     init() {}
 
+    private var indicators: UsageIndicators { shell.settings.current.usageIndicators }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
-            LumiSectionTitle(
-                title: "Usage Indicators",
-                description: "Show a usage button in the top bar for each provider you use."
-            )
-            InfoCard(
-                "A provider you turn off is not shown and is never queried — no requests "
-                    + "are made for it, manual or automatic. Claude usage is read from your "
-                    + "Claude subscription; Codex usage is read from your signed-in Codex CLI. "
-                    + "DeepSeek has no usage or limit endpoint — only the account balance is shown."
-            )
-            ForEach(AgentProvider.allCases, id: \.self) { provider in
-                indicatorToggle(for: provider)
-            }
-            deepSeekToggle
-            Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline)
-            LumiSectionTitle(
-                title: "Usage Auto-Refresh",
-                description: "Refresh the enabled usage indicators automatically on an interval."
-            )
-            InfoCard(
-                "When enabled, Lumi re-checks your limits every interval — but only while "
-                    + "you're actively using your Mac (recent keyboard/mouse input). It never "
-                    + "runs while the Mac is asleep."
-            )
-            LumiToggleRow(
-                title: "Auto-Refresh",
-                hint: "Re-check usage automatically while you're active",
-                isOn: Binding(
-                    get: { shell.settings.current.usageAutoRefresh.enabled },
-                    set: { value in updateAutoRefresh { $0.enabled = value } }
+        SettingsPage(
+            tab: Self.tab,
+            description: "Show a usage button in the top bar for each provider you use."
+        ) {
+            SettingsSection(title: "Indicators", icon: "gauge.with.dots.needle.bottom.50percent") {
+                InfoCard(
+                    "A provider you turn off is not shown and is never queried — no requests "
+                        + "are made for it, manual or automatic. Claude usage is read from your "
+                        + "Claude subscription; Codex usage is read from your signed-in Codex CLI. "
+                        + "DeepSeek has no usage or limit endpoint — only the account balance is shown."
                 )
-            ) {
-                intervalPicker
-            }
-            ForEach(shell.settings.current.usageIndicators.enabledProviders, id: \.self) { provider in
-                if let store = shell.usage[provider] {
-                    // Topbar popover'ının alt bilgisiyle AYNI bileşen
-                    // (refactor 7.9): durum sırası `UsageStore.statusKind`'da
-                    // bir kez kararlaştırılır, burada yeniden türetilmez.
-                    UsageStatusRow(kind: store.statusKind, provider: store.provider)
+                .padding(.bottom, Theme.Spacing.xxl)
+                ForEach(AgentProvider.allCases, id: \.self) { provider in
+                    indicatorToggle(for: provider)
                 }
+                deepSeekToggle
             }
-            if shell.settings.current.usageIndicators.deepseek {
-                UsageStatusRow(kind: shell.deepSeekBalance.statusKind)
+            SettingsSection(title: "Auto-Refresh", icon: "arrow.clockwise") {
+                InfoCard(
+                    "When enabled, Lumi re-checks your limits every interval — but only while "
+                        + "you're actively using your Mac (recent keyboard/mouse input). It never "
+                        + "runs while the Mac is asleep."
+                )
+                .padding(.bottom, Theme.Spacing.xxl)
+                SettingsToggleField(
+                    "Auto-Refresh",
+                    hint: "Re-check usage automatically while you're active",
+                    isOn: Binding(
+                        get: { shell.settings.current.usageAutoRefresh.enabled },
+                        set: { value in updateAutoRefresh { $0.enabled = value } }
+                    ),
+                    isLast: true
+                ) {
+                    intervalPicker
+                }
+                statusRows
             }
         }
     }
 
+    /// Topbar popover'ının alt bilgisiyle AYNI bileşen (refactor 7.9): durum
+    /// sırası `UsageStore.statusKind`'da bir kez kararlaştırılır.
+    @ViewBuilder
+    private var statusRows: some View {
+        let providers = indicators.enabledProviders
+        if !providers.isEmpty || indicators.deepseek {
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                ForEach(providers, id: \.self) { provider in
+                    if let store = shell.usage[provider] {
+                        UsageStatusRow(kind: store.statusKind, provider: store.provider)
+                    }
+                }
+                if indicators.deepseek {
+                    UsageStatusRow(kind: shell.deepSeekBalance.statusKind)
+                }
+            }
+            .padding(.top, Theme.Spacing.xxl)
+        }
+    }
+
     /// DeepSeek BAKİYE göstergesi (karar 75) — sağlayıcı listesinin dışında:
-    /// yüzde değil para gösterir ve anahtar kurulu değilse hiç çizilmez.
+    /// yüzde değil para gösterir ve anahtar kurulu değilse hiç çizilmez. Bu
+    /// yüzden anahtar yokken açılamaz (açıksa kapatılabilir kalır).
     private var deepSeekToggle: some View {
-        LumiToggleRow(
-            title: "DeepSeek balance",
+        let isAvailable = shell.deepSeek.isInstalled || indicators.deepseek
+        return SettingsToggleField(
+            "DeepSeek Balance",
             hint: shell.deepSeek.isInstalled
                 ? "Show your DeepSeek account balance in the top bar"
                 : "Needs an API key — set one in Settings ▸ Agent",
             isOn: Binding(
-                get: { shell.settings.current.usageIndicators.deepseek },
-                set: { value in
-                    shell.settings.setUsageIndicators(
-                        shell.settings.current.usageIndicators.settingDeepSeek(value)
-                    )
-                }
-            )
+                get: { indicators.deepseek },
+                set: { value in shell.settings.updateUsageIndicators { $0.deepseek = value } }
+            ),
+            isLast: true
         )
+        .settingsEnabled(isAvailable)
     }
 
     private func indicatorToggle(for provider: AgentProvider) -> some View {
-        LumiToggleRow(
-            title: provider.displayName,
+        SettingsToggleField(
+            provider.displayName,
             hint: "Show \(provider.displayName) usage in the top bar",
             isOn: Binding(
-                get: { shell.settings.current.usageIndicators.isEnabled(provider) },
+                get: { indicators.isEnabled(provider) },
                 set: { value in
-                    shell.settings.setUsageIndicators(
-                        shell.settings.current.usageIndicators.setting(value, for: provider)
-                    )
+                    shell.settings.updateUsageIndicators { $0 = $0.setting(value, for: provider) }
                 }
             )
         )

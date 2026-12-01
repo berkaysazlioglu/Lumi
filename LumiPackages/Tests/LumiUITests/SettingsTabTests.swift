@@ -34,15 +34,15 @@ final class SettingsTabTests: XCTestCase {
     /// Her sekmenin gövdesi kendi `SettingsTabContent` birimidir ve hangi
     /// sekmeye ait olduğunu bilir — kayıt ile gövde ayrışmaz.
     func testEachTabContentDeclaresItsOwnTab() {
-        XCTAssertEqual(GeneralSettingsTab.tab, .general)
-        XCTAssertEqual(AgentSettingsTab.tab, .agent)
-        XCTAssertEqual(AccountsSettingsTab.tab, .accounts)
-        XCTAssertEqual(TerminalSettingsTab.tab, .terminal)
-        XCTAssertEqual(AppearanceSettingsTab.tab, .appearance)
-        XCTAssertEqual(NotificationsSettingsTab.tab, .notifications)
-        XCTAssertEqual(SessionSettingsTab.tab, .session)
-        XCTAssertEqual(UsageSettingsTab.tab, .usage)
-        XCTAssertEqual(ShortcutsSettingsTab.tab, .shortcuts)
+        for tab in SettingsTab.allCases {
+            XCTAssertEqual(tab.descriptor.contentType.tab, tab, "\(tab) başka bir sekmenin gövdesini kuruyor")
+        }
+    }
+
+    /// Kayıt tektir: iki sekme aynı gövdeyi kuramaz.
+    func testEachTabHasItsOwnContentType() {
+        let types = SettingsTab.allCases.map { ObjectIdentifier($0.descriptor.contentType) }
+        XCTAssertEqual(Set(types).count, types.count)
     }
 
     /// Her sekme dosyası ayrıdır ve makul boyutta kalır (820 satırlık
