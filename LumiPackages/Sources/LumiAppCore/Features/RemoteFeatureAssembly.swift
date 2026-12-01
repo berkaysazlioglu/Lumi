@@ -93,6 +93,14 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
             }
         ))
         registries.toolbar.register(.routeTitle(for: section.routeID, title: section.title, icon: section.icon))
+        // Mobile bölmesinin Regenerate Token onayı — hem Remote route'unda hem
+        // Settings ▸ Remote'ta (Settings'in üstünde) çizilir.
+        registries.overlays.register(OverlayDescriptor(
+            id: .regenerateMobileTokenDialog,
+            layer: .dialog,
+            isPresented: { $0.dialogs.isPresenting(.regenerateMobileToken) },
+            makeView: { AnyView(RegenerateMobileTokenDialogOverlay()) }
+        ))
     }
 
     /// Claude terminallerinin `remote_*` araçları (karar 143 Faz 5; sunucu karar 155'te

@@ -8,39 +8,26 @@ import SwiftUI
 /// Changes: mesaj kutusu, bölünmüş Commit butonu (sağdaki ok seçim
 /// eylemlerini açar), katlanabilir CHANGES listesi. History: commit graph'ı.
 struct SourceControlView: View {
-    enum Section: Hashable, CaseIterable {
-        case changes
-        case history
-    }
-
     let repoPath: String
     @Shell private var shell
-    @State private var section: Section = .changes
-    @State private var changesCollapsed = false
     @State private var showsCommitMenu = false
 
     private var changes: [GitFileChange] { shell.git.changes[repoPath] ?? [] }
     private var selectedCount: Int { shell.git.selectedFiles[repoPath]?.count ?? 0 }
+    /// Bölüm ve Changes daraltması `LayoutStore`'dadır (Plastic ile ortak):
+    /// checkout değişiminde, sekme değişiminde, panel kapanıp açılınca ve
+    /// yeniden açılışta korunur.
+    private var changesCollapsed: Bool { shell.layout.isSourceControlChangesCollapsed }
 
     var body: some View {
         VStack(spacing: 0) {
             SourceControlHeader(repoPath: repoPath)
-            SegmentedModeSwitch(
-                options: Section.allCases,
-                selection: $section,
-                title: { $0 == .changes ? "Changes" : "History" },
-                accessibilityLabel: "Source control section"
-            )
-            .padding(.horizontal, Theme.Spacing.md)
-            .padding(.bottom, Theme.Spacing.md)
-            switch section {
+            SourceControlSectionSwitch()
+            switch shell.layout.sourceControlSection {
             case .history: CommitGraphView(repoPath: repoPath)
             case .changes: changesBody
             }
         }
-        // Checkout değişiminde (karar 136: All Terminals'ta başka projenin
-        // terminali seçilince) kullanıcının bölümü korunur; eskiden History'de
-        // gezinirken her terminal seçimi Changes'e geri atıyordu.
     }
 
     // MARK: - Changes
@@ -55,7 +42,7 @@ struct SourceControlView: View {
                 disclosure: .leading,
                 isExpanded: !changesCollapsed,
                 contentPadding: Theme.Spacing.md,
-                onToggle: { changesCollapsed.toggle() }
+                onToggle: { shell.layout.toggleSourceControlChangesCollapsed() }
             ) {
                 if !changes.isEmpty {
                     Button(selectedCount == changes.count ? "Deselect All" : "Select All") {

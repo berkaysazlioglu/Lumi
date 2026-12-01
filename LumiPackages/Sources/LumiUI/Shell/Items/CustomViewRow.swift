@@ -32,38 +32,37 @@ struct CustomViewRow: View {
             )
         }
         HoverReader { isHovering in
-            Button { shell.navigation.setRoute(route) } label: {
-                HStack(spacing: Theme.Spacing.md) {
-                    Image(systemName: CustomViewRoute.icon)
-                        .font(Theme.Typography.ui(.body))
-                        .accessibilityHidden(true)
-                    if isRenaming {
-                        nameField
-                    } else {
-                        Text(view.name)
-                            .font(Theme.Typography.bodyMono)
-                            .lineLimit(1)
-                            .attentionPulse(needsAttention)
-                    }
-                    Spacer(minLength: 0)
-                    Text("\(members.count)")
-                        .font(Theme.Typography.mono(.label))
-                        .foregroundStyle(Theme.textMuted)
-                        .monospacedDigit()
+            // Düğme değil: satır sürüklenebilir (karar 151/163); yeniden
+            // adlandırırken tık alana gider (`sidebarRowAction`).
+            HStack(spacing: Theme.Spacing.md) {
+                Image(systemName: CustomViewRoute.icon)
+                    .font(Theme.Typography.ui(.body))
+                    .accessibilityHidden(true)
+                if isRenaming {
+                    nameField
+                } else {
+                    Text(view.name)
+                        .font(Theme.Typography.bodyMono)
+                        .lineLimit(1)
+                        .attentionPulse(needsAttention)
                 }
-                .foregroundStyle(nameColor(isActive: isActive, isHovering: isHovering, needsAttention: needsAttention))
-                .padding(.horizontal, Theme.Spacing.lg)
-                .padding(.vertical, Theme.Spacing.md)
-                .background(isActive || isHovering ? Theme.bgElevated : Color.clear)
-                .overlay(alignment: .leading) {
-                    if isActive {
-                        Rectangle().fill(Theme.accentPrimary).frame(width: Theme.Spacing.xxs)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-                .contentShape(Rectangle())
+                Spacer(minLength: 0)
+                Text("\(members.count)")
+                    .font(Theme.Typography.mono(.label))
+                    .foregroundStyle(Theme.textMuted)
+                    .monospacedDigit()
             }
-            .buttonStyle(.plain)
+            .foregroundStyle(nameColor(isActive: isActive, isHovering: isHovering, needsAttention: needsAttention))
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.vertical, Theme.Spacing.md)
+            .background(isActive || isHovering ? Theme.bgElevated : Color.clear)
+            .overlay(alignment: .leading) {
+                if isActive {
+                    Rectangle().fill(Theme.accentPrimary).frame(width: Theme.Spacing.xxs)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+            .sidebarRowAction(isEnabled: !isRenaming) { shell.navigation.setRoute(route) }
         }
         .newViewHighlight(shell.highlightedCustomView == view.id)
         .sidebarNavigationReorder(item, title: view.name, icon: CustomViewRoute.icon, isEnabled: !isRenaming)

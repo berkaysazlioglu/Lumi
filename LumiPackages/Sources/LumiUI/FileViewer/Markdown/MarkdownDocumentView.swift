@@ -264,7 +264,6 @@ private struct MarkdownCodeBlockView: View {
             .textSelection(.enabled)
             .padding(Theme.Spacing.lg)
         }
-        .scrollIndicators(.automatic)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.bgDeep)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))

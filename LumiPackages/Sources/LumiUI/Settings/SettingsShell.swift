@@ -93,8 +93,10 @@ struct SettingsShell: View {
         .id(selectedTab)
     }
 
+    /// Üstte Settings'e ait bir onay açıksa (hesap silme, proje yolu kaldırma)
+    /// Esc / dışarı tıklama önce onu kapatır, Settings açık kalır.
     private func close() {
-        shell.dialogs.isSettingsOpen = false
+        shell.dialogs.dismissSettings()
     }
 }
 

@@ -7,7 +7,13 @@ import Observation
 ///
 /// Periyodik `ps` örneklemesi → terminal başına PTY alt ağacı toplamı +
 /// uygulamanın kendi kullanımı. Gruplama repo bazlıdır (Lumi'de worktree yok).
-/// Örnekleme aralığı popover açıkken sıklaşır.
+///
+/// Örnekleme yalnız gerektiğinde koşar (`ResourceSamplingGate`): uygulama
+/// arka plandayken, pencere görünmezken ve alt bar yokken (focus mode) durur;
+/// yeniden gerekince HEMEN bir örnek alıp devam eder; popover açıkken sıklaşır.
+/// Sinyaller dışarıdan itilir (`setAppActive`, `setWindowVisible`,
+/// `segmentAppeared`/`segmentDisappeared`, `isPresented`), bekleme `sleep` ile
+/// enjekte edilir — store AppKit'i tanımaz.
 @Observable
 @MainActor
 public final class ResourceUsageStore: StoreLifecycle {
@@ -43,10 +49,17 @@ public final class ResourceUsageStore: StoreLifecycle {
     public var sortOption: SortOption = .name
     public var collapsedRepos: Set<String> = []
     public var isAppCollapsed = true
-    /// Popover görünürlüğü — aralık seçimi için.
+    /// Popover görünürlüğü — açıkken örnekleme sıklaşır.
     public var isPresented = false {
-        didSet { if isPresented, !oldValue { Task { await refresh() } } }
+        didSet {
+            guard isPresented != oldValue else { return }
+            gate.isPopoverOpen = isPresented
+            applyCadence()
+        }
     }
+
+    /// Örneklemenin o anki temposu (gözlenmez; yalnız teşhis ve testler okur).
+    public var cadence: ResourceSamplingGate.Cadence { runningCadence }
 
     @ObservationIgnored private let terminals: TerminalListStore
     @ObservationIgnored private let terminalService: any TerminalSessionControlling
@@ -54,7 +67,16 @@ public final class ResourceUsageStore: StoreLifecycle {
     @ObservationIgnored private let appPID: Int32
     @ObservationIgnored private let hostMemoryBytes: UInt64
     @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var gate = ResourceSamplingGate()
+    /// `start()` ile `stop()` arası.
+    @ObservationIgnored private var isStarted = false
+    @ObservationIgnored private var runningCadence: ResourceSamplingGate.Cadence = .paused
+    /// Ekrandaki Resource Manager segmenti sayısı. Sayaç, bool değil: arayüz
+    /// yeniden kurulurken (zoom, yazı tipi) yeni segmentin `onAppear`'ı eskinin
+    /// `onDisappear`'ından önce gelebilir.
+    @ObservationIgnored private var visibleSegments = 0
 
     public init(
         terminals: TerminalListStore,
@@ -62,7 +84,8 @@ public final class ResourceUsageStore: StoreLifecycle {
         sampler: any ProcessSampling,
         appPID: Int32 = ProcessInfo.processInfo.processIdentifier,
         hostMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.terminals = terminals
         self.terminalService = terminalService
@@ -70,25 +93,91 @@ public final class ResourceUsageStore: StoreLifecycle {
         self.appPID = appPID
         self.hostMemoryBytes = hostMemoryBytes
         self.now = now
+        self.sleep = sleep
     }
 
     // MARK: - Yaşam döngüsü
 
     public func start() {
-        guard loop == nil else { return }
-        loop = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                await self?.refresh()
-                guard let self else { return }
-                let interval = self.isPresented ? Self.openInterval : Self.idleInterval
-                try? await Task.sleep(for: interval)
-            }
-        }
+        guard !isStarted else { return }
+        isStarted = true
+        applyCadence()
     }
 
     public func stop() {
+        isStarted = false
+        applyCadence()
+    }
+
+    // MARK: - Görünürlük sinyalleri
+
+    /// Uygulama öne geldi / arka plana geçti.
+    public func setAppActive(_ active: Bool) {
+        guard gate.isAppActive != active else { return }
+        gate.isAppActive = active
+        applyCadence()
+    }
+
+    /// Pencere ekranda mı (küçültülmüş, tamamen örtülmüş, başka Space → hayır).
+    public func setWindowVisible(_ visible: Bool) {
+        guard gate.isWindowVisible != visible else { return }
+        gate.isWindowVisible = visible
+        applyCadence()
+    }
+
+    /// Resource Manager segmenti ekrana geldi (alt bar görünür).
+    public func segmentAppeared() {
+        visibleSegments += 1
+        updateStatusBarVisibility()
+    }
+
+    /// Segment ekrandan kalktı (focus mode, arayüzün yeniden kurulması).
+    public func segmentDisappeared() {
+        visibleSegments = max(0, visibleSegments - 1)
+        updateStatusBarVisibility()
+    }
+
+    private func updateStatusBarVisibility() {
+        let visible = visibleSegments > 0
+        guard gate.isStatusBarVisible != visible else { return }
+        gate.isStatusBarVisible = visible
+        applyCadence()
+    }
+
+    /// Tempo değiştiyse döngü yeniden kurulur. Duraklamadan çıkış ve sıklaşma
+    /// hemen bir örnek alır (öne gelen kullanıcı bayat değer görmesin);
+    /// seyrekleşme bir sonraki tik'i bekler.
+    private func applyCadence() {
+        let next = isStarted ? gate.cadence : .paused
+        guard next != runningCadence else { return }
+        let previous = runningCadence
+        runningCadence = next
         loop?.cancel()
         loop = nil
+        guard let interval = Self.interval(for: next) else { return }
+        loop = makeLoop(interval: interval, sampleFirst: previous == .paused || next == .frequent)
+    }
+
+    private static func interval(for cadence: ResourceSamplingGate.Cadence) -> Duration? {
+        switch cadence {
+        case .paused: nil
+        case .idle: idleInterval
+        case .frequent: openInterval
+        }
+    }
+
+    /// Bekleme enjekte edilir; iptal edilen bekleme döngüyü bitirir (karar 86:
+    /// bloklayıcı bekleme yok, `ps` süreç I/O'su sampler'ın işidir).
+    private func makeLoop(interval: Duration, sampleFirst: Bool) -> Task<Void, Never> {
+        let sleep = self.sleep
+        return Task { @MainActor [weak self] in
+            if sampleFirst { await self?.refresh() }
+            while !Task.isCancelled {
+                do { try await sleep(interval) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                await self.refresh()
+            }
+        }
     }
 
     /// Tek örnekleme turu. Tablo alınamazsa önceki snapshot korunur.
@@ -110,10 +199,18 @@ public final class ResourceUsageStore: StoreLifecycle {
 
     // MARK: - Türevler
 
-    /// Alt bar rozeti: terminal ağaçlarının Σ RSS'i.
-    public var terminalMemoryBytes: UInt64 { snapshot?.terminalTotal.residentBytes ?? 0 }
-    public var terminalCPUPercent: Double { snapshot?.terminalTotal.cpuPercent ?? 0 }
+    /// Alt bar rozeti: CANLI terminallerin son örnekteki Σ RSS'i. Örnekleme
+    /// duraklamışken (arka plan, focus mode) kapanan terminal rozetten ve
+    /// popover başlığından hemen düşer — yanındaki oturum sayısı (canlı)
+    /// ile çelişmez; yeni terminal bir sonraki örnekte eklenir.
+    public var terminalMemoryBytes: UInt64 { liveTerminalTotal.residentBytes }
+    public var terminalCPUPercent: Double { liveTerminalTotal.cpuPercent }
     public var sessionCount: Int { terminals.terminals.count }
+
+    private var liveTerminalTotal: ResourceMetrics {
+        guard let snapshot else { return .zero }
+        return terminals.terminals.compactMap { snapshot.terminals[$0.id] }.reduce(.zero, +)
+    }
 
     /// Repo grupları, seçili sıralamayla (gruplar ve içindeki oturumlar).
     public var repoGroups: [RepoGroup] {

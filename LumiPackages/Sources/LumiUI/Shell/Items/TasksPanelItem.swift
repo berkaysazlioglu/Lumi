@@ -73,35 +73,33 @@ public struct TasksPanelItem: View {
     private func row(title: String, icon: String, route: WorkspaceRoute, count: Int? = nil) -> some View {
         let isActive = shell.navigation.activeRoute == route
         return HoverReader { isHovering in
-            Button { shell.navigation.setRoute(route) } label: {
-                HStack(spacing: Theme.Spacing.md) {
-                    Image(systemName: icon)
-                        .font(Theme.Typography.ui(.body))
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(Theme.Typography.bodyMono)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if let count, count > 0 {
-                        Text("\(count)")
-                            .font(Theme.Typography.mono(.label))
-                            .foregroundStyle(Theme.textMuted)
-                            .monospacedDigit()
-                    }
+            // Düğme değil: satır sürüklenebilir (karar 151/163, `sidebarRowAction`).
+            HStack(spacing: Theme.Spacing.md) {
+                Image(systemName: icon)
+                    .font(Theme.Typography.ui(.body))
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(Theme.Typography.bodyMono)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if let count, count > 0 {
+                    Text("\(count)")
+                        .font(Theme.Typography.mono(.label))
+                        .foregroundStyle(Theme.textMuted)
+                        .monospacedDigit()
                 }
-                .foregroundStyle(nameColor(isActive: isActive, isHovering: isHovering))
-                .padding(.horizontal, Theme.Spacing.lg)
-                .padding(.vertical, Theme.Spacing.md)
-                .background(isActive || isHovering ? Theme.bgElevated : Color.clear)
-                .overlay(alignment: .leading) {
-                    if isActive {
-                        Rectangle().fill(Theme.accentPrimary).frame(width: Theme.Spacing.xxs)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .foregroundStyle(nameColor(isActive: isActive, isHovering: isHovering))
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.vertical, Theme.Spacing.md)
+            .background(isActive || isHovering ? Theme.bgElevated : Color.clear)
+            .overlay(alignment: .leading) {
+                if isActive {
+                    Rectangle().fill(Theme.accentPrimary).frame(width: Theme.Spacing.xxs)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+            .sidebarRowAction { shell.navigation.setRoute(route) }
         }
         .accessibilityLabel(count.map { $0 > 0 ? "\(title), \($0) terminals" : title } ?? title)
         .accessibilityAddTraits(isActive ? [.isSelected] : [])

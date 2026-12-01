@@ -23,6 +23,7 @@ import SwiftUI
 /// - `ShellContext+NavCheckouts` — tab kapatma guard'ı, Close All Sessions, workspace silme
 /// - `ShellContext+CoreFiles` — sağ panel dosya intent'leri, favoriler, link niyetleri
 /// - `ShellContext+CoreDialogs` — güncelleme ve Agent History silme onayları
+/// - `ShellContext+CoreSettingsDialogs` — proje yolu kaldırma ve token yenileme onayları
 /// - `ShellContext+CoreSourceControl` — commit / checkin mesajı üretimi
 /// - `ShellContext+CoreActions` — `ShellActions` (sistem yan etkileri)
 @Observable

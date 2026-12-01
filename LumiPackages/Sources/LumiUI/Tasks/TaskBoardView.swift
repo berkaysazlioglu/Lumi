@@ -36,7 +36,6 @@ struct TaskBoardView: View {
                 .frame(height: max(0, proxy.size.height - Theme.Spacing.xl * 2), alignment: .top)
                 .padding(Theme.Spacing.xl)
             }
-            .scrollIndicators(.automatic, axes: .horizontal)
         }
     }
 

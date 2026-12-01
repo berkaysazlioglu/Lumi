@@ -9,6 +9,8 @@ import SwiftUI
 struct RemoteMobilePane: View {
     let remote: RemoteStore
 
+    @Shell private var shell
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
             LumiToggleRow(
@@ -51,8 +53,9 @@ struct RemoteMobilePane: View {
                         .textSelection(.enabled)
                         .lineLimit(3)
                         .truncationMode(.middle)
-                    LumiActionButton(title: "Regenerate Token") { Task { await remote.regenerateToken() } }
-                    Text("Phones paired with the old code must scan the new one.")
+                    // Eşleşmiş telefonları düşürür: onaydan geçer.
+                    LumiActionButton(title: "Regenerate Token…") { shell.requestRegenerateMobileToken() }
+                    Text("Disconnects paired phones — they must scan the new code.")
                         .font(Theme.Typography.labelMono)
                         .foregroundStyle(Theme.textMuted)
                 }

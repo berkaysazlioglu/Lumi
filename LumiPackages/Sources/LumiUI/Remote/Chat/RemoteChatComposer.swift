@@ -138,7 +138,7 @@ private struct ComposerTextView: NSViewRepresentable {
 
 /// `NSTextView`'ı taşıyan kaydırma kabı. Yüksekliği içeriğe göre büyür, `maxLines`'tan
 /// sonra kayar; SwiftUI `fixedSize(vertical:)` ile `intrinsicContentSize`'ı okur.
-private final class ComposerScrollView: NSScrollView {
+private final class ComposerScrollView: LumiScrollView {
     let textView: NSTextView
     let maxLines: Int
     /// Pencereye ilk girişte odağı al (chat açılınca doğrudan yazılabilsin).

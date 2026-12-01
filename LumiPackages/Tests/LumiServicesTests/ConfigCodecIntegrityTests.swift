@@ -271,7 +271,9 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         collapsedSidebarAgentLists: ["/r/alpha/wt"],
         sidebarNavigationOrder: ["tasks", "view:v-1", "allTerminals", "remote"],
         sidebarOtherCollapsed: true,
-        taskCollapsedColumns: ["src/archived": false, "*/done": true]
+        taskCollapsedColumns: ["src/archived": false, "*/done": true],
+        sourceControlSection: "history",
+        sourceControlChangesCollapsed: true
     )
 }
 

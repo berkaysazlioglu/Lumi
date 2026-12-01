@@ -23,6 +23,10 @@ public final class RepoStore: StoreLifecycle {
     public private(set) var explorerTrees: [String: [FileTreeNode]] = [:]
     public private(set) var expandedNodes = KeyedToggleSet<String, String>()
     @ObservationIgnored private var autoExpandedRepos: Set<String> = []
+    /// `release`/`evict` sayacı: tarama sürerken bırakılan checkout'un geç
+    /// dönen ağacı önbelleği yeniden doğurmasın (sağ panel hedefi başka
+    /// checkout'a geçti ya da tab kapandı).
+    @ObservationIgnored private var evictions = EvictionEpochs<String>()
 
     @ObservationIgnored private let service: any RepoServicing
     @ObservationIgnored private let consumer = EventConsumer(label: "repo")
@@ -88,8 +92,10 @@ public final class RepoStore: StoreLifecycle {
 
     /// Stale-while-revalidate: eski ağaç ekranda kalır, yenisi gelince değişir.
     public func loadFileTree(_ repoPath: String) async {
+        let epoch = evictions.current(repoPath)
         let tree = await service.fileTree(repoPath: repoPath)
         let projectCapabilities = await service.capabilities(repoPath: repoPath)
+        guard evictions.current(repoPath) == epoch else { return }
         capabilities[repoPath] = projectCapabilities
         // Unity projesi ilk açılışta otomatik Assets görünümüne geçer; kullanıcı
         // seçeneği elle değiştirdiyse (`explorerOptions` dolu) dokunulmaz.
@@ -145,14 +151,24 @@ public final class RepoStore: StoreLifecycle {
         expandedNodes.toggle(path, in: repoPath)
     }
 
+    /// Sağ panel hedefi açık tab'ı olmayan bir checkout'tan ayrılınca taranmış
+    /// ağaç bırakılır; kullanıcının açtığı klasörler, Explorer seçenekleri ve
+    /// yetenek bilgisi (git / Plastic / Unity — üç bool) kalır: geri dönüşte
+    /// ağaç taze taranır, görünüm aynı açılır ve Source Control sekmesi tarama
+    /// bitene dek kaybolup gelmez. Uçuştaki tarama yazmaz.
+    public func release(_ repoPath: String) {
+        evictions.advance(repoPath)
+        fileTrees.removeValue(forKey: repoPath)
+        fileTreeRevisions.removeValue(forKey: repoPath)
+        explorerTrees.removeValue(forKey: repoPath)
+    }
+
     /// Tab kapanınca dosya ağacı cache'i + expand durumu boşaltılır
     /// (refactor 5.5). Yeniden açılışta ağaç servisten taze çekilir ve kök
     /// klasör auto-expand'i yeniden koşar.
     public func evict(_ repoPath: String) {
-        fileTrees.removeValue(forKey: repoPath)
+        release(repoPath)
         capabilities.removeValue(forKey: repoPath)
-        fileTreeRevisions.removeValue(forKey: repoPath)
-        explorerTrees.removeValue(forKey: repoPath)
         explorerOptions.removeValue(forKey: repoPath)
         expandedNodes.evict(repoPath)
         autoExpandedRepos.remove(repoPath)

@@ -111,6 +111,14 @@ enum UIStateCodec {
         if let raw = dict["taskCollapsedColumns"] as? [String: Any] {
             state.taskCollapsedColumns = raw.compactMapValues(JSONValue.bool)
         }
+        // Additive: Source Control bölümü + Changes daraltması. Yoksa nil →
+        // Changes, açık liste; bilinmeyen bölüm değerini LumiState düşürür.
+        if let raw = dict["sourceControlSection"] as? String {
+            state.sourceControlSection = raw
+        }
+        if let collapsed = JSONValue.bool(dict["sourceControlChangesCollapsed"]) {
+            state.sourceControlChangesCollapsed = collapsed
+        }
         return state
     }
 
@@ -206,6 +214,14 @@ enum UIStateCodec {
         }
         if let columns = state.taskCollapsedColumns {
             overlay["taskCollapsedColumns"] = columns
+        }
+        // Additive: hiç dokunulmadıysa yazılmaz (karar 9); sonra varsayılan
+        // değer de yazılır (karar 150 kuralı).
+        if let section = state.sourceControlSection {
+            overlay["sourceControlSection"] = section
+        }
+        if let collapsed = state.sourceControlChangesCollapsed {
+            overlay["sourceControlChangesCollapsed"] = collapsed
         }
         // legacyGridColumns YAZILMAZ: yalnız okuma yönlü migration girdisi;
         // ham `gridColumns` anahtarı merge'le diskte aynen kalır.

@@ -88,6 +88,14 @@ public struct UIState: Sendable, Equatable {
     /// kataloğu planı). Anahtar `kaynak/durum` ya da birleşik görünümde
     /// `*/tür`; yoksa türün varsayılanı (arşiv daraltılmış).
     public var taskCollapsedColumns: [String: Bool]?
+    /// Additive: sağ panel ▸ Source Control'ün bölümü — `changes` / `history`
+    /// (Git ve Plastic ortak). nil = anahtar dosyada yok → Changes. Ham
+    /// `String`: tip LumiState'te (`projectToolsTab` gerekçesi); bilinmeyen
+    /// değer okumada varsayılana iner. Bir kez yazıldıktan sonra Changes da yazılır.
+    public var sourceControlSection: String?
+    /// Additive: Source Control ▸ Changes listesi daraltılmış mı. nil =
+    /// anahtar dosyada yok (açık); bir kez dokunulduktan sonra `false` da yazılır.
+    public var sourceControlChangesCollapsed: Bool?
 
     public static let defaults = UIState(
         openTabs: [],
@@ -125,7 +133,9 @@ public struct UIState: Sendable, Equatable {
         collapsedSidebarAgentLists: [String]? = nil,
         sidebarNavigationOrder: [String]? = nil,
         sidebarOtherCollapsed: Bool? = nil,
-        taskCollapsedColumns: [String: Bool]? = nil
+        taskCollapsedColumns: [String: Bool]? = nil,
+        sourceControlSection: String? = nil,
+        sourceControlChangesCollapsed: Bool? = nil
     ) {
         self.openTabs = openTabs
         self.activeTab = activeTab
@@ -153,6 +163,8 @@ public struct UIState: Sendable, Equatable {
         self.sidebarNavigationOrder = sidebarNavigationOrder
         self.sidebarOtherCollapsed = sidebarOtherCollapsed
         self.taskCollapsedColumns = taskCollapsedColumns
+        self.sourceControlSection = sourceControlSection
+        self.sourceControlChangesCollapsed = sourceControlChangesCollapsed
     }
 }
 

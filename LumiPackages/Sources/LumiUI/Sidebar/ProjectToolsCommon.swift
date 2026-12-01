@@ -1,5 +1,6 @@
 import AppKit
 import LumiKit
+import LumiState
 import SwiftUI
 
 /// Sağ proje panelinin (Explorer / Agent History / Source Control) ortak
@@ -67,6 +68,27 @@ struct ToolsSearchField<Accessory: View>: View {
 extension ToolsSearchField where Accessory == EmptyView {
     init(_ placeholder: String, text: Binding<String>, accessibilityLabel: String) {
         self.init(placeholder, text: text, accessibilityLabel: accessibilityLabel, accessory: { EmptyView() })
+    }
+}
+
+/// Source Control'ün Changes | History anahtarı — Git ve Plastic görünümleri
+/// aynı seçimi paylaşır; seçim `LayoutStore`'dadır (sekme değişince ve panel
+/// kapanıp açılınca korunur, `ui-state`'e iner).
+struct SourceControlSectionSwitch: View {
+    @Shell private var shell
+
+    var body: some View {
+        SegmentedModeSwitch(
+            options: SourceControlSection.allCases,
+            selection: Binding(
+                get: { shell.layout.sourceControlSection },
+                set: { shell.layout.setSourceControlSection($0) }
+            ),
+            title: \.title,
+            accessibilityLabel: "Source control section"
+        )
+        .padding(.horizontal, Theme.Spacing.md)
+        .padding(.bottom, Theme.Spacing.md)
     }
 }
 

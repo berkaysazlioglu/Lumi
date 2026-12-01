@@ -23,7 +23,14 @@ public final class FakeRemoteService: RemoteServicing {
         currentConfig = config
     }
 
-    public func regenerateToken() async {}
+    /// Kaç kez yenilendi; her yenileme token'ı değiştirir (onay testleri
+    /// yenilemenin gerçekten koştuğunu store'un config'inden okur).
+    public private(set) var regenerateTokenCallCount = 0
+
+    public func regenerateToken() async {
+        regenerateTokenCallCount += 1
+        currentConfig.token = "regenerated-token-\(regenerateTokenCallCount)"
+    }
     public func start() async {}
     public func stop() {}
     public func events() -> AsyncStream<RemoteEvent> { broadcaster.stream() }

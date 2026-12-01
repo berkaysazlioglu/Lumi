@@ -266,28 +266,25 @@ public struct ProjectsPanel: View {
         let actionFocusPrefix = project.path + "#"
         let showsActions = isHovering || focusedProjectAction?.hasPrefix(actionFocusPrefix) == true
         return HStack(spacing: Theme.Spacing.sm) {
-            Button {
-                toggleProject(project)
-            } label: {
-                HStack(spacing: Theme.Spacing.sm) {
-                    ProjectIconView(
-                        icon: shell.settings.current.appearance(ofProject: project.path).resolvedIcon,
-                        size: .body, color: Theme.accentPrimary
-                    )
-                    Text(project.name)
-                        .font(Theme.Typography.mono(.body, weight: .semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if let color = shell.settings.current.appearance(ofProject: project.path).color {
-                        ProjectColorDot(color: Theme.projectColor(color))
-                    }
-                    Spacer(minLength: 0)
+            // Düğme değil: `Button` fareyi izleyip başlığın sürüklenmesini
+            // engelliyordu (`sidebarRowAction`).
+            HStack(spacing: Theme.Spacing.sm) {
+                ProjectIconView(
+                    icon: shell.settings.current.appearance(ofProject: project.path).resolvedIcon,
+                    size: .body, color: Theme.accentPrimary
+                )
+                Text(project.name)
+                    .font(Theme.Typography.mono(.body, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let color = shell.settings.current.appearance(ofProject: project.path).color {
+                    ProjectColorDot(color: Theme.projectColor(color))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sidebarRowAction { toggleProject(project) }
             .accessibilityLabel("Toggle workspaces for \(project.name)")
             HStack(spacing: Theme.Spacing.xxs) {
                 IconButton(

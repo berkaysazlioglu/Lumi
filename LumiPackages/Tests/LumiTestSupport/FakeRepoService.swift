@@ -22,6 +22,7 @@ public actor FakeRepoService: RepoServicing {
     private var fileTrees: [String: [FileTreeNode]] = [:]
     private var projectCapabilities: [String: ProjectCapabilities] = [:]
     private var defaultFileTree: [FileTreeNode] = []
+    private var fileTreeDelays: [Duration] = []
 
     // MARK: Çağrı kaydı
     public private(set) var reposCallCount = 0
@@ -29,6 +30,9 @@ public actor FakeRepoService: RepoServicing {
     public private(set) var fileTreeCalls: [String] = []
     public private(set) var watchCalls: [String] = []
     public private(set) var unwatchCalls: [String] = []
+    /// O an açık izleyiciler — gerçek servisin yol sözlüğü gibi çağrı
+    /// SIRASIYLA güncellenir (unwatch'tan sonra koşan watch izleyiciyi açık bırakır).
+    public private(set) var liveWatchers: Set<String> = []
 
     public init() {}
     public init(repos: [Repo]) { self.reposToReturn = repos }
@@ -58,6 +62,11 @@ public actor FakeRepoService: RepoServicing {
         defaultFileTree = nodes
     }
 
+    /// Sıradaki taramaların gecikmeleri (yarış testleri): her tarama baştan birini tüketir.
+    public func setFileTreeDelays(_ delays: [Duration]) {
+        fileTreeDelays = delays
+    }
+
     /// Store'lara repo event'i sürer (ör. `.fileTreeChanged`).
     public nonisolated func emit(_ event: RepoEvent) {
         broadcaster.send(event)
@@ -76,15 +85,20 @@ public actor FakeRepoService: RepoServicing {
 
     public func fileTree(repoPath: String) async -> [FileTreeNode] {
         fileTreeCalls.append(repoPath)
+        if !fileTreeDelays.isEmpty {
+            try? await Task.sleep(for: fileTreeDelays.removeFirst())
+        }
         return fileTrees[repoPath] ?? defaultFileTree
     }
 
     public func watchFileTree(repoPath: String) async {
         watchCalls.append(repoPath)
+        liveWatchers.insert(repoPath)
     }
 
     public func unwatchFileTree(repoPath: String) async {
         unwatchCalls.append(repoPath)
+        liveWatchers.remove(repoPath)
     }
 
     /// Bir tüketici `events()` çağırana kadar `emit` edilen event'ler düşer.

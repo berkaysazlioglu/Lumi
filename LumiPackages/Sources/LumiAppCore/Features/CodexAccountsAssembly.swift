@@ -31,6 +31,8 @@ final class CodexAccountsAssembly: FeatureAssembly, ShellContributing {
     func registerShellItems(into registries: ShellRegistries) {
         registries.overlays.register(OverlayDescriptor(
             id: .removeCodexAccountDialog,
+            // Settings ▸ Accounts'tan açılır: Settings'in üstünde çizilir.
+            layer: .dialog,
             isPresented: { $0.dialogs.removeCodexAccountDialog != nil },
             makeView: { AnyView(RemoveCodexAccountDialogOverlay()) }
         ))
