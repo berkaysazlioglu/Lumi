@@ -19,6 +19,8 @@ public struct ProjectsPanel: View {
     /// Proje seçici popover'ının hangi butona tutunduğu: ikisi aynı dialog
     /// durumunu paylaşır, aynı anda iki popover açılmasın.
     @State private var selectorAnchor = SelectorAnchor.header
+    /// Karar 162: proje sırasının sürükleme oturumu (sol üst bölümle ortak bileşen).
+    @State private var reorder = SidebarReorderController(scope: "projects")
 
     private enum SelectorAnchor { case header, startButton }
 
@@ -51,34 +53,70 @@ public struct ProjectsPanel: View {
     }
 
     private var projectList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                if filteredProjects.isEmpty, !searchText.isEmpty {
-                    emptyState
-                }
-                ForEach(filteredProjects) { project in
-                    VStack(alignment: .leading, spacing: 0) {
-                        projectRow(project)
-                        if isExpanded(project) {
-                            CheckoutRow(checkout: .original(project))
-                            ForEach(shell.workspaces.workspaces(for: project.path)) { workspace in
-                                if shell.workspaces.lastCreated?.path != workspace.path || !operationBelongs(to: project) {
-                                    CheckoutRow(checkout: .workspace(workspace))
-                                }
-                            }
-                            if operationBelongs(to: project) { WorkspaceOperationRow() }
-                            HiddenWorktreesRow(projectPath: project.path)
-                        }
+        let projects = filteredProjects
+        let order = projects.map(\.path)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                    if projects.isEmpty, !searchText.isEmpty {
+                        emptyState
                     }
-                    .padding(.bottom, Theme.Spacing.xs)
+                    ForEach(projects) { project in
+                        projectGroup(project)
+                    }
+                    // Karar 108: projesiz terminaller en altta; proje değildir,
+                    // ⌃1–9 indekslemesine girmez.
+                    OtherTerminalsSection(searchText: searchText)
                 }
-                // Karar 108: projesiz terminaller en altta; proje değildir,
-                // ⌃1–9 indekslemesine girmez.
-                OtherTerminalsSection(searchText: searchText)
+                // Sıra değişince (sürükle-bırak ya da telefondan) gruplar kayarak yer değiştirir.
+                .animation(Theme.Motion.standardEase, value: order)
+            }
+            .sidebarReorderContainer(reorder, order: order) { path, target in
+                Task { await shell.workspaces.moveProject(path, onto: target) }
+            } onScroll: { step in
+                withAnimation(Theme.Motion.quickEase) {
+                    proxy.scrollTo(step.id, anchor: step.edge == .top ? .top : .bottom)
+                }
             }
         }
         // Karar 126: kaymış satıra inen ışık listenin kenarında kalır.
         .flightAnchor(.projectsViewport)
+    }
+
+    /// Proje grubu: başlık + açıksa checkout'lar. Sıralamada grubun tamamı tek
+    /// satırdır (karar 162); tutamaç başlıktır.
+    private func projectGroup(_ project: Repo) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            projectRow(project)
+            if isExpanded(project) {
+                CheckoutRow(checkout: .original(project))
+                ForEach(shell.workspaces.workspaces(for: project.path)) { workspace in
+                    if shell.workspaces.lastCreated?.path != workspace.path || !operationBelongs(to: project) {
+                        CheckoutRow(checkout: .workspace(workspace))
+                    }
+                }
+                if operationBelongs(to: project) { WorkspaceOperationRow() }
+                HiddenWorktreesRow(projectPath: project.path)
+            }
+        }
+        .padding(.bottom, Theme.Spacing.xs)
+        .sidebarReorderFrame(project.path)
+    }
+
+    /// Aramada kapalıdır (karar 132 paritesi): süzülmüş liste gerçek komşuları
+    /// gizler, bırakılan yer kullanıcının gördüğü yer olmazdı.
+    private var isReorderEnabled: Bool {
+        searchQuery.isEmpty && shell.workspaces.addedProjects.count > 1
+    }
+
+    private func dragPreview(_ project: Repo) -> some View {
+        let appearance = shell.settings.current.appearance(ofProject: project.path)
+        return SidebarDragPreview(title: project.name) {
+            ProjectIconView(icon: appearance.resolvedIcon, size: .body, color: Theme.accentPrimary)
+            if let color = appearance.color {
+                ProjectColorDot(color: Theme.projectColor(color))
+            }
+        }
     }
 
     // MARK: - Üst şerit
@@ -158,8 +196,12 @@ public struct ProjectsPanel: View {
 
     // MARK: - Türevler
 
+    private var searchQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     private var filteredProjects: [Repo] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = searchQuery
         let projects = shell.workspaces.addedProjects
         guard !query.isEmpty else { return projects }
         return projects.filter { project in
@@ -307,6 +349,8 @@ public struct ProjectsPanel: View {
         .padding(.horizontal, Theme.Spacing.xs)
         .padding(.vertical, Theme.Spacing.xxs)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+        // Karar 162: başlık tutulup sürüklenince proje yeniden sıralanır.
+        .sidebarReorderHandle(project.path, isEnabled: isReorderEnabled) { dragPreview(project) }
     }
 
     /// Karar 150: daraltma durumu `LayoutStore`'da tutulur ve `ui-state`'e iner.

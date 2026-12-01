@@ -46,9 +46,10 @@ public final class ProjectWorkspaceStore {
     private var libraryWarning: String?
     private var saveWarning: String?
     @ObservationIgnored private let service: any WorkspaceServicing
-    @ObservationIgnored private let config: any ConfigServicing
+    /// `internal`: sıralama uzantısı (`ProjectWorkspaceStore+Order`) da yazar.
+    @ObservationIgnored let config: any ConfigServicing
     @ObservationIgnored private let repos: RepoStore
-    @ObservationIgnored private let toasts: ToastStore
+    @ObservationIgnored let toasts: ToastStore
     @ObservationIgnored private var inspectionGeneration = 0
     @ObservationIgnored private var branchGeneration = 0
     @ObservationIgnored private var catalogGeneration = 0
