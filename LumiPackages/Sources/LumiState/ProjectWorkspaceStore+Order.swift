@@ -1,7 +1,7 @@
 import Foundation
 import LumiKit
 
-/// Projects sırası (karar 162): Mac'te sürükle-bırak, telefonda `reorder_projects`
+/// Projects sırası (karar 163): Mac'te sürükle-bırak, telefonda `reorder_projects`
 /// (karar 132) — ikisi de `sidebarProjectPaths`'i aynı kuralla yazar.
 extension ProjectWorkspaceStore {
     /// `path` projesi görünen sırada `target`'ın yerine geçer (aşağı taşınınca

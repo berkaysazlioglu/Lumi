@@ -3,7 +3,7 @@ import LumiKit
 import Testing
 @testable import LumiRemote
 
-/// Karar 162: Mac'te sürükle-bırakla değişen proje sırası telefona yeni bir
+/// Karar 163: Mac'te sürükle-bırakla değişen proje sırası telefona yeni bir
 /// `projects` anlık görüntüsüyle iner (yalnız sıra değişse de).
 @MainActor
 struct ProjectReorderBroadcastTests {

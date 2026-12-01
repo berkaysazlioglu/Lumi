@@ -19,7 +19,7 @@ public struct ProjectsPanel: View {
     /// Proje seçici popover'ının hangi butona tutunduğu: ikisi aynı dialog
     /// durumunu paylaşır, aynı anda iki popover açılmasın.
     @State private var selectorAnchor = SelectorAnchor.header
-    /// Karar 162: proje sırasının sürükleme oturumu (sol üst bölümle ortak bileşen).
+    /// Karar 163: proje sırasının sürükleme oturumu (sol üst bölümle ortak bileşen).
     @State private var reorder = SidebarReorderController(scope: "projects")
 
     private enum SelectorAnchor { case header, startButton }
@@ -85,7 +85,7 @@ public struct ProjectsPanel: View {
     }
 
     /// Proje grubu: başlık + açıksa checkout'lar. Sıralamada grubun tamamı tek
-    /// satırdır (karar 162); tutamaç başlıktır.
+    /// satırdır (karar 163); tutamaç başlıktır.
     private func projectGroup(_ project: Repo) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             projectRow(project)
@@ -324,7 +324,7 @@ public struct ProjectsPanel: View {
         // sürüklenebilir) olduğu imleç gelince belli olur.
         .background(isHovering ? Theme.bgElevated : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-        // Karar 162: başlık tutulup sürüklenince proje yeniden sıralanır.
+        // Karar 163: başlık tutulup sürüklenince proje yeniden sıralanır.
         .sidebarReorderHandle(project.path, isEnabled: isReorderEnabled) { dragPreview(project) }
     }
 

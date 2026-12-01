@@ -37,7 +37,7 @@ extension ProjectsPanel {
         ]
     }
 
-    /// Karar 162: sürükle-bırakın klavye / VoiceOver karşılığı — menüye `⋯`
+    /// Karar 163: sürükle-bırakın klavye / VoiceOver karşılığı — menüye `⋯`
     /// butonundan da ulaşılır. Tek proje varken (ya da proje listede değilken)
     /// yoktur. Hedefler sürüklemenin "üstüne bırakma" kuralıyla aynıdır.
     static func moveItems(_ project: Repo, shell: ShellContext) -> [PopoverMenu.Item] {

@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Sol paneldeki sürükle-bırak sıralamasının saf hesabı — Projects (karar 162)
+/// Sol paneldeki sürükle-bırak sıralamasının saf hesabı — Projects (karar 163)
 /// ve sol üst bölüm (karar 151) aynı kuralı kullanır.
 ///
 /// Satırların arasında `0…n` yuva vardır: `k`. yuva `k`. satırın hemen üstü,

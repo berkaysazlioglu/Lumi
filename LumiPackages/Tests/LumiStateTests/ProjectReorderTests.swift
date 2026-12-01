@@ -4,7 +4,7 @@ import LumiTestSupport
 import XCTest
 @testable import LumiState
 
-/// Karar 162: Projects panelinde sürükle-bırakla proje sıralama — telefonun
+/// Karar 163: Projects panelinde sürükle-bırakla proje sıralama — telefonun
 /// `reorder_projects` kuralıyla (karar 132) aynı yazım, ⌃1–⌃9 yeni sırayı izler.
 @MainActor
 final class ProjectReorderTests: XCTestCase {

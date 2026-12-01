@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Sol üst bölümün satırlarını sürükle-bırakla sıralar (karar 151).
 ///
-/// Projects paneliyle aynı bileşen (`SidebarReorderController`, karar 162):
+/// Projects paneliyle aynı bileşen (`SidebarReorderController`, karar 163):
 /// satır tutulup sürüklenir, bırakılacak yer satırların arasında accent bir
 /// çizgiyle gösterilir, sıra değişince satırlar animasyonla yer değiştirir.
 /// Yük bölüme özel bir türdür — Projects'e, terminale ya da başka bir

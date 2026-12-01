@@ -5,7 +5,7 @@ import LumiTestSupport
 import XCTest
 @testable import LumiUI
 
-/// Karar 162: proje menüsündeki `Move` alt menüsü — sürükle-bırakın klavye /
+/// Karar 163: proje menüsündeki `Move` alt menüsü — sürükle-bırakın klavye /
 /// VoiceOver karşılığı; uçlardaki eylemler kapalıdır.
 @MainActor
 final class ProjectMoveMenuTests: XCTestCase {

@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Sol panelde sıralanabilir bir listenin sürükleme oturumu — Projects
-/// (karar 162) ve sol üst bölüm (karar 151) aynı bileşeni kullanır.
+/// (karar 163) ve sol üst bölüm (karar 151) aynı bileşeni kullanır.
 ///
 /// Sürükleme sistemin sürükle-bırakıdır (`onDrag` / `onDrop`): satırdaki
 /// butonlarla çakışmaz — tık ve sağ tık olduğu gibi çalışır, sürükleme ancak
