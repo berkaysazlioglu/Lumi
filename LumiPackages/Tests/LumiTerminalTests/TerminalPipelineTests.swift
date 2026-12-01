@@ -5,33 +5,26 @@ import XCTest
 
 /// Exit-cleanup sırası (design/01 §6) ve pipeline orkestrasyonu.
 /// Pipeline io queue'ya confine'dır; testler tek thread'den sürdüğü için
-/// sözleşme ihlal edilmez. Zamanlayıcılar enjekte edilir → gerçek 16 ms / 3 sn
-/// beklenmez, sıralama ve "resetlenmez" kuralları deterministik doğrulanır.
+/// sözleşme ihlal edilmez. Zamanlayıcılar enjekte edilir → gerçek 16 ms
+/// beklenmez, sıralama kuralları deterministik doğrulanır.
 final class TerminalPipelineTests: XCTestCase {
     private func makePipeline() -> (TerminalPipeline, DispatchQueue) {
         let queue = DispatchQueue(label: "lumi.test.pipeline.\(UUID().uuidString)")
         return (TerminalPipeline(queue: queue), queue)
     }
 
-    /// Enjekte edilmiş zamanlayıcılarla kurulum: coalescer ve silence timer ayrı
-    /// sahte scheduler'lara bağlanır (hangi timer'ın dokunulduğu karışmasın).
+    /// Enjekte edilmiş coalescer zamanlayıcısıyla kurulum.
     private func makeInstrumentedPipeline(
         flow: FlowController = FlowController()
-    ) -> (
-        pipeline: TerminalPipeline,
-        coalescerScheduler: TestScheduler,
-        silenceScheduler: TestScheduler
-    ) {
+    ) -> (pipeline: TerminalPipeline, coalescerScheduler: TestScheduler) {
         let queue = DispatchQueue(label: "lumi.test.pipeline.\(UUID().uuidString)")
         let coalescerScheduler = TestScheduler()
-        let silenceScheduler = TestScheduler()
         let pipeline = TerminalPipeline(
             queue: queue,
             flow: flow,
-            coalescerScheduler: coalescerScheduler,
-            silenceScheduler: silenceScheduler
+            coalescerScheduler: coalescerScheduler
         )
-        return (pipeline, coalescerScheduler, silenceScheduler)
+        return (pipeline, coalescerScheduler)
     }
 
     /// OSC 0 title'ı ile working'e geçen terminal, sıfır olmayan exit kodunda
@@ -76,7 +69,7 @@ final class TerminalPipelineTests: XCTestCase {
 
     /// Karar 149: kitty dosya aktarımı yayılır; emülatöre giden baytlar aynen kalır.
     func testKittyFileTransferIsReportedAndStillDeliveredToTheEmulator() {
-        let (pipeline, coalescerScheduler, _) = makeInstrumentedPipeline()
+        let (pipeline, coalescerScheduler) = makeInstrumentedPipeline()
         let files = Recorder<KittyImageFile>()
         let batches = Recorder<Data>()
         pipeline.onKittyImageFile = { files.append($0) }
@@ -98,7 +91,7 @@ final class TerminalPipelineTests: XCTestCase {
     /// ayrı bir zamanlayıcı turunda olur.
     func testStatusAndTitleAreEmittedBeforeEmulatorDelivery() {
         // Arrange
-        let (pipeline, coalescerScheduler, _) = makeInstrumentedPipeline()
+        let (pipeline, coalescerScheduler) = makeInstrumentedPipeline()
         let order = Recorder<String>()
         pipeline.onStatusChange = { _ in order.append("status") }
         pipeline.onDisplayTitle = { _ in order.append("title") }
@@ -117,7 +110,7 @@ final class TerminalPipelineTests: XCTestCase {
     /// Chunk sınırında bölünmüş çok-byte karakter de bozulmadan birleşmeli.
     func testCoalescerReceivesRawBytesEvenWhenSplitMidCharacter() {
         // Arrange — ✳ (U+2733) 3 byte; ikinci byte'ta bölünür
-        let (pipeline, coalescerScheduler, _) = makeInstrumentedPipeline()
+        let (pipeline, coalescerScheduler) = makeInstrumentedPipeline()
         let batches = Recorder<Data>()
         pipeline.onFlushBatch = { batches.append($0) }
         let full = Data("\u{1B}]0;\u{2733} idle\u{07}".utf8)
@@ -132,94 +125,60 @@ final class TerminalPipelineTests: XCTestCase {
         XCTAssertEqual(batches.values, [full])
     }
 
-    // MARK: - Codex sessizlik zamanlayıcısı
+    // MARK: - Codex: durum yalnız hook'tan (karar 176)
 
-    func testCodexOutputTouchesSilenceTimerAndSilenceDropsStatusToWaiting() {
-        // Arrange — hint output'tan çıkarılır
-        let (pipeline, _, silenceScheduler) = makeInstrumentedPipeline()
+    /// Boş bir Codex chat'i hook almaz (`SessionStart` ilk turn'e ertelenir);
+    /// TUI'nin çizimi, başlığı ve OSC 9'u durumu sürmez — kart `idle` kalır.
+    func testCodexOutputTitleAndTurnNoticeNeverDriveStatus() {
+        // Arrange
+        let (pipeline, _) = makeInstrumentedPipeline()
+        let statuses = Recorder<TerminalStatus>()
+        let titles = Recorder<String>()
+        pipeline.onStatusChange = { statuses.append($0) }
+        pipeline.onDisplayTitle = { titles.append($0) }
 
-        // Act
-        _ = pipeline.processOutput(Data("OpenAI Codex v0.1\n".utf8))
-
-        // Assert — aktivite: working + timer kuruldu
-        XCTAssertEqual(pipeline.currentHint, .codex)
-        XCTAssertEqual(pipeline.statusMachine.status, .working)
-        XCTAssertEqual(silenceScheduler.scheduleCount, 1)
-        XCTAssertEqual(silenceScheduler.lastInterval, CodexSilenceTimer.defaultInterval)
-
-        // Act — 3 sn sessizlik
-        silenceScheduler.fire()
-
-        // Assert — odaklı değil → waitingUnseen
-        XCTAssertEqual(pipeline.statusMachine.status, .waitingUnseen)
-    }
-
-    /// TerminalPipeline ~62: turn-complete GÖRÜLEN chunk'ta silence timer
-    /// resetlenmez ve aktivite işlenmez — aksi halde "bitti" sinyali aynı chunk
-    /// içinde anında geri alınırdı (status tekrar working'e sıçrardı).
-    func testTurnCompleteChunkNeitherRestartsSilenceTimerNorReassertsWorking() {
-        // Arrange — codex hint'i + çalışır durum
-        let (pipeline, _, silenceScheduler) = makeInstrumentedPipeline()
-        _ = pipeline.processOutput(Data("OpenAI Codex ready\n".utf8))
-        XCTAssertEqual(pipeline.statusMachine.status, .working)
-        let schedulesBefore = silenceScheduler.scheduleCount
-
-        // Act — turn-complete bildirimi ve ardından gelen çıktı AYNI chunk'ta
-        _ = pipeline.processOutput(Data("\u{1B}]9;Turn complete\u{07}trailing output\n".utf8))
-
-        // Assert — timer yeniden kurulmadı, iptal edildi; status waiting'de kaldı
-        XCTAssertEqual(silenceScheduler.scheduleCount, schedulesBefore, "turn-complete chunk'ı timer'ı resetledi")
-        XCTAssertGreaterThan(silenceScheduler.cancelCount, 0, "turn-complete timer'ı iptal etmedi")
-        XCTAssertFalse(silenceScheduler.isScheduled)
-        XCTAssertEqual(pipeline.statusMachine.status, .waitingUnseen)
-    }
-
-    /// Turn-complete'ten SONRAKİ chunk normal işlenir (kural chunk-yereldir).
-    func testOutputAfterTurnCompleteChunkRestartsSilenceTimer() {
-        let (pipeline, _, silenceScheduler) = makeInstrumentedPipeline()
-        _ = pipeline.processOutput(Data("OpenAI Codex ready\n".utf8))
+        // Act — açılış çizimi, spinner'lı başlık, yeniden çizim, turn bildirimi
+        _ = pipeline.processOutput(Data("OpenAI Codex v0.172\n".utf8))
+        _ = pipeline.processOutput(Data("\u{1B}]0;\u{280B} lumi\u{07}".utf8))
+        _ = pipeline.processOutput(Data("\u{1B}[2J redraw\n".utf8))
         _ = pipeline.processOutput(Data("\u{1B}]9;Turn complete\u{07}".utf8))
-        let schedulesBefore = silenceScheduler.scheduleCount
 
-        _ = pipeline.processOutput(Data("new work\n".utf8))
-
-        XCTAssertEqual(silenceScheduler.scheduleCount, schedulesBefore + 1)
-        XCTAssertEqual(pipeline.statusMachine.status, .working)
+        // Assert — kimlik ve başlık akar, durum hiç değişmez
+        XCTAssertEqual(pipeline.currentHint, .codex)
+        XCTAssertEqual(titles.values, ["lumi"])
+        XCTAssertEqual(pipeline.statusMachine.status, .idle)
+        XCTAssertTrue(statuses.values.isEmpty, "Codex sezgisi durumu sürdü: \(statuses.values)")
     }
 
-    /// `applyHint(.codex)` OSC 9 üzerinden gelir: hint codex'e sabitlenir ve
-    /// aynı yolda timer iptal edilir.
+    /// OSC 9 turn bildirimi yalnız kimlik kanıtıdır.
     func testOSCTurnCompleteAppliesCodexHint() {
-        let (pipeline, _, silenceScheduler) = makeInstrumentedPipeline()
+        let (pipeline, _) = makeInstrumentedPipeline()
 
         _ = pipeline.processOutput(Data("\u{1B}]9;task finished\u{07}".utf8))
 
         XCTAssertEqual(pipeline.currentHint, .codex)
-        XCTAssertEqual(silenceScheduler.cancelCount, 1)
+        XCTAssertEqual(pipeline.statusMachine.status, .idle)
     }
 
-    /// Hint claude'a dönerse timer iptal edilir (Claude tamamen title-tabanlıdır).
-    func testClaudeHintCancelsSilenceTimer() {
-        // Arrange — önce codex, timer kurulu
-        let (pipeline, _, silenceScheduler) = makeInstrumentedPipeline()
+    /// Aynı terminalde Claude başlığı codex hint'ini ezer ve başlık sezgisi
+    /// yeniden durumu sürer.
+    func testClaudeTitleTakesOverFromCodexHint() {
+        let (pipeline, _) = makeInstrumentedPipeline()
         _ = pipeline.processOutput(Data("OpenAI Codex ready\n".utf8))
-        XCTAssertTrue(silenceScheduler.isScheduled)
+        XCTAssertEqual(pipeline.currentHint, .codex)
 
-        // Act — ✳ prefix'li title claude hint'i taşır
-        _ = pipeline.processOutput(Data("\u{1B}]0;\u{2733} idle\u{07}".utf8))
+        _ = pipeline.processOutput(Data("\u{1B}]0;\u{2733} Claude Code\u{07}".utf8))
+        _ = pipeline.processOutput(Data("\u{1B}]0;\u{2810} Claude Code\u{07}".utf8))
 
-        // Assert — asimetri: hint codex'ten düşmez, ama title claude hint'i
-        // OSC yoluyla geldiğinde applyOSCHint onu ezer ve timer iptal edilir
         XCTAssertEqual(pipeline.currentHint, .claude)
-        XCTAssertFalse(silenceScheduler.isScheduled)
-        XCTAssertGreaterThan(silenceScheduler.cancelCount, 0)
+        XCTAssertEqual(pipeline.statusMachine.status, .working)
     }
 
     // MARK: - OSC → status / karar bekliyor
 
     func testOSCTitleDrivesDisplayTitleAndWorkingStatus() {
         // Arrange
-        let (pipeline, _, _) = makeInstrumentedPipeline()
+        let (pipeline, _) = makeInstrumentedPipeline()
         let titles = Recorder<String>()
         let statuses = Recorder<TerminalStatus>()
         pipeline.onDisplayTitle = { titles.append($0) }
@@ -236,7 +195,7 @@ final class TerminalPipelineTests: XCTestCase {
 
     func testPermissionRequestRaisesAwaitingDecisionWithoutTouchingStatus() {
         // Arrange
-        let (pipeline, _, _) = makeInstrumentedPipeline()
+        let (pipeline, _) = makeInstrumentedPipeline()
         let decisions = Recorder<Bool>()
         let statuses = Recorder<TerminalStatus>()
         pipeline.onAwaitingDecisionChange = { decisions.append($0) }
@@ -262,7 +221,7 @@ final class TerminalPipelineTests: XCTestCase {
 
     func testProcessInputStripsFocusEventsAndInfersHint() {
         // Arrange
-        let (pipeline, _, _) = makeInstrumentedPipeline()
+        let (pipeline, _) = makeInstrumentedPipeline()
 
         // Act — mode 1004 focus event'i tek başına yazılırsa hiçbir şey kalmaz
         let focusOnly = pipeline.processInput(Data("\u{1B}[I".utf8))
@@ -274,23 +233,19 @@ final class TerminalPipelineTests: XCTestCase {
         XCTAssertEqual(pipeline.currentHint, .codex)
     }
 
-    func testCarriageReturnWithCodexHintMarksWorking() {
-        // Arrange — codex hint'i + waiting durumu
-        let (pipeline, _, silenceScheduler) = makeInstrumentedPipeline()
+    func testCarriageReturnWithCodexHintDoesNotForceWorking() {
+        // Karar 176: Enter "çalışmaya başladı" sayılmaz — Codex hook'u söyler.
+        let (pipeline, _) = makeInstrumentedPipeline()
         _ = pipeline.processOutput(Data("OpenAI Codex ready\n".utf8))
-        silenceScheduler.fire()
-        XCTAssertEqual(pipeline.statusMachine.status, .waitingUnseen)
 
-        // Act — kullanıcı Enter'a bastı
         _ = pipeline.processInput(Data("go\r".utf8))
 
-        // Assert — codex heuristiği: Enter = çalışmaya başladı
-        XCTAssertEqual(pipeline.statusMachine.status, .working)
+        XCTAssertEqual(pipeline.statusMachine.status, .idle)
     }
 
     func testCarriageReturnWithoutCodexHintDoesNotForceWorking() {
         // Claude tarafında status yalnız title'dan sürülür (asimetri).
-        let (pipeline, _, _) = makeInstrumentedPipeline()
+        let (pipeline, _) = makeInstrumentedPipeline()
         _ = pipeline.processOutput(Data("\u{1B}]0;\u{2733} idle\u{07}".utf8))
         let statusBefore = pipeline.statusMachine.status
 
@@ -304,7 +259,7 @@ final class TerminalPipelineTests: XCTestCase {
     func testProcessOutputReturnsSuspendAtHighWatermark() {
         // Arrange — küçük watermark'larla aynı muhasebe
         let flow = FlowController(highWatermark: 128, lowWatermark: 32)
-        let (pipeline, _, _) = makeInstrumentedPipeline(flow: flow)
+        let (pipeline, _) = makeInstrumentedPipeline(flow: flow)
 
         // Assert — produce ham byte sayar
         XCTAssertEqual(pipeline.processOutput(Data(repeating: 0x61, count: 64)), .proceed)
@@ -316,7 +271,7 @@ final class TerminalPipelineTests: XCTestCase {
     /// karar sinyali sıfırlanır + coalescer'da bekleyen byte'lar boşaltılır.
     func testPrepareForExitFlushesCoalescerAndCancelsTimer() {
         // Arrange
-        let (pipeline, coalescerScheduler, silenceScheduler) = makeInstrumentedPipeline()
+        let (pipeline, coalescerScheduler) = makeInstrumentedPipeline()
         let batches = Recorder<Data>()
         let decisions = Recorder<Bool>()
         pipeline.onFlushBatch = { batches.append($0) }
@@ -334,7 +289,6 @@ final class TerminalPipelineTests: XCTestCase {
             Data("OpenAI Codex\u{1B}]9;needs your permission\u{07}".utf8)
         )
         XCTAssertFalse(coalescerScheduler.isScheduled)
-        XCTAssertFalse(silenceScheduler.isScheduled)
         XCTAssertEqual(decisions.values, [true, false])
     }
 
@@ -383,7 +337,6 @@ final class TerminalPipelineTests: XCTestCase {
             queue: queue,
             flow: flow,
             coalescerScheduler: TestScheduler(),
-            silenceScheduler: TestScheduler(),
             watchdogHeartbeat: heartbeat,
             clock: clock
         )
@@ -409,7 +362,6 @@ final class TerminalPipelineTests: XCTestCase {
         let pipeline = TerminalPipeline(
             queue: queue,
             coalescerScheduler: TestScheduler(),
-            silenceScheduler: TestScheduler(),
             watchdogHeartbeat: heartbeat
         )
         XCTAssertTrue(heartbeat.isRunning, "watchdog init'te başlamalı")

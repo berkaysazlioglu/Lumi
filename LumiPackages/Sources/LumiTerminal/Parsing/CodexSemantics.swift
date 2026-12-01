@@ -1,5 +1,6 @@
 /// Codex'e özgü OSC 9 semantiği: turn/task tamamlanma ve idle kalıpları.
-/// Codex title yaymadığından bu semantik 0/2'ye dokunmaz.
+/// Yalnız sağlayıcı kimliğini (hint) besler — Codex'in durumu hook'lardan
+/// gelir (karar 176); bu bildirim durum makinesine dokunmaz.
 struct CodexSemantics: OSCSemantics {
     private static let turnComplete =
         CachedRegex("\\b(turn|task)\\s+(complete|completed|done|finished)\\b")

@@ -2,6 +2,8 @@ import LumiKit
 
 /// 6 durumlu, provider-agnostic terminal durum makinesi (birebir port).
 /// Saf mantıktır; io queue'ya confine edilerek kullanılır, kendi senkronizasyonu yoktur.
+/// Girdileri hook etkileri ve (hook'suz Claude'da) OSC başlığıdır; Codex'in
+/// çıktı sessizliği / Enter sezgileri karar 176 ile kalktı.
 final class StatusStateMachine {
     private(set) var status: TerminalStatus = .idle
     private var focused = false
@@ -19,23 +21,6 @@ final class StatusStateMachine {
             guard status == .working else { return }
             transition(to: isEffectivelyFocused ? .waitingFocused : .waitingUnseen)
         }
-    }
-
-    /// Codex fallback: hint codex iken her output chunk'ında çağrılır.
-    func onOutputActivity() {
-        transition(to: .working)
-    }
-
-    /// Codex fallback: 3 sn output sessizliği.
-    func onOutputSilence() {
-        guard status == .working else { return }
-        transition(to: isEffectivelyFocused ? .waitingFocused : .waitingUnseen)
-    }
-
-    /// Codex: Enter basıldı → "çalışmaya başladı" varsayımı (idle/error hariç).
-    func onUserInput() {
-        guard status != .idle, status != .error else { return }
-        transition(to: .working)
     }
 
     func onFocus() {
