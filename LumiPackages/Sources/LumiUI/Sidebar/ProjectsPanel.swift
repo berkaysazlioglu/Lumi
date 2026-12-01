@@ -37,7 +37,10 @@ public struct ProjectsPanel: View {
             }
             .padding(.bottom, isSearchVisible ? Theme.Spacing.sm : Theme.Spacing.xs)
             if isSearchVisible {
-                LumiTextInput(text: $searchText, placeholder: "Search projects and workspaces")
+                // Büyüteç alanı açınca odak doğrudan alandadır; Esc aramayı
+                // temizleyip kapatır (eskiden önce alana tıklamak gerekiyordu).
+                LumiTextInput(text: $searchText, placeholder: "Search projects and workspaces", autofocus: true)
+                    .onExitCommand(perform: closeSearch)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                     .padding(.bottom, Theme.Spacing.sm)
             }
@@ -126,9 +129,13 @@ public struct ProjectsPanel: View {
             systemName: isSearchVisible ? "xmark" : "magnifyingglass",
             label: isSearchVisible ? "Close project search" : "Search projects"
         ) {
-            isSearchVisible.toggle()
-            if !isSearchVisible { searchText = "" }
+            if isSearchVisible { closeSearch() } else { isSearchVisible = true }
         }
+    }
+
+    private func closeSearch() {
+        searchText = ""
+        isSearchVisible = false
     }
 
     private var addProjectButton: some View {
@@ -258,38 +265,6 @@ public struct ProjectsPanel: View {
         Self.projectMenuItems(project, shell: shell, isOperationRunning: operationBelongs(to: project))
     }
 
-    /// Proje satırının sağ tık menüsü — view'dan bağımsız kurulur ki
-    /// kompozisyonu test edilebilsin (karar 120: `Appearance…`).
-    static func projectMenuItems(_ project: Repo, shell: ShellContext, isOperationRunning: Bool) -> [PopoverMenu.Item] {
-        [
-            .action("Create Workspace…", icon: "plus", isEnabled: !shell.workspaces.isCreating) {
-                shell.dialogs.present(.createWorkspace(projectPath: project.path))
-            },
-            .divider,
-            // Karar 120: renk + kök checkout ikonu/başlığı tek modalda.
-            .action("Appearance…", icon: "paintpalette") {
-                shell.dialogs.present(.projectAppearance(ProjectAppearanceDialogState(projectPath: project.path)))
-            },
-            .divider,
-            .action("Reveal in Finder", icon: "folder") { shell.actions.revealPath(project.path) },
-            .action("Copy Path", icon: "doc.on.doc") { Pasteboard.copy(project.path) },
-            .divider,
-            // Karar 158: projenin bütün checkout'larındaki terminaller, onayla.
-            .action(
-                "Close All Sessions", icon: "xmark.square", isDestructive: true,
-                isEnabled: !shell.projectTerminals(of: project.path).isEmpty
-            ) {
-                shell.requestCloseProjectSessions(project)
-            },
-            .action(
-                "Remove from Projects", icon: "trash", isDestructive: true,
-                isEnabled: !(shell.workspaces.isCreating && isOperationRunning)
-            ) {
-                shell.requestRemoveProject(project)
-            },
-        ]
-    }
-
     private func projectRowContent(_ project: Repo, isHovering: Bool) -> some View {
         let actionFocusPrefix = project.path + "#"
         let showsActions = isHovering || focusedProjectAction?.hasPrefix(actionFocusPrefix) == true
@@ -348,6 +323,9 @@ public struct ProjectsPanel: View {
         }
         .padding(.horizontal, Theme.Spacing.xs)
         .padding(.vertical, Theme.Spacing.xxs)
+        // Ajan satırlarıyla aynı hover zemini: satırın tıklanabilir (ve
+        // sürüklenebilir) olduğu imleç gelince belli olur.
+        .background(isHovering ? Theme.bgElevated : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
         // Karar 162: başlık tutulup sürüklenince proje yeniden sıralanır.
         .sidebarReorderHandle(project.path, isEnabled: isReorderEnabled) { dragPreview(project) }
@@ -356,15 +334,6 @@ public struct ProjectsPanel: View {
     /// Karar 150: daraltma durumu `LayoutStore`'da tutulur ve `ui-state`'e iner.
     private func toggleProject(_ project: Repo) {
         shell.layout.toggleSidebarProjectCollapsed(project.path)
-    }
-}
-
-/// Pano kopyası — tek yer (ExplorerRowView ile aynı çağrı).
-enum Pasteboard {
-    @MainActor
-    static func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
     }
 }
 

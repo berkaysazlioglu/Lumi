@@ -112,6 +112,7 @@ private struct LooseLocationRow: View {
                 .padding(.leading, Theme.Spacing.xl)
                 .padding(.trailing, Theme.Spacing.sm)
                 .padding(.vertical, Theme.Spacing.xs)
+                .background(isHovering ? Theme.bgElevated : Color.clear)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

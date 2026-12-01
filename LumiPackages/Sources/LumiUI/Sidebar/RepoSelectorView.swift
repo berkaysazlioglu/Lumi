@@ -14,6 +14,9 @@ struct RepoSelectorView: View {
 
     @State private var searchText = ""
     @State private var selectedIndex = 0
+    /// Son görülen imleç konumu (global) — hover'ın seçimi taşıması için
+    /// imlecin gerçekten hareket etmiş olması gerekir.
+    @State private var lastPointer: CGPoint?
     @FocusState private var isSearchFocused: Bool
 
     /// Dropdown'ın kendi geometrisi; ikisi de ölçek dışı ara değerler
@@ -58,7 +61,7 @@ struct RepoSelectorView: View {
                 .font(Theme.Typography.body)
                 .foregroundStyle(Theme.textMuted)
                 .accessibilityHidden(true)
-            TextField("Search repos...", text: $searchText)
+            TextField("Search repos…", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(Theme.Typography.baseMono)
                 .foregroundStyle(Theme.textPrimary)
@@ -148,6 +151,10 @@ struct RepoSelectorView: View {
         }
     }
 
+    /// Vurgu tektir: fare bir satıra gelince klavye seçimi oraya taşınır
+    /// (eskiden hover'lanan satır ile klavye seçimi aynı zeminle iki ayrı
+    /// satırı birden aydınlatıyordu). Yalnız imleç gerçekten hareket edince —
+    /// klavyeyle kayan liste duran imlecin altından geçerken seçimi geri almaz.
     private func repoRow(_ repo: Repo, flat: [Repo]) -> some View {
         RepoSelectorRow(
             repo: repo,
@@ -155,6 +162,11 @@ struct RepoSelectorView: View {
                 && flat[selectedIndex].path == repo.path
         ) {
             onSelect(repo)
+        }
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            guard case .active(let point) = phase, point != lastPointer else { return }
+            lastPointer = point
+            if let index = flat.firstIndex(where: { $0.path == repo.path }) { selectedIndex = index }
         }
         .id(repo.path)
     }
@@ -174,20 +186,18 @@ struct RepoSelectorView: View {
     }
 }
 
-/// v1 repo-dropdown__item: ikon + ad + git badge'i; hover/klavye seçimi
-/// elevated zemin. Hover state'i `HoverReader`'ın içindedir (Faz 7.2).
+/// v1 repo-dropdown__item: ikon + ad + git badge'i; seçili satır elevated
+/// zemin. Hover seçimi listede taşınır (`RepoSelectorView.repoRow`).
 private struct RepoSelectorRow: View {
     let repo: Repo
     let isSelected: Bool
     let onSelect: () -> Void
 
     var body: some View {
-        HoverReader { isHovering in
-            Button(action: onSelect) {
-                row(highlighted: isSelected || isHovering)
-            }
-            .buttonStyle(.plain)
+        Button(action: onSelect) {
+            row(highlighted: isSelected)
         }
+        .buttonStyle(.plain)
     }
 
     private func row(highlighted: Bool) -> some View {
