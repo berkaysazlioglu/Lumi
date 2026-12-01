@@ -35,9 +35,11 @@ struct LumiToggleSwitch: View {
         }
         .buttonStyle(.plain)
         .animation(Theme.Motion.standardEase, value: isOn)
-        .accessibilityLabel(label)
-        .accessibilityValue(isOn ? "on" : "off")
-        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+        // VoiceOver'a buton + "selected" olarak değil, native anahtar olarak
+        // görünür ("<label>, switch, on") ve aynı binding'i değiştirir.
+        .accessibilityRepresentation {
+            Toggle(label, isOn: $isOn)
+        }
     }
 }
 

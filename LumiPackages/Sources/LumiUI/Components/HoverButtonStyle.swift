@@ -28,6 +28,12 @@ struct HoverReader<Content: View>: View {
 /// kendisi hover'ı bilmez; renk kararı stile aittir. Hover'ı içerik şeklinde
 /// kullanması gereken (ör. kapanma butonunu yalnız hover'da gösteren) yerler
 /// `HoverReader`'a başvurur.
+///
+/// Pasif (`.disabled`) buton hover'da aydınlanmaz — pasif bir satırın
+/// tıklanabilir gibi parlaması yanıltıcıydı. Soluklaştırma stilin işi DEĞİLDİR:
+/// salt okunur değer gösteren menü butonları (Tasks rozetleri) pasifken de
+/// tam opak kalır; soluklaşması gereken bileşen (`IconButton`,
+/// `PopoverMenu` satırı) bunu `Theme.Interaction.disabledOpacity` ile yapar.
 struct HoverButtonStyle: ButtonStyle {
     var foreground: Color = Theme.textSecondary
     var hoverForeground: Color = Theme.textPrimary
@@ -35,7 +41,7 @@ struct HoverButtonStyle: ButtonStyle {
     var hoverBackground: Color = Theme.bgElevated
     var cornerRadius: CGFloat = Theme.Radius.md
     /// Basılıyken uygulanan soluklaşma (native `.plain` davranışına yakın).
-    var pressedOpacity: Double = 0.7
+    var pressedOpacity: Double = Theme.Interaction.pressedOpacity
 
     func makeBody(configuration: Configuration) -> some View {
         StyledLabel(
@@ -59,11 +65,13 @@ struct HoverButtonStyle: ButtonStyle {
         let pressedOpacity: Double
 
         @State private var isHovering = false
+        @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
+            let isHighlighted = isHovering && isEnabled
             configuration.label
-                .foregroundStyle(isHovering ? hoverForeground : foreground)
-                .background(isHovering ? hoverBackground : background)
+                .foregroundStyle(isHighlighted ? hoverForeground : foreground)
+                .background(isHighlighted ? hoverBackground : background)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
                 .contentShape(Rectangle())
                 .opacity(configuration.isPressed ? pressedOpacity : 1)

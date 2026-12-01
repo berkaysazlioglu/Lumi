@@ -45,7 +45,7 @@ struct LumiSegmented<Value: Hashable>: View {
         }
         .buttonStyle(.plain)
         .disabled(!option.isEnabled)
-        .opacity(option.isEnabled ? 1 : 0.4)
+        .opacity(option.isEnabled ? 1 : Theme.Interaction.disabledOpacity)
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 }

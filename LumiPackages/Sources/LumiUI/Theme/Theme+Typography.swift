@@ -113,5 +113,10 @@ public extension Theme {
         public static var baseMono: Font { mono(.base) }
         public static var title: Font { ui(.title, weight: .semibold) }
         public static var titleMono: Font { mono(.title, weight: .semibold) }
+
+        /// Uppercase bölüm etiketlerinin harf aralığı (%100'de 0.6pt). Puntoyla
+        /// birlikte ölçeklenir — literal 0.6 %200'de harfleri sıkıştırıyordu.
+        /// Piksele oturtulmaz: tracking zaten alt-piksel bir değerdir.
+        public static var sectionTracking: CGFloat { 0.6 * Theme.uiScale }
     }
 }

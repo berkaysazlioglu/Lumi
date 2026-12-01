@@ -9,8 +9,14 @@ struct LumiBrowseButton: View {
     var isFullWidth = false
     let action: () -> Void
 
+    /// Pasif buton hover'da accent'e dönmez (tıklanabilir gibi parlamasın).
+    /// Soluklaştırma bugün çağıranın `.opacity`'sindedir; burada da
+    /// yapılsaydı o çağrı yerleri çift soluklaşırdı.
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
-        HoverReader { isHovering in
+        HoverReader { hovering in
+            let isHovering = hovering && isEnabled
             Button(action: action) {
                 HStack(spacing: Theme.Spacing.xs) {
                     Image(systemName: icon)

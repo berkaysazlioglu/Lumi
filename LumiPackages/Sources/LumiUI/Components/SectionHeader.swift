@@ -101,7 +101,7 @@ struct SectionHeader<Trailing: View>: View {
             }
             Text(title.uppercased())
                 .font(Theme.Typography.mono(titleSize, weight: .semibold))
-                .tracking(0.6)
+                .tracking(Theme.Typography.sectionTracking)
                 .foregroundStyle(Theme.textSecondary)
             if let count {
                 Badge(
