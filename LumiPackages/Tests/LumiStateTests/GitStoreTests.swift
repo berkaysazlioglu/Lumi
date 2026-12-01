@@ -72,84 +72,21 @@ final class GitStoreTests: XCTestCase {
         XCTAssertEqual(count, 2, "sekme kapanıp açılınca remote yeniden sorulur")
     }
 
-    func testLoadAllCapsConcurrentCommitCalls() async {
+    /// Dal başına `git log` tüketicisiz kaldı (Commits görünümü karar 39'da
+    /// kalktı, History tek log'dan beslenir): her dosya izleyicisi tik'inde
+    /// dal sayısı kadar süreç açılıyordu.
+    func testLoadAllDoesNotRunPerBranchLog() async {
         let git = FakeGitService()
         await git.setBranches((0 ..< 10).map { GitBranch(name: "b\($0)", isCurrent: $0 == 0) })
-        await git.setCommitsDelay(.milliseconds(30))
         let store = makeStore(git)
 
         await store.loadAll(repoPath)
 
-        let peak = await git.maxConcurrentCommitsCalls
-        XCTAssertLessThanOrEqual(
-            peak, GitStore.maxConcurrentBranchLoads,
-            "eşzamanlı git log sayısı tavanı aştı: \(peak)"
-        )
-        XCTAssertGreaterThan(peak, 1, "sınır seri çalışmaya düşmemeli")
-    }
-
-    func testLoadAllQueriesEveryBranchExactlyOnce() async {
-        let git = FakeGitService()
-        await git.setBranches((0 ..< 10).map { GitBranch(name: "b\($0)", isCurrent: $0 == 0) })
-        await git.setCommitsDelay(.milliseconds(5))
-        let store = makeStore(git)
-
-        await store.loadAll(repoPath)
-
-        let calls = await git.commitsCallCount
-        XCTAssertEqual(calls, 10)
-        XCTAssertEqual(store.commitsByBranch[repoPath]?.count, 10)
-    }
-
-    func testLoadAllExpandsCurrentBranchUntilUserToggles() async {
-        let git = FakeGitService()
-        await git.setBranches([
-            GitBranch(name: "main", isCurrent: true),
-            GitBranch(name: "feature", isCurrent: false),
-        ])
-        let store = makeStore(git)
-
-        await store.loadAll(repoPath)
-        XCTAssertTrue(store.isBranchExpanded(repoPath, name: "main"))
-
-        store.toggleBranch(repoPath, name: "main")
-        await store.loadAll(repoPath)
-        XCTAssertFalse(
-            store.isBranchExpanded(repoPath, name: "main"),
-            "kullanıcı toggle'ından sonra otomatik expand geri gelmemeli"
-        )
-    }
-
-    func testAutoExpandTrackingIsPerRepo() async {
-        let git = FakeGitService()
-        await git.setBranches([GitBranch(name: "main", isCurrent: true)])
-        let store = makeStore(git)
-
-        await store.loadAll(repoPath)
-        store.toggleBranch(repoPath, name: "main")
-
-        await store.loadAll("/other-repo")
-        XCTAssertTrue(
-            store.isBranchExpanded("/other-repo", name: "main"),
-            "bir repodaki toggle diğerinin auto-expand'ini kapatmaz"
-        )
-    }
-
-    func testNoCurrentBranchMeansNoAutoExpand() async {
-        let git = FakeGitService()
-        await git.setBranches([GitBranch(name: "main", isCurrent: false)])
-        let store = makeStore(git)
-
-        await store.loadAll(repoPath)
-        XCTAssertFalse(store.isBranchExpanded(repoPath, name: "main"))
-    }
-
-    func testToggleBranchIsSymmetric() async {
-        let store = makeStore(FakeGitService())
-        store.toggleBranch(repoPath, name: "feature")
-        XCTAssertTrue(store.isBranchExpanded(repoPath, name: "feature"))
-        store.toggleBranch(repoPath, name: "feature")
-        XCTAssertFalse(store.isBranchExpanded(repoPath, name: "feature"))
+        let perBranchCalls = await git.commitsCallCount
+        let historyCalls = await git.historyCalls
+        XCTAssertEqual(perBranchCalls, 0)
+        XCTAssertEqual(historyCalls, [GitStore.historyLimit + 1], "graph tek log'dan beslenir")
+        XCTAssertEqual(store.branches[repoPath]?.count, 10)
     }
 
     // MARK: - Changes / seçim
@@ -259,10 +196,9 @@ final class GitStoreTests: XCTestCase {
         store.evict(repoPath)
 
         XCTAssertNil(store.branches[repoPath])
-        XCTAssertNil(store.commitsByBranch[repoPath])
+        XCTAssertNil(store.history[repoPath])
         XCTAssertNil(store.changes[repoPath])
         XCTAssertNil(store.selectedFiles[repoPath])
-        XCTAssertNil(store.expandedBranches[repoPath])
         XCTAssertEqual(store.commitMessage(for: repoPath), "")
     }
 
@@ -471,10 +407,10 @@ final class GitStoreTests: XCTestCase {
     func testCanCommitFalseWhileCommitInFlight() async {
         let git = FakeGitService()
         await git.setBranches([GitBranch(name: "main", isCurrent: true)])
-        // commit sonrası loadAll'ın `git log` adımını askıda tutar: isCommitting
-        // bu pencerede hâlâ true (defer fonksiyon çıkışında düşer).
-        await git.setCommitsDelay(.milliseconds(80))
         let store = await makeCommitReadyStore(git)
+        // commit sonrası loadAll'ın `git status` adımını askıda tutar:
+        // isCommitting bu pencerede hâlâ true (defer fonksiyon çıkışında düşer).
+        await git.setStatusDelays([.milliseconds(80)])
 
         let task = Task { await store.commit(repoPath) }
         try? await Task.sleep(for: .milliseconds(15))

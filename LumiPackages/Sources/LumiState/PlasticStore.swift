@@ -8,6 +8,9 @@ import Observation
 /// Tazeleme: aktif repo değişiminde `loadAll`, FSEvents köprüsünde yalnız
 /// `refreshStatus` (changeset sorgusu sunucuya gider — her dosya
 /// değişiminde koşmaz), başlıktaki ↻ ile yeniden `loadAll`.
+///
+/// Yarış kuralı `GitStore` ile aynıdır: her okuma türünün yanıtı yalnız en
+/// son başlayan istekse yazılır, `evict` uçuştaki yanıtları geçersiz kılar.
 @Observable
 @MainActor
 public final class PlasticStore {
@@ -35,10 +38,16 @@ public final class PlasticStore {
     public private(set) var workspaces: [String: PlasticWorkspaceInfo] = [:]
     public private(set) var changesets: [String: [PlasticChangeset]] = [:]
     public private(set) var changes: [String: [PlasticFileChange]] = [:]
+    /// History gövdesinin hazır verisi — changeset'ler yüklenince BİR kez
+    /// kurulur (`GitStore.historyGraphRows` gibi): lane hesabı view body'sinde
+    /// her hover/durum tazelemesinde yeniden koşuyordu.
+    public private(set) var histories: [String: PlasticHistory] = [:]
     /// `cm` kurulu mu? Süreç ömrü boyunca bir kez ölçülür.
     public private(set) var isCLIAvailable = true
     @ObservationIgnored private var didProbeCLI = false
-    public private(set) var loadingPaths: Set<String> = []
+    /// Uçuştaki `loadAll` sayısı. Küme değil sayaç: iki örtüşen yüklemede
+    /// önce biten, ötekinin "yükleniyor" durumunu erken düşürmesin.
+    public private(set) var loadingCounts: [String: Int] = [:]
 
     /// Checkin seçimi — `GitStore` kuralıyla aynı: kullanıcı dokunmadıysa
     /// hepsi seçili; bir kez toggle ettiyse tazeleme seçimi ezmez, yalnız
@@ -47,6 +56,11 @@ public final class PlasticStore {
     @ObservationIgnored private var reposWithUserSelection: Set<String> = []
     public private(set) var checkinMessages: [String: String] = [:]
     public private(set) var isCheckingIn = false
+
+    @ObservationIgnored private var infoTokens = LatestRequestTokens<String>()
+    @ObservationIgnored private var statusTokens = LatestRequestTokens<String>()
+    @ObservationIgnored private var changesetTokens = LatestRequestTokens<String>()
+    @ObservationIgnored private var evictions = EvictionEpochs<String>()
 
     @ObservationIgnored private let service: any PlasticReading & PlasticWriting
     @ObservationIgnored private let toasts: ToastStore
@@ -65,8 +79,8 @@ public final class PlasticStore {
     // MARK: - Yükleme
 
     public func loadAll(_ workspacePath: String) async {
-        loadingPaths.insert(workspacePath)
-        defer { loadingPaths.remove(workspacePath) }
+        loadingCounts[workspacePath, default: 0] += 1
+        defer { finishLoading(workspacePath) }
 
         if !didProbeCLI {
             didProbeCLI = true
@@ -74,21 +88,46 @@ public final class PlasticStore {
         }
         guard isCLIAvailable else { return }
 
-        if let info = await service.workspaceInfo(workspacePath: workspacePath) {
+        // Tab kapandıysa (evict) kalan adımlar koşmaz: geç dönen sunucu
+        // sorgusu kapanmış çalışma alanının cache'ini yeniden doğurmasın.
+        let epoch = evictions.current(workspacePath)
+        await loadWorkspaceInfo(workspacePath)
+        guard evictions.current(workspacePath) == epoch else { return }
+        await refreshStatus(workspacePath)
+        guard evictions.current(workspacePath) == epoch else { return }
+        await loadChangesets(workspacePath)
+    }
+
+    private func loadWorkspaceInfo(_ workspacePath: String) async {
+        let token = infoTokens.begin(workspacePath)
+        let info = await service.workspaceInfo(workspacePath: workspacePath)
+        guard infoTokens.isCurrent(workspacePath, token) else { return }
+        if let info {
             workspaces[workspacePath] = info
         } else {
             workspaces.removeValue(forKey: workspacePath)
         }
-        await refreshStatus(workspacePath)
-        changesets[workspacePath] = await service.recentChangesets(
-            workspacePath: workspacePath, limit: Self.changesetLimit
-        )
+    }
+
+    private func loadChangesets(_ workspacePath: String) async {
+        let token = changesetTokens.begin(workspacePath)
+        let list = await service.recentChangesets(workspacePath: workspacePath, limit: Self.changesetLimit)
+        guard changesetTokens.isCurrent(workspacePath, token) else { return }
+        changesets[workspacePath] = list
+        rebuildHistory(workspacePath)
+    }
+
+    private func finishLoading(_ workspacePath: String) {
+        let remaining = (loadingCounts[workspacePath] ?? 1) - 1
+        loadingCounts[workspacePath] = remaining > 0 ? remaining : nil
     }
 
     /// FSEvents köprüsü: yalnız çalışma alanı durumu (sunucu sorgusu yok).
     public func refreshStatus(_ workspacePath: String) async {
         guard isCLIAvailable else { return }
+        let token = statusTokens.begin(workspacePath)
         let list = await service.status(workspacePath: workspacePath)
+        guard statusTokens.isCurrent(workspacePath, token) else { return }
         changes[workspacePath] = list
         let present = Set(list.map(\.path))
         if reposWithUserSelection.contains(workspacePath) {
@@ -99,13 +138,38 @@ public final class PlasticStore {
     }
 
     public func isLoading(_ workspacePath: String) -> Bool {
-        loadingPaths.contains(workspacePath)
+        loadingCounts[workspacePath] != nil
+    }
+
+    /// Changes listesi en az bir kez okundu mu — "workspace clean" ile
+    /// "yükleniyor"u ayırır.
+    public func isStatusLoaded(_ workspacePath: String) -> Bool {
+        changes[workspacePath] != nil
     }
 
     // MARK: - Türevler
 
     public func recentChangesets(_ workspacePath: String) -> RecentChangesets {
-        Self.select(from: changesets[workspacePath] ?? [], now: now())
+        histories[workspacePath]?.recent ?? .empty
+    }
+
+    /// History gövdesi; changeset'ler hiç yüklenmediyse nil.
+    public func history(_ workspacePath: String) -> PlasticHistory? {
+        histories[workspacePath]
+    }
+
+    /// Pencere seçimi + lane graph'ı — `select` saf kuralı ve ortak
+    /// `CommitGraph` (karar 46 eki). Çalışma alanı bilgisi HEAD işaretini ve
+    /// accent lane'i belirler; `loadAll` onu changeset'lerden önce okur.
+    private func rebuildHistory(_ workspacePath: String) {
+        guard let all = changesets[workspacePath] else { return }
+        let info = workspaces[workspacePath]
+        let recent = Self.select(from: all, now: now())
+        let rows = CommitGraph.build(
+            PlasticHistoryGraph.commits(from: recent.items, currentBranch: info?.branch),
+            headHash: PlasticHistoryGraph.headHash(workspaceChangesetID: info?.changesetID, in: recent.items)
+        )
+        histories[workspacePath] = PlasticHistory(recent: recent, rows: rows)
     }
 
     /// Saf seçim: `now - recentWindow`dan yeni olanlar; hiç yoksa en yeni
@@ -151,6 +215,14 @@ public final class PlasticStore {
 
     public func isSelected(_ workspacePath: String, path: String) -> Bool {
         selectedFiles.contains(path, in: workspacePath)
+    }
+
+    /// Toplu undo'nun kapsamı: işaretli ve `cm undo`nun anlamlı olduğu
+    /// (private olmayan) öğe sayısı — menü etiketi ve görünürlüğü.
+    public func selectedUndoableCount(_ workspacePath: String) -> Int {
+        (changes[workspacePath] ?? [])
+            .filter { $0.status != .untracked && isSelected(workspacePath, path: $0.path) }
+            .count
     }
 
     // MARK: - Checkin
@@ -238,12 +310,30 @@ public final class PlasticStore {
     // MARK: - Cache eviction
 
     public func evict(_ workspacePath: String) {
+        evictions.advance(workspacePath)
+        infoTokens.invalidate(workspacePath)
+        statusTokens.invalidate(workspacePath)
+        changesetTokens.invalidate(workspacePath)
         workspaces.removeValue(forKey: workspacePath)
         changesets.removeValue(forKey: workspacePath)
+        histories.removeValue(forKey: workspacePath)
         changes.removeValue(forKey: workspacePath)
         checkinMessages.removeValue(forKey: workspacePath)
         selectedFiles.evict(workspacePath)
         reposWithUserSelection.remove(workspacePath)
-        loadingPaths.remove(workspacePath)
+        loadingCounts.removeValue(forKey: workspacePath)
+    }
+}
+
+/// Plastic History gövdesinin hazır verisi (`PlasticStore.histories`).
+public struct PlasticHistory: Equatable, Sendable {
+    public let recent: PlasticStore.RecentChangesets
+    public let rows: [CommitGraphRow]
+    public let laneCount: Int
+
+    public init(recent: PlasticStore.RecentChangesets, rows: [CommitGraphRow]) {
+        self.recent = recent
+        self.rows = rows
+        self.laneCount = CommitGraph.maxLaneCount(rows)
     }
 }

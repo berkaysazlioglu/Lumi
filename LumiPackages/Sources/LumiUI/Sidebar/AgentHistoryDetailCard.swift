@@ -13,7 +13,8 @@ struct AgentHistoryDetailCard: View {
     let entry: AgentHistoryEntry
     let onResume: () -> Void
     let onCopyCommand: () -> Void
-    let onRevealLog: () -> Void
+    /// Log dosyasını (oturumun ya da bir alt ajanın) Finder'da gösterir.
+    let onRevealPath: (String) -> Void
     let onExport: () -> Void
 
     var body: some View {
@@ -24,7 +25,7 @@ struct AgentHistoryDetailCard: View {
                     AgentHistorySection(title: "First prompt", icon: "text.quote") {
                         AgentHistoryTurnCard(
                             turn: AgentHistoryTurn(role: .user, text: firstPrompt),
-                            onCopy: { copy(firstPrompt) }
+                            onCopy: { ToolsPasteboard.copy(firstPrompt) }
                         )
                     }
                 }
@@ -40,7 +41,7 @@ struct AgentHistoryDetailCard: View {
                     }
                 }
                 if !entry.subagents.isEmpty {
-                    AgentHistorySubagentsSection(subagents: entry.subagents)
+                    AgentHistorySubagentsSection(subagents: entry.subagents) { onRevealPath($0.logPath) }
                 }
                 worktree
             }
@@ -65,7 +66,7 @@ struct AgentHistoryDetailCard: View {
                 .disabled(entry.resumeCommand == nil)
             action("Copy Command", icon: "doc.on.doc", action: onCopyCommand)
                 .disabled(entry.resumeCommand == nil)
-            action("View Log", icon: "doc.text", action: onRevealLog)
+            action("View Log", icon: "doc.text") { onRevealPath(entry.logPath) }
             action("Export", icon: "square.and.arrow.up", action: onExport)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,6 +117,8 @@ struct AgentHistoryDetailCard: View {
                                 .font(Theme.Typography.mono(.caption))
                                 .foregroundStyle(Theme.textPrimary)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(branch)
                         }
                     }
                     if let path = entry.compactPath {
@@ -129,11 +132,6 @@ struct AgentHistoryDetailCard: View {
                 }
             }
         }
-    }
-
-    private func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
     }
 }
 
@@ -224,7 +222,7 @@ struct AgentHistoryTurnCard: View {
                 AgentHistorySubagent(id: "a2", name: "Faz 1: Explorer yenileme", kind: "general-purpose", messageCount: 145, logPath: "/tmp/a2"),
             ]
         ),
-        onResume: {}, onCopyCommand: {}, onRevealLog: {},
+        onResume: {}, onCopyCommand: {}, onRevealPath: { _ in },
         onExport: {}
     )
     .padding(Theme.Spacing.lg)

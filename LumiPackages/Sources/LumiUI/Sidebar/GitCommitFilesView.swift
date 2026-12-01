@@ -60,7 +60,7 @@ struct GitCommitFilesView: View {
             Button { onOpenFile(file.path) } label: {
                 HStack(spacing: Theme.Spacing.sm) {
                     FileKindIcon(kind: FileKind.classify(name: name, isFolder: false, isExpanded: false))
-                    Text(name).foregroundStyle(color).lineLimit(1)
+                    Text(name).foregroundStyle(color).lineLimit(1).layoutPriority(1)
                     Text(directory)
                         .font(Theme.Typography.ui(.caption))
                         .foregroundStyle(Theme.textMuted)
@@ -79,6 +79,7 @@ struct GitCommitFilesView: View {
             }
             .buttonStyle(.plain)
             .help(file.path)
+            .accessibilityLabel("\(file.path), \(file.status.accessibilityName)")
         }
     }
 

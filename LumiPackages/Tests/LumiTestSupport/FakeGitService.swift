@@ -197,9 +197,21 @@ public actor FakeGitService: GitReading, GitContentReading, GitWriting, FileCont
         return diffTextToReturn
     }
 
+    /// Sıradaki `status` çağrılarının gecikmeleri (FIFO; boşsa gecikme yok).
+    /// Dönüş çağrı ANINDA yakalanır — geç dönen eski yanıtın yenisini
+    /// ezmediğini doğrulamak için (GitStore yarış koruması).
+    public private(set) var statusDelays: [Duration] = []
+
+    public func setStatusDelays(_ delays: [Duration]) { statusDelays = delays }
+
     public func status(repoPath: String) async -> [GitFileChange] {
         statusCallCount += 1
-        return statusToReturn
+        let snapshot = statusToReturn
+        if !statusDelays.isEmpty {
+            let delay = statusDelays.removeFirst()
+            if delay > .zero { try? await Task.sleep(for: delay) }
+        }
+        return snapshot
     }
 
     public func commit(repoPath: String, message: String, files: [String]) async throws {
