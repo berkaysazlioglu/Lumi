@@ -65,7 +65,15 @@ struct GeneralSettingsTab: SettingsTabContent {
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(entry.path)
             Spacer(minLength: 0)
+            // Taşınmış/silinmiş klasör sessizce hiç proje üretmiyordu;
+            // kullanıcı Projects'in neden boş kaldığını buradan görür.
+            if !Self.folderExists(entry.path) {
+                Text("Folder not found")
+                    .font(Theme.Typography.labelMono)
+                    .foregroundStyle(Theme.warning)
+            }
             IconButton(
                 systemName: "xmark",
                 label: "Remove \(entry.path)",
@@ -80,6 +88,12 @@ struct GeneralSettingsTab: SettingsTabContent {
         .frame(minHeight: Theme.Spacing.xxxl)
         .background(Theme.bgDeep)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+    }
+
+    private static func folderExists(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        let expanded = (path as NSString).expandingTildeInPath
+        return FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     private func addPath(type: AdditionalPath.PathType) {
