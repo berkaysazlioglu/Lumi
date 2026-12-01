@@ -17,14 +17,23 @@ struct ExplorerContentSearchView: View {
     let query: ExplorerContentQuery
     @Shell private var shell
     @State private var result = ExplorerContentResult()
+    /// Ekrandaki sonucun SORUSU (yol + sorgu). Dosya ağacı her tazelendiğinde
+    /// (`revision`) arama yeniden koşar; soru aynıysa eski sonuç yenisi
+    /// gelene dek yerinde kalır. Eskiden her dosya kaydında liste boşalıp
+    /// spinner'a dönüyor, kaydırma konumu kayboluyordu.
+    @State private var resultQuestion: Question?
     @State private var loading = false
     @State private var error: String?
     /// Katlanmış dosya başlıkları — varsayılan AÇIK (boş küme).
     @State private var collapsed: Set<String> = []
 
-    private struct Request: Equatable {
+    private struct Question: Equatable {
         let path: String
         let query: ExplorerContentQuery
+    }
+
+    private struct Request: Equatable {
+        let question: Question
         let options: ExplorerOptions
         let revision: Int
     }
@@ -32,7 +41,7 @@ struct ExplorerContentSearchView: View {
     private var trimmedQuery: String { query.trimmedText }
 
     private var request: Request {
-        Request(path: repoPath, query: query.with(text: trimmedQuery),
+        Request(question: Question(path: repoPath, query: query.with(text: trimmedQuery)),
                 options: shell.repos.explorerOptions[repoPath] ?? ExplorerOptions(),
                 revision: shell.repos.fileTreeRevisions[repoPath] ?? 0)
     }
@@ -59,14 +68,21 @@ struct ExplorerContentSearchView: View {
 
     // MARK: - Üst özet ve durumlar
 
+    /// Sonuç varken yeniden arama özet satırında küçük bir göstergeyle
+    /// bildirilir; liste yerinde kalır.
     private var summary: some View {
-        Text(Self.summaryText(matches: result.matches.count, files: result.fileCount))
-            .font(Theme.Typography.ui(.caption))
-            .foregroundStyle(Theme.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Theme.Spacing.md)
-            .padding(.vertical, Theme.Spacing.xs)
-            .background(Theme.bgSurface)
+        HStack(spacing: Theme.Spacing.sm) {
+            Text(Self.summaryText(matches: result.matches.count, files: result.fileCount))
+                .font(Theme.Typography.ui(.caption))
+                .foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: 0)
+            if loading {
+                ProgressView().controlSize(.mini).accessibilityLabel("Searching")
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.md)
+        .padding(.vertical, Theme.Spacing.xs)
+        .background(Theme.bgSurface)
     }
 
     /// "12 results in 3 files" — tekil/çoğul ayrımı korunur.
@@ -78,14 +94,11 @@ struct ExplorerContentSearchView: View {
 
     @ViewBuilder
     private var status: some View {
-        if loading {
-            ProgressView().controlSize(.small).padding(Theme.Spacing.md)
+        if loading && result.matches.isEmpty {
+            ToolsLoadingRow()
         }
         if let error {
-            Text(error)
-                .font(Theme.Typography.ui(.body))
-                .foregroundStyle(Theme.error)
-                .padding(Theme.Spacing.md)
+            ToolsErrorText(error)
         }
         if result.isLimited {
             Text("Search limit reached. Narrow your query.")
@@ -149,7 +162,7 @@ struct ExplorerContentSearchView: View {
 
     private func matchRow(_ match: ExplorerContentMatch) -> some View {
         HoverReader { hovering in
-            Button { shell.presentFile(match.path) } label: {
+            Button { shell.presentFile(match.path, in: repoPath) } label: {
                 HStack(spacing: Theme.Spacing.sm) {
                     Text("\(match.line)")
                         .font(Theme.Typography.mono(.caption))
@@ -196,16 +209,23 @@ struct ExplorerContentSearchView: View {
             : collapsed.union([path])
     }
 
+    /// Yeni soru sonucu hemen boşaltır; aynı sorunun tazelemesi (ağaç
+    /// revizyonu, görünüm seçeneği) eski sonucu yenisi gelene dek tutar.
     private func runSearch() async {
-        result = ExplorerContentResult()
+        let question = request.question
+        if question != resultQuestion {
+            result = ExplorerContentResult()
+            resultQuestion = nil
+        }
         error = nil
         guard !trimmedQuery.isEmpty else { loading = false; return }
         loading = true
         do {
             try await Task.sleep(for: Theme.Motion.searchDebounce)
-            let found = try await shell.repos.searchContents(request.query, in: repoPath)
+            let found = try await shell.repos.searchContents(question.query, in: question.path)
             try Task.checkCancellation()
             result = found
+            resultQuestion = question
             loading = false
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription; loading = false }

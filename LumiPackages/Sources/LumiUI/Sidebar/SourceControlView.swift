@@ -38,7 +38,9 @@ struct SourceControlView: View {
             case .changes: changesBody
             }
         }
-        .onChange(of: repoPath) { section = .changes }
+        // Checkout değişiminde (karar 136: All Terminals'ta başka projenin
+        // terminali seçilince) kullanıcının bölümü korunur; eskiden History'de
+        // gezinirken her terminal seçimi Changes'e geri atıyordu.
     }
 
     // MARK: - Changes
@@ -67,7 +69,9 @@ struct SourceControlView: View {
             if !changesCollapsed {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        if changes.isEmpty {
+                        if !shell.git.isChangesLoaded(repoPath) {
+                            ToolsLoadingRow()
+                        } else if changes.isEmpty {
                             EmptyStatePlaceholder("No changes — working tree clean", density: .inline)
                         }
                         ForEach(changes) { change in changeRow(change) }
@@ -161,19 +165,23 @@ struct SourceControlView: View {
     private func changeRow(_ change: GitFileChange) -> some View {
         let color = Theme.fileChangeColor(for: change.status)
         let name = (change.path as NSString).lastPathComponent
+        let isSelected = shell.git.isSelected(repoPath, path: change.path)
         return HoverReader { hovering in
             HStack(spacing: Theme.Spacing.sm) {
                 Button { shell.git.toggleFile(repoPath, path: change.path) } label: {
-                    Image(systemName: shell.git.isSelected(repoPath, path: change.path) ? "checkmark.square.fill" : "square")
+                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
                         .foregroundStyle(Theme.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .help("Include \(change.path) in commit")
                 .accessibilityLabel("Include \(change.path) in commit")
-                Button { shell.presentDiff(change.path) } label: {
+                .accessibilityValue(isSelected ? "included" : "excluded")
+                Button { shell.presentDiff(change.path, in: repoPath) } label: {
                     HStack(spacing: Theme.Spacing.sm) {
                         FileKindIcon(kind: FileKind.classify(name: name, isFolder: false, isExpanded: false))
-                        Text(name).foregroundStyle(color).lineLimit(1)
+                        // Ad önce yer alır (Plastic satırıyla aynı kural): daralan
+                        // panelde yol kısalır, ad değil.
+                        Text(name).foregroundStyle(color).lineLimit(1).layoutPriority(1)
                         Text((change.path as NSString).deletingLastPathComponent)
                             .font(Theme.Typography.ui(.caption))
                             .foregroundStyle(Theme.textMuted).lineLimit(1).truncationMode(.head)
@@ -186,16 +194,27 @@ struct SourceControlView: View {
                 }
                 .buttonStyle(.plain)
                 .help(change.path)
-                .contextMenu {
-                    Button("Open Changes") { shell.presentDiff(change.path) }
-                    if change.status != .deleted { Button("Open File") { shell.presentFile(change.path) } }
-                    Button("Reveal in Finder") { shell.reveal(change.path) }
-                }
+                .accessibilityLabel("\(change.path), \(change.status.accessibilityName)")
+                .accessibilityHint("Opens the changes")
+                .contextMenu { changeContextMenu(change) }
             }
             .font(Theme.Typography.ui(.body))
             .padding(.horizontal, Theme.Spacing.md)
             .frame(height: Theme.Row.compact)
             .background(hovering ? Theme.bgElevated : .clear)
         }
+    }
+
+    /// Explorer satırının menüsüyle aynı sıra: aç → kopyala → Finder.
+    @ViewBuilder
+    private func changeContextMenu(_ change: GitFileChange) -> some View {
+        Button("Open Changes") { shell.presentDiff(change.path, in: repoPath) }
+        if change.status != .deleted { Button("Open File") { shell.presentFile(change.path, in: repoPath) } }
+        Divider()
+        Button("Copy Path") {
+            ToolsPasteboard.copy(URL(fileURLWithPath: repoPath).appendingPathComponent(change.path).path)
+        }
+        Button("Copy Relative Path") { ToolsPasteboard.copy(change.path) }
+        if change.status != .deleted { Button("Reveal in Finder") { shell.reveal(change.path, in: repoPath) } }
     }
 }

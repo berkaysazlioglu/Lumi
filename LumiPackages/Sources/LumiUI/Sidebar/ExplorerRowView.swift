@@ -49,10 +49,17 @@ struct ExplorerRowView: View {
             .frame(height: Theme.Row.compact)
             .background(background(hovering: hovering))
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { onSelect(); if row.type == .file { onPresent() } }
+            // Tek tık ANINDA çalışır: `onTapGesture(count: 2)` önce gelince
+            // SwiftUI tek tıkı çift tık süresi dolana dek bekletiyor, klasör
+            // açma/seçim gecikmeli hissettiriyordu. Çift tık eşzamanlı ek
+            // jesttir — ilk tık zaten seçmiştir, ikincisi dosyayı açar.
             .onTapGesture { onSelect(); if row.type == .folder { onOpen() } }
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                if row.type == .file { onPresent() }
+            })
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(accessibilityLabel)
             .accessibilityAction { onOpen() }
             .help(row.path)
             .onDrag { NSItemProvider(object: fileURL as NSURL) }
@@ -90,31 +97,36 @@ struct ExplorerRowView: View {
     private var menu: some View {
         if row.type == .file {
             Button("Open") { onPresent() }
-            if status != nil { Button("Open Changes") { shell.presentDiff(row.path) } }
+            if status != nil { Button("Open Changes") { shell.presentDiff(row.path, in: repoPath) } }
         }
         if row.type == .folder {
             Button("New File…") { onEdit(.newFile, row.path, "") }
             Button("New Folder…") { onEdit(.newFolder, row.path, "") }
         }
         Button("Rename…") { onEdit(.rename, row.path, row.name) }
-        Button("Copy Path") { copy(fileURL.path) }
-        Button("Copy Relative Path") { copy(row.path) }
-        Button("Reveal in Finder") { shell.reveal(row.path) }
         Divider()
-        Button("Move to Trash", role: .destructive) { shell.trash(row.path) }
+        Button("Copy Path") { ToolsPasteboard.copy(fileURL.path) }
+        Button("Copy Relative Path") { ToolsPasteboard.copy(row.path) }
+        Button("Reveal in Finder") { shell.reveal(row.path, in: repoPath) }
+        Divider()
+        Button("Move to Trash", role: .destructive) { shell.trash(row.path, in: repoPath) }
     }
 
     private var fileURL: URL {
         URL(fileURLWithPath: repoPath).appendingPathComponent(row.path)
     }
 
+    private var accessibilityLabel: String {
+        var parts = [row.name]
+        if row.type == .folder { parts.append(row.isExpanded ? "folder, expanded" : "folder, collapsed") }
+        if let status { parts.append(status.accessibilityName) } else if row.isIgnored { parts.append("ignored") }
+        return parts.joined(separator: ", ")
+    }
+
     private func background(hovering: Bool) -> Color {
-        if isSelected { return Theme.accentPrimary.opacity(0.15) }
+        if isSelected { return Theme.accentPrimary.opacity(Self.selectionOpacity) }
         return hovering ? Theme.bgElevated : .clear
     }
 
-    private func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
-    }
+    private static let selectionOpacity = 0.15
 }

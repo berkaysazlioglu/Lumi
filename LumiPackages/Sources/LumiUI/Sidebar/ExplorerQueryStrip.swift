@@ -71,30 +71,9 @@ struct ExplorerQueryStrip: View {
     // MARK: - Arama kutusu
 
     private var searchBox: some View {
-        HStack(spacing: Theme.Spacing.sm) {
-            Image(systemName: "magnifyingglass")
-                .font(Theme.Typography.ui(.body))
-                .foregroundStyle(Theme.textMuted)
-                .accessibilityHidden(true)
-            TextField(mode.placeholder, text: $query)
-                .textFieldStyle(.plain)
-                .font(Theme.Typography.ui(.body))
-                .foregroundStyle(Theme.textPrimary)
-                .accessibilityLabel(mode.help)
-                .onKeyPress(.escape) { query = ""; return .handled }
-            if !query.isEmpty {
-                IconButton(systemName: "xmark", label: "Clear search", size: .caption) { query = "" }
-            }
+        ToolsSearchField(mode.placeholder, text: $query, accessibilityLabel: mode.help) {
             if mode == .contents { matchOptions }
         }
-        .padding(.horizontal, Theme.Spacing.md)
-        .frame(height: Theme.Spacing.xxxl - Theme.Spacing.xs)
-        .background(Theme.bgDeep)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.md)
-                .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
-        )
     }
 
     /// `Aa` büyük/küçük harf, `ab` tam kelime, `.*` regex — VS Code'un üç

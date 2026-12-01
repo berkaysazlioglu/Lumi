@@ -4,18 +4,23 @@ import Observation
 
 /// Sağ sidebar'ın git veri cache'leri + commit akışı.
 /// Tüm tazeleme fileTreeChanged event'i (container köprüsü) veya UI etkileşimiyle.
+///
+/// Yarış kuralı: aynı repo için okumalar birden çok kapıdan aynı anda başlar
+/// (hedef checkout değişimi, dosya izleyicisi, ↻, commit sonrası). Her okuma
+/// türünün yanıtı yalnız EN SON başlayan istekse yazılır
+/// (`LatestRequestTokens`); `evict` uçuştaki yanıtları geçersiz kılar, böylece
+/// kapanan tab'ın cache'i geç dönen yanıtla yeniden doğmaz.
 @Observable
 @MainActor
 public final class GitStore {
-    /// Eşzamanlı `git log` tavanı (bkz. `loadCommits`).
-    static let maxConcurrentBranchLoads = 4
     /// History graph'ının commit tavanı (karar 40): tek log, sabit pencere.
     public static let historyLimit = 200
     /// PR açılamayan branch'ler — bu branch'lerdeyken "Create PR" görünmez.
     static let defaultBranchNames: Set<String> = ["main", "master"]
+    /// Detached HEAD başlığında gösterilen kısa hash uzunluğu.
+    static let shortHashLength = 7
 
     public private(set) var branches: [String: [GitBranch]] = [:]
-    public private(set) var commitsByBranch: [String: [String: [GitCommit]]] = [:]
     /// Karar 40: `HEAD`ten geriye tek topolojik log — graph'ın kaynağı.
     public private(set) var history: [String: [GitCommit]] = [:]
     /// History'nin HEAD commit'i (bağlamdan; yoksa `HEAD -> …` dekorasyonundan).
@@ -53,13 +58,18 @@ public final class GitStore {
     public private(set) var commitMessages: [String: String] = [:]
     public private(set) var isCommitting = false
 
-    /// Branch accordion durumu: kullanıcı hiç toggle yapmadıysa current branch
-    /// otomatik expand; toggle sonrası kullanıcının seçimi kalır.
-    public private(set) var expandedBranches = KeyedToggleSet<String, String>()
-    @ObservationIgnored private var userToggledRepos: Set<String> = []
     /// Kullanıcı bu repo'da seçimi en az bir kez elle değiştirdi mi? Değiştirdiyse
     /// tazeleme seçimi EZMEZ (bkz. `loadChanges`).
     @ObservationIgnored private var reposWithUserSelection: Set<String> = []
+
+    /// Okuma türü başına "son istek kazanır" jetonları (bkz. tip notu).
+    @ObservationIgnored private var branchTokens = LatestRequestTokens<String>()
+    @ObservationIgnored private var changeTokens = LatestRequestTokens<String>()
+    @ObservationIgnored private var historyTokens = LatestRequestTokens<String>()
+    @ObservationIgnored private var remoteTokens = LatestRequestTokens<String>()
+    /// `evict` sayacı: çok adımlı yükleme (`loadAll`, history + remote) tab
+    /// kapandıktan sonra kalan adımlarını koşup cache'i yeniden doğurmasın.
+    @ObservationIgnored private var evictions = EvictionEpochs<String>()
 
     /// ISP (refactor 3.8): store yalnız sessiz-liste okumaları + commit yazımı
     /// yüzeyine bağlıdır; içerik/diff okumaları `FileViewerStore`'un işidir.
@@ -73,30 +83,55 @@ public final class GitStore {
 
     // MARK: - Yükleme
 
+    /// Panelin bütün git verisi: dal listesi, çalışma ağacı durumu, graph.
+    ///
+    /// Dal başına `git log` (`GitReading.commits`) artık KOŞMAZ: tüketicisi
+    /// olan Commits görünümü karar 39'da kalktı, History tek log'dan beslenir
+    /// (karar 40). Her dosya izleyicisi tik'inde dal sayısı kadar süreç
+    /// açılıyor, sonucu hiçbir yüzey okumuyordu.
+    ///
     /// `rescanRemote: false` yalnız dosya izleyicisi tik'i içindir (bkz.
     /// `loadRemoteURL`); diğer her çağrı remote'u taze sorar.
     public func loadAll(_ repoPath: String, rescanRemote: Bool = true) async {
-        let branchList = await git.branches(repoPath: repoPath)
-        branches[repoPath] = branchList
-        if !userToggledRepos.contains(repoPath),
-           let current = branchList.first(where: { $0.isCurrent }) {
-            expandedBranches.insert(current.name, in: repoPath)
-        }
-
+        let epoch = evictions.current(repoPath)
+        await loadBranches(repoPath)
+        guard evictions.current(repoPath) == epoch else { return }
         await loadChanges(repoPath)
+        guard evictions.current(repoPath) == epoch else { return }
         await loadHistory(repoPath, rescanRemote: rescanRemote)
+    }
 
-        commitsByBranch[repoPath] = await loadCommits(repoPath, branches: branchList)
+    private func loadBranches(_ repoPath: String) async {
+        let token = branchTokens.begin(repoPath)
+        let list = await git.branches(repoPath: repoPath)
+        guard branchTokens.isCurrent(repoPath, token) else { return }
+        branches[repoPath] = list
     }
 
     /// Graph history + remote bağlamı. `gh` yoklaması yalnız İLK çağrıda
     /// koşar: PATH taraması repo'dan bağımsızdır ve her tazelemede bir
     /// `which gh` süreci açmak gereksiz.
     public func loadHistory(_ repoPath: String, rescanRemote: Bool = true) async {
+        let epoch = evictions.current(repoPath)
+        let token = historyTokens.begin(repoPath)
         let git = self.git
         async let fetched = git.history(repoPath: repoPath, limit: Self.historyLimit + 1)
         async let fetchedContext = git.historyContext(repoPath: repoPath)
         let (commits, context) = await (fetched, fetchedContext)
+        guard evictions.current(repoPath) == epoch else { return }
+        if historyTokens.isCurrent(repoPath, token) {
+            applyHistory(repoPath, commits: commits, context: context)
+        }
+
+        await loadRemoteURL(repoPath, rescan: rescanRemote)
+
+        if !didProbeGitHubCLI {
+            didProbeGitHubCLI = true
+            isGitHubCLIAvailable = await git.isGitHubCLIAvailable()
+        }
+    }
+
+    private func applyHistory(_ repoPath: String, commits: [GitCommit], context: GitHistoryContext?) {
         history[repoPath] = Array(commits.prefix(Self.historyLimit))
         historyHasMore[repoPath] = commits.count > Self.historyLimit
         historyContexts[repoPath] = context
@@ -113,13 +148,6 @@ public final class GitStore {
         // Dosya izleyicisi tik'lerinin çoğu graph'ı değiştirmez: aynı satırları
         // yeniden yazmak gözlemcileri boşuna uyandırırdı.
         if historyGraphRows[repoPath] != rows { historyGraphRows[repoPath] = rows }
-
-        await loadRemoteURL(repoPath, rescan: rescanRemote)
-
-        if !didProbeGitHubCLI {
-            didProbeGitHubCLI = true
-            isGitHubCLIAvailable = await git.isGitHubCLIAvailable()
-        }
     }
 
     /// `origin` adresi — repo başına BİR kez sorulur (karar 84).
@@ -130,7 +158,10 @@ public final class GitStore {
     private func loadRemoteURL(_ repoPath: String, rescan: Bool) async {
         if !rescan, probedRemoteRepos.contains(repoPath) { return }
         probedRemoteRepos.insert(repoPath)
-        if let remote = await git.remoteURL(repoPath: repoPath) {
+        let token = remoteTokens.begin(repoPath)
+        let remote = await git.remoteURL(repoPath: repoPath)
+        guard remoteTokens.isCurrent(repoPath, token) else { return }
+        if let remote {
             remoteURLs[repoPath] = remote
         } else {
             remoteURLs.removeValue(forKey: repoPath)
@@ -141,6 +172,17 @@ public final class GitStore {
     /// (`loadHistory`'nin cache'i; okumak hesap yapmaz).
     public func historyRows(_ repoPath: String) -> [CommitGraphRow] {
         historyGraphRows[repoPath] ?? []
+    }
+
+    /// History en az bir kez yüklendi mi — "No commits" ile "yükleniyor"u ayırır.
+    public func isHistoryLoaded(_ repoPath: String) -> Bool {
+        history[repoPath] != nil
+    }
+
+    /// Çalışma ağacı durumu en az bir kez okundu mu — "working tree clean" ile
+    /// "yükleniyor"u ayırır.
+    public func isChangesLoaded(_ repoPath: String) -> Bool {
+        changes[repoPath] != nil
     }
 
     private static func graphRows(
@@ -161,6 +203,18 @@ public final class GitStore {
         // Yükleme sürerken tab kapandıysa (evict) cache yeniden doğmaz.
         guard commitFiles[repoPath]?[sha] != nil else { return }
         commitFiles[repoPath, default: [:]][sha] = .loaded(files)
+    }
+
+    // MARK: - Başlık (karar 41)
+
+    /// Başlığın dal satırı. Detached HEAD'de `git branch --list` güncel dal
+    /// döndürmez; eskiden bu durum ilk commit'i olmayan repo gibi "No commits
+    /// yet" diye görünüyordu.
+    public func headState(_ repoPath: String) -> GitHeadState {
+        guard let list = branches[repoPath] else { return .loading }
+        if let current = list.first(where: { $0.isCurrent }) { return .branch(current.name) }
+        if let hash = headHash[repoPath] { return .detached(shortHash: String(hash.prefix(Self.shortHashLength))) }
+        return isHistoryLoaded(repoPath) ? .unborn : .loading
     }
 
     // MARK: - GitHub türevleri (karar 40)
@@ -184,40 +238,6 @@ public final class GitStore {
         return current.name
     }
 
-    /// Branch başına `git log` çağrısı — aynı anda en fazla
-    /// `maxConcurrentBranchLoads` tanesi koşar. Sınırsız TaskGroup, çok branch'li
-    /// repolarda her FSEvents tazelemesinde onlarca git süreci açıyordu.
-    private func loadCommits(
-        _ repoPath: String,
-        branches branchList: [GitBranch]
-    ) async -> [String: [GitCommit]] {
-        await withTaskGroup(
-            of: (String, [GitCommit]).self,
-            returning: [String: [GitCommit]].self
-        ) { [git] group in
-            var pending = branchList.makeIterator()
-
-            func addNext() -> Bool {
-                guard let branch = pending.next() else { return false }
-                group.addTask {
-                    (branch.name, await git.commits(repoPath: repoPath, branch: branch.name))
-                }
-                return true
-            }
-
-            for _ in 0 ..< Self.maxConcurrentBranchLoads {
-                guard addNext() else { break }
-            }
-
-            var result: [String: [GitCommit]] = [:]
-            for await (name, list) in group {
-                result[name] = list
-                _ = addNext()
-            }
-            return result
-        }
-    }
-
     /// Tazeleme kuralı (Faz 5 bug fix'i): kullanıcı bu repo'da seçime hiç
     /// DOKUNMADIYSA select-all default'u sürer. Bir kez toggle ettiyse seçim
     /// KORUNUR — yalnız artık var olmayan dosyalar düşer, yeni görünen dosyalar
@@ -225,10 +245,13 @@ public final class GitStore {
     /// deselect'i geri alıyordu ve commit ekranında istenmeyen dosya stage
     /// edilme riski doğuyordu.
     public func loadChanges(_ repoPath: String) async {
+        let token = changeTokens.begin(repoPath)
         let list = await git.status(repoPath: repoPath)
+        let summary = await git.branchSummary(repoPath: repoPath)
+        guard changeTokens.isCurrent(repoPath, token) else { return }
         changes[repoPath] = list
         explorerStatuses[repoPath] = ExplorerGitDecoration.statuses(list)
-        if let summary = await git.branchSummary(repoPath: repoPath) {
+        if let summary {
             branchSummaries[repoPath] = summary
         } else {
             branchSummaries.removeValue(forKey: repoPath)
@@ -247,7 +270,7 @@ public final class GitStore {
         await loadAll(repoPath, rescanRemote: rescanRemote)
     }
 
-    // MARK: - Seçim / accordion
+    // MARK: - Seçim
 
     public func toggleFile(_ repoPath: String, path: String) {
         reposWithUserSelection.insert(repoPath)
@@ -265,23 +288,18 @@ public final class GitStore {
         selectedFiles.contains(path, in: repoPath)
     }
 
-    public func toggleBranch(_ repoPath: String, name: String) {
-        userToggledRepos.insert(repoPath)
-        expandedBranches.toggle(name, in: repoPath)
-    }
-
-    public func isBranchExpanded(_ repoPath: String, name: String) -> Bool {
-        expandedBranches.contains(name, in: repoPath)
-    }
-
     // MARK: - Cache eviction (refactor 5.5)
 
     /// Tab kapanınca repo'ya ait TÜM bellek cache'leri boşaltılır — aksi halde
     /// açılıp kapanan her repo commit/branch/diff verisini kalıcı olarak
-    /// bellekte bırakıyordu.
+    /// bellekte bırakıyordu. Uçuştaki okumalar da geçersizleşir.
     public func evict(_ repoPath: String) {
+        evictions.advance(repoPath)
+        branchTokens.invalidate(repoPath)
+        changeTokens.invalidate(repoPath)
+        historyTokens.invalidate(repoPath)
+        remoteTokens.invalidate(repoPath)
         branches.removeValue(forKey: repoPath)
-        commitsByBranch.removeValue(forKey: repoPath)
         history.removeValue(forKey: repoPath)
         headHash.removeValue(forKey: repoPath)
         historyContexts.removeValue(forKey: repoPath)
@@ -295,8 +313,6 @@ public final class GitStore {
         explorerStatuses.removeValue(forKey: repoPath)
         commitMessages.removeValue(forKey: repoPath)
         selectedFiles.evict(repoPath)
-        expandedBranches.evict(repoPath)
-        userToggledRepos.remove(repoPath)
         reposWithUserSelection.remove(repoPath)
     }
 
@@ -353,4 +369,15 @@ public final class GitStore {
             await loadAll(repoPath)
         }
     }
+}
+
+/// Source Control başlığındaki dal satırının durumu.
+public enum GitHeadState: Equatable, Sendable {
+    /// Dal listesi / history henüz okunmadı.
+    case loading
+    case branch(String)
+    /// HEAD bir dala bağlı değil (`git checkout <sha>`, rebase ortası).
+    case detached(shortHash: String)
+    /// İlk commit'i olmayan repo.
+    case unborn
 }
