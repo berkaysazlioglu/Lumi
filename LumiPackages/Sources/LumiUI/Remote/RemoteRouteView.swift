@@ -167,21 +167,14 @@ struct RemoteSessionPane: View {
                     .frame(width: Self.switchWidth)
             }
             if mode == .terminal {
-                Button {
+                IconButton(systemName: "arrow.clockwise", label: "Reload the mirror", side: Self.buttonSide) {
                     reloadToken &+= 1
-                } label: {
-                    Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(.borderless)
-                .help("Reload the mirror")
             }
-            Button {
+            IconButton(systemName: "xmark", label: "Close this terminal on the hub", side: Self.buttonSide,
+                       role: .destructive) {
                 Task { await controller.closeSession(ref) }
-            } label: {
-                Image(systemName: "xmark")
             }
-            .buttonStyle(.borderless)
-            .help("Close this terminal on the hub")
         }
         .font(Theme.Typography.ui(.label))
         .foregroundStyle(Theme.textSecondary)
@@ -198,9 +191,7 @@ struct RemoteSessionPane: View {
                 .font(Theme.Typography.labelMono)
                 .foregroundStyle(Theme.textPrimary)
             Spacer(minLength: Theme.Spacing.md)
-            Button("Dismiss") { controller.dismissError() }
-                .buttonStyle(.borderless)
-                .font(Theme.Typography.labelMono)
+            RemoteTextButton(title: "Dismiss") { controller.dismissError() }
         }
         .padding(.horizontal, Theme.Spacing.xl)
         .padding(.vertical, Theme.Spacing.sm)
@@ -226,6 +217,8 @@ struct RemoteSessionPane: View {
     private static let overlayOpacity = 0.85
     private static let bannerOpacity = 0.15
     private static var switchWidth: CGFloat { Theme.scaled(150) }
+    /// Başlığın ikon butonları yoğun satır yüksekliğinde kare (hover zemini ikonu rahat sarar).
+    private static var buttonSide: CGFloat { Theme.Row.compact }
 }
 
 /// Ham PTY aynası. Görev iptal edilince (pane kapandı / yeniden yükleme / görünüm değişti)

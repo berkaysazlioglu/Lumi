@@ -71,8 +71,9 @@ public struct ProjectsPanel: View {
                     // ⌃1–9 indekslemesine girmez.
                     OtherTerminalsSection(searchText: searchText)
                 }
-                // Sıra değişince (sürükle-bırak ya da telefondan) gruplar kayarak yer değiştirir.
-                .animation(Theme.Motion.standardEase, value: order)
+                // Sıra değişince (telefondan, `Move ▸` menüsünden) gruplar kayarak
+                // yer değiştirir; sürükle-bırakta satır bırakıldığı yerde belirir.
+                .animation(reorder.reorderAnimation, value: order)
             }
             .sidebarReorderContainer(reorder, order: order) { path, target in
                 Task { await shell.workspaces.moveProject(path, onto: target) }

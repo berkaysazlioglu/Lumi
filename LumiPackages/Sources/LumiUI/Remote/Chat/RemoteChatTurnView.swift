@@ -115,6 +115,8 @@ struct RemoteChatMarkdown: View {
                 }
             }
         }
+        // `Text` linkleri tint rengiyle çizilir: sistem mavisi yerine Lumi moru.
+        .tint(Theme.accentPrimary)
     }
 
     @ViewBuilder
@@ -185,6 +187,8 @@ private struct RemoteChatToolView: View {
     let style: RemoteChatStyle
 
     @State private var isExpanded = false
+    /// Sağ tık menüsünün çıktı içindeki tık noktası; `nil` → menü kapalı.
+    @State private var menuAnchor: CGPoint?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
@@ -229,11 +233,25 @@ private struct RemoteChatToolView: View {
             guard canToggle else { return }
             withAnimation(Theme.Motion.standardEase) { isExpanded.toggle() }
         }
-        .contextMenu {
-            Button("Copy Output") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(result.output, forType: .string)
-            }
+        // Native `contextMenu` yerine Lumi `PopoverMenu` (karar 53 deseni), tıklanan
+        // noktaya bağlı — uzun çıktıda menü görünümün ortasında açılmasın.
+        .onRightClick(at: { point in menuAnchor = point })
+        .popover(
+            isPresented: Binding(get: { menuAnchor != nil }, set: { if !$0 { menuAnchor = nil } }),
+            attachmentAnchor: .rect(.rect(CGRect(origin: menuAnchor ?? .zero, size: .zero))),
+            arrowEdge: .bottom
+        ) {
+            PopoverMenu(items: [
+                .action(Self.copyTitle, icon: "doc.on.doc") { Self.copy(result.output) },
+            ], dismiss: { menuAnchor = nil })
         }
+        .accessibilityAction(named: Self.copyTitle) { Self.copy(result.output) }
+    }
+
+    private static let copyTitle = "Copy Output"
+
+    private static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
