@@ -20,7 +20,7 @@ struct AgentActivityIcon: View {
     private var glyph: some View {
         switch state {
         case .running:
-            ProgressView().controlSize(.mini).tint(Theme.warning)
+            LumiSpinner(size: size, color: Theme.warning, label: state.title)
         case .awaitingDecision:
             Image(systemName: "bell.fill").font(Theme.Typography.ui(size)).foregroundStyle(Theme.warning)
         case .done:

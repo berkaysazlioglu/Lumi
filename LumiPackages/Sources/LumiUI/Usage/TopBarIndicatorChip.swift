@@ -64,7 +64,7 @@ struct IndicatorRefreshButton: View {
         Button(action: action) {
             Group {
                 if isLoading {
-                    ProgressView().controlSize(.small)
+                    LumiSpinner()
                 } else {
                     Image(systemName: "arrow.clockwise")
                         .font(Theme.Typography.ui(.body, weight: .semibold))

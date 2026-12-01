@@ -74,7 +74,7 @@ public struct PromptTagsOverlay: View {
                     placeholder: "Optional focus — e.g. \"word-puzzle: blockers, level design, UI polish\""
                 )
                 if isSuggesting {
-                    ProgressView().controlSize(.small)
+                    LumiSpinner()
                 }
                 LumiActionButton(title: "Suggest with Haiku") { suggest() }
                     .disabled(isSuggesting || store.isEmpty)

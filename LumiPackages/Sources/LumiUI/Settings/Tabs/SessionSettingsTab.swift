@@ -79,7 +79,7 @@ struct SessionSettingsTab: SettingsTabContent {
                 }
                 .disabled(schedule.isStarting)
                 if schedule.isStarting {
-                    ProgressView().controlSize(.small)
+                    LumiSpinner()
                 }
             }
             if trigger.enabled, let next = schedule.nextFireDate {

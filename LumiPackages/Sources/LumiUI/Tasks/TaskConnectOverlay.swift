@@ -213,7 +213,7 @@ struct TaskVerificationList: View {
         case .pending:
             Image(systemName: "circle").foregroundStyle(Theme.textMuted)
         case .running:
-            ProgressView().controlSize(.mini)
+            LumiSpinner(size: .caption)
         case .passed:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
         case .warning:

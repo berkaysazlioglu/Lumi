@@ -52,7 +52,7 @@ struct PromptsHeaderBar: View {
 
     private func taggingStatus(_ tagging: PromptLibraryStore.TaggingProgress) -> some View {
         HStack(spacing: Theme.Spacing.md) {
-            ProgressView().controlSize(.small)
+            LumiSpinner()
             Text("Tagging \(tagging.done.formatted())/\(tagging.total.formatted())")
                 .font(Theme.Typography.labelMono)
                 .foregroundStyle(Theme.textSecondary)

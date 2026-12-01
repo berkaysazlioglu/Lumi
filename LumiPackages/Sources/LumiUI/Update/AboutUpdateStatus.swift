@@ -80,7 +80,7 @@ struct AboutUpdateStatus: View {
     private func availableAction(_ release: AppRelease) -> some View {
         switch store.status {
         case .downloading:
-            ProgressView().controlSize(.small)
+            LumiSpinner()
         case .readyToInstall:
             LumiBrowseButton(icon: "arrow.clockwise.circle", label: "Restart") {
                 requestInstall()

@@ -68,7 +68,7 @@ struct TerminalChatView: View {
         if meta.claudeSessionID == nil {
             placeholder("No Claude session in this terminal")
         } else if !session.isLoaded {
-            ProgressView().controlSize(.small)
+            LumiSpinner()
         } else if session.entries.isEmpty {
             placeholder("No messages yet")
         } else {

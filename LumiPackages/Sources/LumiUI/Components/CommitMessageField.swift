@@ -43,8 +43,7 @@ struct CommitMessageField: View {
     @ViewBuilder
     private var generateControl: some View {
         if isGenerating {
-            ProgressView()
-                .controlSize(.small)
+            LumiSpinner()
                 .frame(width: Theme.Spacing.xl, height: Theme.Spacing.xl)
                 .help("Generating message with Claude…")
                 .accessibilityLabel("Generating message with Claude")

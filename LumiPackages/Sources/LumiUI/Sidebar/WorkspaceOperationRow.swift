@@ -11,7 +11,7 @@ struct WorkspaceOperationRow: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             HStack(spacing: Theme.Spacing.sm) {
                 if shell.workspaces.isCreating {
-                    ProgressView().controlSize(.small)
+                    LumiSpinner()
                 } else {
                     Image(systemName: shell.workspaces.lastCreated == nil ? "exclamationmark.circle" : "checkmark.circle")
                         .foregroundStyle(shell.workspaces.lastCreated == nil ? Theme.warning : Theme.success)

@@ -85,7 +85,7 @@ private struct TaskImageThumbnail: View {
                         .font(Theme.Typography.ui(.title))
                         .foregroundStyle(Theme.textMuted)
                 } else {
-                    ProgressView().controlSize(.small)
+                    LumiSpinner()
                 }
             }
             .frame(width: Self.width, height: Self.height)

@@ -43,7 +43,7 @@ struct PromptChatsView: View {
                 .monospacedDigit()
                 .lineLimit(1)
             if store.isLoading {
-                ProgressView().controlSize(.small)
+                LumiSpinner()
             } else {
                 IconButton(systemName: "arrow.clockwise", label: "Reload chats") {
                     Task { await store.refresh() }
@@ -71,8 +71,7 @@ struct PromptChatsView: View {
         let visible = store.visible
         return Group {
             if !store.hasLoaded {
-                ProgressView()
-                    .controlSize(.small)
+                LumiSpinner()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if visible.isEmpty {
                 EmptyStatePlaceholder(store.chats.isEmpty ? "No Claude chats on this Mac yet" : "No chats match", density: .full)
@@ -163,7 +162,7 @@ private struct PromptChatRow: View {
     @ViewBuilder
     private var actions: some View {
         if isDeleting {
-            ProgressView().controlSize(.small)
+            LumiSpinner()
         } else {
             HStack(spacing: Theme.Spacing.xs) {
                 IconButton(systemName: "folder", label: "Reveal transcript in Finder", weight: .regular) {

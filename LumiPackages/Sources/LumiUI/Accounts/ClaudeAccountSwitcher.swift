@@ -54,7 +54,7 @@ struct ClaudeAccountSwitcher: View {
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
                 if store.isBusy {
-                    ProgressView().controlSize(.small)
+                    LumiSpinner()
                 } else {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(Theme.Typography.ui(.caption, weight: .semibold))

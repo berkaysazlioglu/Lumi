@@ -41,7 +41,7 @@ struct ClaudeAccountRow<Trailing: View>: View {
                     }
                     Spacer(minLength: 0)
                     if isWorking {
-                        ProgressView().controlSize(.small)
+                        LumiSpinner()
                     }
                 }
                 .contentShape(Rectangle())
