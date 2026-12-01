@@ -16,6 +16,13 @@ final class StatusBarFeatureAssembly: FeatureAssembly, ShellContributing {
 
     private(set) var computerAwake: ComputerAwakeStore!
     private(set) var resourceUsage: ResourceUsageStore!
+    /// Uygulama önde mi / pencere ekranda mı → Resource Manager örneklemesinin
+    /// kapısı (karar 43 eki). Testler kendi kaynağını verir.
+    private let presence: ApplicationPresenceMonitor
+
+    init(presence: ApplicationPresenceMonitor = ApplicationPresenceMonitor()) {
+        self.presence = presence
+    }
 
     func build(services: any ServiceRegistry, shared: SharedStores) {
         computerAwake = ComputerAwakeStore(
@@ -48,10 +55,15 @@ final class StatusBarFeatureAssembly: FeatureAssembly, ShellContributing {
 
     func start() async {
         computerAwake.start()
+        presence.start { [weak resourceUsage] state in
+            resourceUsage?.setAppActive(state.isActive)
+            resourceUsage?.setWindowVisible(state.isVisible)
+        }
         resourceUsage.start()
     }
 
     func shutdown() async {
+        presence.stop()
         resourceUsage.stop()
         computerAwake.stop()
         await computerAwake.restoreLidSleep()
