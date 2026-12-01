@@ -320,6 +320,8 @@ Kullanıcının Orca ile yan yana karşılaştırmasından çıkan düzeltmeler;
 - **Commit butonu:** bölünmüş buton `Theme.Row.control` (28pt) sabit yüksekliktedir. Önceki `maxHeight: .infinity` ok yarısı tüm HStack'i esnek yapıp Changes gövdesinin boş alanını yutuyor, buton panel boyunca uzuyordu.
 
 ### 43. Alt durum barı: Settings + Keep computer awake + Resource Manager (2026-09-05)
+
+> **Not (karar 173, 2026-12-01):** Resource Manager artık yalnız gerektiğinde örnekler — uygulama arka plandayken, pencere görünmezken ve focus mode'da durur.
 Orca'nın 24px alt barı Lumi'ye taşındı; top bar'daki Settings dişlisi alt barın soluna indi, sağda iki segment var.
 
 - **Kabuk:** alt bar `ToolbarRegistry`'nin iki yeni bölgesidir (`statusLeading` / `statusTrailing`); `StatusBarView` yalnız bu iki bölgeyi dizer, `HeaderBarView` ilk üçünü. Yeni bölge = yeni registry değil; feature'lar alt bara aynı `ToolbarItemDescriptor` ile katkı verir. Focus mode'da header gibi gizlenir.
@@ -1537,6 +1539,8 @@ Ekip isteği: All Terminals gibi ama yalnız kendi seçtikleri 1–2 terminalin 
 
 ### 136. Custom View cilası + sağ panel All Terminals ve view'larda (2026-10-24)
 
+> **Not (karar 171, 2026-12-01):** aşağıdaki "Bedeli" maddesi değişti — terminal yüzeylerinde hedef değişimleri 150 ms'de birleşir ve açık tab'ı olmayan önceki hedefin önbelleği bırakılır.
+
 Kullanıcı isteği: yeni view'ın yerleşimi ilk terminalin projesinin yerleşimi olsun; yeni view sol panelde oluştuğu an vurgulansın; sağ panel All Terminals'ta ve view'larda da açılabilsin, hedef proje seçili terminalin projesi olsun. Karar 103'ün "All Terminals'ta sağ panel çizilmez" maddesi bununla değişir.
 
 - **Yerleşim kopyası.** `New View` (karar 135) view'ın grid yerleşimini (kolon modu/sayısı + yükseklik modu/oranı) ilk terminalin checkout'unun yerleşiminden kopyalar (`ShellContext.addToNewCustomView`); sonradan view'ın kendi yerleşimi bağımsızdır. Proje yerleşimi hiç seçilmemişse varsayılan.
@@ -1875,6 +1879,7 @@ Kullanıcı isteği: "left panel'de drag and drop ile reorder yapamıyorum proje
 - **Ortak bileşen.** Sol üst bölüm (karar 151) aynı bileşene geçti: `SidebarReorderController`, `sidebarReorderContainer`/`Frame`/`Handle`, `SidebarDragPreview`; saf hesap `SidebarReorder`'dadır (`slot`, `target`, `indicatorY`, `scrollStep`). Bırakma hedefi listenin kabıdır (LazyVStack içinde satır başına hedeften güvenilir). Yük listeye özel bir UTType'tır; satır öteki listeye, terminale ya da başka uygulamaya bırakılamaz.
 - **Sol panel cilası.** Custom View satırının sağ tıkı `PopoverMenu` (karar 53 deseni); `Close All Sessions` `ConfirmDialog`, `Delete Workspace` `LumiActionButton` (silerken `Deleting…`, Esc iptal, Return silmeye bağlı değil); oluşturma satırı ve `Show` ortak `SidebarTextButton`; proje seçicide tek vurgu (imleç hareket edince seçim oraya taşınır); Create Workspace'te Return oluşturur; Projects araması açılınca odaklanır, Esc kapatır; proje, checkout ve `Other` satırları hover zemini alır; daraltılmış "N agents" özeti en acil ajanı gösterir (`CheckoutRow.mostUrgent`) ve tek ajanı tekrarlamaz; yeni view toast metni düzeltildi.
 - Yer: `LumiState/SidebarReorder`, `ProjectWorkspaceStore+Order`, `LumiUI/Sidebar/SidebarReorderList`, `ProjectsPanel+Menu`, `CheckoutModels`, `Shell/Items/SidebarNavigationReorder`. Testler: `SidebarReorderTests`, `ProjectReorderTests`, `SidebarReorderControllerTests`, `SidebarNavigationMoveTests`, `ProjectReorderBroadcastTests`, `ProjectMoveMenuTests`.
+- **2026-12-01 eki — satırlar düğme değil.** Proje başlığı (tık açar/kapatır) ve sol üst bölüm satırları SwiftUI `Button`'dı; macOS'ta `Button` fareyi bırakılana dek izlediği için `.onDrag` hiç başlamıyordu (kullanıcı: "proje başlıkları foldout gibi aç kapa yaptığı için tutup sürükleyemiyoruz"). Satırlar artık tıkla tetiklenen görünümdür (`sidebarRowAction`): tık eylemi çalıştırır, imleç sürükleme eşiğini aşınca sürükleme başlar; VoiceOver'da düğme kalır ve varsayılan eylemi aynıdır. Custom View yeniden adlandırılırken tık alana gider. `Move ▸` menüsü değişmedi.
 
 ### 164. Orta alan geçişleri tek sözleşmede; bildirimler terminalin yüzeyine gider (2026-12-01)
 
@@ -1923,3 +1928,51 @@ Kullanıcı isteği: "o anki gördüğüm view logic'i — bazen terminal var ba
 - **Bileşenler.** Tek pasif ve basılı değeri (`Theme.Interaction.disabledOpacity` / `pressedOpacity`); `IconButton` durumlarını `HoverButtonStyle`'dan alır, pasif kontrol hover'da yanmaz ve soluklaşır; `LumiSegmented`/`SegmentedModeSwitch` seçili olmayan seçenekte hover verir; `ModalOverlay` `.isModal`; `LumiToggleSwitch` VoiceOver'da anahtardır; `CommitMessageField` odakta accent kenarlık alır; `ConfirmDialog` eylemleri konum kimliği kullanır; `LumiCodeEditor` seçili arayüz fontunu izler (`Theme.monoNSFont`, karar 63).
 - **Zoom (karar 61) kaçakları.** `IconButton.side` varsayılanı, `LumiDropdown` liste sınırı, `Panel`/`Keycap` gölgesi, `Theme.Graph` ölçüleri, bölüm başlığı harf aralığı (`Theme.Typography.sectionTracking`) ve dağınık `static let` ölçüler ölçeği izler. `ComponentTokenLintTests` Components/Form'daki kaçış kalıplarını ve Theme'deki `static let` ölçü token'larını sıfırda kilitler.
 - Testler: `PanelLayoutFittingTests`, `LayoutStorePanelsTests`, `ComponentScaleTests`, `ComponentTokenLintTests`.
+
+### 169. Sistemin kalın scrollbar'ı çizilmez (2026-12-01)
+
+Kullanıcı isteği: "bazen bazı view'larda scrollbar çıkıyor — left panel gibi, settings gibi yerlerde — ve hiç bu app'e ait değil gibi; ya çıkmasın ya visual'ı değişsin." Fare bağlıyken macOS her kaydırılabilir görünüme kalın, izli ("legacy") bir scrollbar çiziyordu.
+
+- **SwiftUI görünümleri.** Gösterge hiç çizilmez: barındırma köklerinde bir kez `lumiScrollIndicators()` (= `.scrollIndicators(.never)` — `.hidden`'ın aksine fare bağlıyken de geçerli) uygulanır (`RootView`, `DropdownPanel`); `.popover` içerikleri ortamı devralır. Kaydırma tekerlek / trackpad ile sürer. Alt görünümler kuralı ezmez — Task board'un yatay ve markdown önizlemesinin `.automatic` istisnaları kalktı.
+- **AppKit metin görünümleri** (dosya görüntüleyici, kod editörü, telefon chat yazma alanı) ince, kendiliğinden gizlenen overlay göstergeyi korur, koyu zeminde açık tutamaçla: `LumiScrollView` (sistem tercihi değişince de overlay kalır) ya da hazır görünümlerde `applyLumiScrollerStyle()`. Terminal (SwiftTerm) değişmedi.
+- Yer: `LumiUI/Components/LumiScrollIndicators`. Testler: `ScrollIndicatorLintTests` (kökler kuralı uygular, başka hiçbir dosya `.scrollIndicators(` yazmaz, çıplak `NSScrollView` yok).
+
+### 170. Settings'te native kontroller kalktı; Settings içi onaylar Settings'in üstünde; onboarding sağlayıcı sormaz (2026-12-01)
+
+Kullanıcı isteği: "settings modern durmayan, lumi ile durmayan yerler var — font family, font size etc." / "onboarding sırasında codex mi claude mu diye sormasın. claude özelinde bir app bu" / proje yolu kaldırma ve Regenerate Token onay istesin.
+
+- **Yeni Form kontrolleri.** `LumiStepper` (`[ − | 13 px | + ]`, alanlarla aynı kabuk, uçta ilgili buton pasif, VoiceOver'da tek ayarlanabilir öğe) Terminal ▸ Font Size'daki native `Stepper`'ın; `LumiTimePicker` (iki `LumiDropdown`: 00–23 saat, beşer dakika — beşin katı olmayan kayıtlı dakika listede kalır; 24 saat) Session ▸ Time'daki native `DatePicker`'ın yerini aldı.
+- **`LumiDropdown`** (geriye uyumlu): tetikleyici hover'da `bgElevated` + parlayan chevron, pasifken hover yok; liste açılınca seçili satıra kayar (`LumiDropdownSelection`); `Option.font` ile satır ve seçili tetikleyici kendi yüzüyle çizilir (`PopoverMenu.Item.toggle(font:)`); `isSearchable` ve `listWidth`.
+- **Font Family önizlemesi.** Her aile kendi yüzüyle çizilir (`TerminalFontPreview`, aile başına önbellek); kurulu olmayan aile önizlenmez.
+- **Onaylar.** Settings ▸ General'de proje yolunu kaldırmak `Remove Root Directory?` / `Remove Repository?` onayından geçer: Projects panelinden düşecek projeleri sayar ve adlandırır (ilk üçü + "and N more"), diskte hiçbir şeyin silinmediğini söyler. Remote ▸ Mobile ▸ `Regenerate Token…` (Settings ▸ Remote ve Remote route'u) `Regenerate Pairing Token?` onayından geçer. İkisi de `ConfirmDialog` (yıkıcı eylem kırmızı, Esc iptal; `ShellContext+CoreSettingsDialogs`). Claude / Codex hesap silme onayları da `ConfirmDialog`'a geçti.
+- **Settings'in üstünde onay.** `ActiveDialog.stacksOverSettings` (proje yolu, token, Claude/Codex hesap silme, güncelleme kurulumu): Settings açıkken sunulunca Settings kapanmaz (`DialogRouter.isSettingsBeneath`), onay kapanınca Settings'e sekmesi ve kaydırmasıyla dönülür — önceden hesap silme onayı Settings'i kapatıyordu. Üstte onay varken Settings'in ✕ / Esc / dışarı tıklaması yalnız onayı kapatır. Quit bilinçli olarak dışarıda. Onay overlay'leri `OverlayDescriptor.Layer.dialog` katmanındadır (Settings'in ve toast'ların üstünde).
+- **Onboarding.** Welcome adımındaki Claude/Codex seçimi kalktı; kontroller her zaman Claude için koşar, tamamlama `aiProvider`'ı `.claude` yazar. Codex desteği (New Codex, Codex hesapları, Settings ▸ General ▸ AI Provider) değişmedi. Native butonlar `LumiActionButton` / `LumiBrowseButton` oldu; Next / Launch Dashboard Return'e bağlı.
+- Persistence formatı değişmez. Testler: `DialogRouterSettingsStackTests`, `SettingsConfirmationTests`, `LumiFormControlsTests`, `OnboardingClaudeOnlyTests`, `SettingsNativeControlLintTests` (Settings yüzeyleri ve onboarding'de native kontrol sıfırda kilitli).
+
+### 171. Sağ panel hedefi birleşerek yüklenir; açık tab'ı olmayan checkout'un önbelleği bırakılır (2026-12-01)
+
+All Terminals / Custom View'da terminaller arasında hızlı gezinmek her ara checkout için tarama + git/Plastic yüklemesi başlatıyor, tab'sız checkout'ların önbelleği hiç boşalmıyordu; ayrıca iç içe geçen geçişlerde ara checkout'un izleyicisi kalıcı açık kalıyordu (repo route'unda hızlı tab geçişi dahil). Karar 136'nın "Bedeli" maddesi bununla değişir.
+
+- **Köprü `ToolsTargetCoordinator`'dır** (karar mantığı saf `ToolsTargetPlan`'da). `onActiveRepoChanged` yalnız sinyaldir; hedef `toolsRepoPath`'ten okunur.
+- **Birleştirme.** Terminal yüzeylerinde ve repo-dışı route'larda değişimler `settleDelay` = 150 ms penceresinde birleşir; yalnız son hedef izlenir ve yüklenir. A → B → A hiçbir şey yapmaz. Repo route'u beklemez ve bekleyen birleşmeyi düşürür. Panel hedefi anında değişir, yalnız yükleme gecikir.
+- **Bırakma.** Hedef farklı bir checkout'a geçince önceki hedef açık tab değilse `release` edilir: dosya ağacı, git, Plastic, Agent History. Taslaklar (commit/checkin mesajı, seçim), açık klasörler, Explorer seçenekleri ve yetenek bilgisi kalır. Tab kapanışının `evict`'i (= `release` + taslaklar) değişmedi. Hedef `nil`e inince izleme kapanır, önbellek bir sonraki farklı hedefe kadar tutulur.
+- **Sıra ve yarışlar.** unwatch/release/watch tek zincirdedir, yükleme zinciri beklemez. Kapanan tab `forget` ile düşer. `RepoStore.loadFileTree` `EvictionEpochs` taşır; hedef yüklemesi adımlar arasında `isLive` sorar; izleyici köprüsü bırakılmış checkout'un geç tik'ini yok sayar.
+- Testler: `ToolsTargetCoordinatorTests`, `ProjectToolsReleaseTests`, `RepoFeatureAssemblyToolsTargetTests`.
+
+### 172. Source Control bölümü ve Changes daraltması kalıcıdır (2026-12-01)
+
+Changes / History seçimi ve CHANGES daraltması view `@State`'indeydi; sekme değişince, panel kapanıp açılınca ve her açılışta sıfırlanıyordu (karar 72'nin aynı sorunu).
+
+- Yer `LayoutStore`'dur (`LayoutStore+ToolsSection`, `SourceControlSection`). Git ve Plastic aynı durumu kullanır (`SourceControlSectionSwitch`); Plastic CHANGES başlığı da daraltılabilir (daraltılmışken gruplama hesaplanmaz).
+- `ui-state.json`'a additive `sourceControlSection` (String) ve `sourceControlChangesCollapsed` (Bool): hiç dokunulmadıysa yazılmaz, sonra varsayılan değer de yazılır (karar 150 kuralı); bilinmeyen değer Changes'e düşer. Değişmeyen değer yazılmaz ve gözlemcileri uyandırmaz.
+- Plastic filtre metni ve grup daraltmaları view'da kalır.
+- Testler: `LayoutStoreToolsSectionTests`, `SourceControlUIStateCodecTests`, `ConfigCodecIntegrityTests`.
+
+### 173. Resource Manager yalnız gerektiğinde örnekler (karar 43 eki, 2026-12-01)
+
+`ps` boşta, arka planda ve alt bar görünmezken de her 5 sn koşuyordu.
+
+- **Kapı.** Saf `ResourceSamplingGate`: uygulama önde değilse ya da pencere ekranda değilse durur (popover açık olsa bile); popover açıksa 2 sn; alt bar görünürse 5 sn; focus mode'da durur. Duraklamadan çıkış ve sıklaşma hemen örnekler; seyrekleşme bir sonraki tik'i bekler.
+- **Sinyaller** store'a itilir: `ApplicationPresenceMonitor` (aktiflik / gizleme / occlusion; yalnız değişimleri bildirir), segmentin `onAppear`/`onDisappear` sayacı, popover `isPresented`. Bekleme enjekte edilir (karar 86).
+- **Rozet.** Alt bar rozeti ve popover başlığı canlı terminallerin son örnekteki toplamıdır — duraklarken kapanan terminal hemen düşer.
+- Testler: `ResourceUsageSamplingTests`, `ApplicationPresenceMonitorTests`.
