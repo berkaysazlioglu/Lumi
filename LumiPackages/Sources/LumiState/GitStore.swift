@@ -290,10 +290,11 @@ public final class GitStore {
 
     // MARK: - Cache eviction (refactor 5.5)
 
-    /// Tab kapanınca repo'ya ait TÜM bellek cache'leri boşaltılır — aksi halde
-    /// açılıp kapanan her repo commit/branch/diff verisini kalıcı olarak
-    /// bellekte bırakıyordu. Uçuştaki okumalar da geçersizleşir.
-    public func evict(_ repoPath: String) {
+    /// Sağ panel hedefi açık tab'ı olmayan bir checkout'tan ayrılınca okunan
+    /// git verisi bırakılır; kullanıcının yazdığı commit mesajı ve dosya seçimi
+    /// kalır (başka terminale tıklamak taslağı silmemeli). Uçuştaki okumalar
+    /// ve çok adımlı yüklemenin kalan adımları geçersizleşir.
+    public func release(_ repoPath: String) {
         evictions.advance(repoPath)
         branchTokens.invalidate(repoPath)
         changeTokens.invalidate(repoPath)
@@ -311,6 +312,13 @@ public final class GitStore {
         changes.removeValue(forKey: repoPath)
         branchSummaries.removeValue(forKey: repoPath)
         explorerStatuses.removeValue(forKey: repoPath)
+    }
+
+    /// Tab kapanınca repo'ya ait TÜM bellek cache'leri boşaltılır — aksi halde
+    /// açılıp kapanan her repo commit/branch/diff verisini kalıcı olarak
+    /// bellekte bırakıyordu. Uçuştaki okumalar da geçersizleşir; taslaklar da gider.
+    public func evict(_ repoPath: String) {
+        release(repoPath)
         commitMessages.removeValue(forKey: repoPath)
         selectedFiles.evict(repoPath)
         reposWithUserSelection.remove(repoPath)

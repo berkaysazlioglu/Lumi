@@ -30,6 +30,11 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
 
     private var services: (any ServiceRegistry)!
     private var shared: SharedStores!
+    /// Sağ panel hedefinin izleme + yükleme köprüsü (karar 136 + birleştirme
+    /// ve bırakma kuralı). `start()`'ta kurulur.
+    private(set) var toolsTarget: ToolsTargetCoordinator!
+    /// Birleştirme penceresinin beklemesi — testler deterministik bekleme verir.
+    var toolsTargetSleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     private var fileTreeBridge: Task<Void, Never>?
     /// Kök güncellemeleri sıralı kalmalı: iki hızlı config değişimi
     /// `setRoots`'u ters sırada uygulamamalı.
@@ -219,6 +224,7 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
     }
 
     func shutdown() async {
+        toolsTarget?.stop()
         workspaceSync.stop()
         if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
         activationObserver = nil
@@ -264,30 +270,65 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
         }
     }
 
+    /// Hedef değişimi (`toolsRepoPath`) koordinatöre gider: repo route'unda
+    /// beklemeden, terminal yüzeylerinde birleşerek. Hedef her zaman store'dan
+    /// okunur — `closeTab`'ın ek `(kapanan, nil)` duyurusu hedefi `nil`e
+    /// çekmesin.
     private func wireActiveRepo() {
-        shared.navigation.onActiveRepoChanged = { [weak self] previous, current in
+        let navigation = shared.navigation
+        toolsTarget = ToolsTargetCoordinator(
+            operations: toolsTargetOperations(),
+            isOpenTab: { [weak navigation] path in navigation?.openTabs.contains(path) == true },
+            sleep: toolsTargetSleep
+        )
+        navigation.onActiveRepoChanged = { [weak self] _, _ in
             guard let self else { return }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if let previous, previous != current {
-                    await self.services.repo.unwatchFileTree(repoPath: previous)
-                }
-                guard let current else { return }
-                await self.services.repo.watchFileTree(repoPath: current)
-                await self.repoStore.loadFileTree(current)
-                if self.isGitRepo(current) {
-                    await self.gitStore.loadAll(current)
-                }
-                // Karar 46: `cm` yalnız `.plastic/` tanınan dizinde koşar.
-                if self.isPlasticWorkspace(current) {
-                    await self.plasticStore.loadAll(current)
-                }
-            }
+            toolsTarget.targetChanged(
+                to: shared.navigation.toolsRepoPath,
+                immediately: shared.navigation.activeRepoPath != nil
+            )
         }
-        // Bootstrap'te aktif tab varsa ilk yükleme (load() callback'ten önce kuruldu)
-        if let active = shared.navigation.toolsRepoPath {
-            shared.navigation.onActiveRepoChanged?(nil, active)
+        // Bootstrap'te hedef varsa ilk yükleme (load() callback'ten önce kuruldu)
+        if let active = navigation.toolsRepoPath {
+            toolsTarget.targetChanged(to: active, immediately: true)
         }
+    }
+
+    private func toolsTargetOperations() -> ToolsTargetCoordinator.Operations {
+        let repo = services.repo
+        return ToolsTargetCoordinator.Operations(
+            watch: { await repo.watchFileTree(repoPath: $0) },
+            unwatch: { await repo.unwatchFileTree(repoPath: $0) },
+            load: { [weak self] path in await self?.loadToolsTarget(path) },
+            release: { [weak self] path in self?.releaseToolsCaches(path) }
+        )
+    }
+
+    /// Hedefin tam yüklemesi. Adımlar arasında hedef bırakıldıysa kalan
+    /// adımlar koşmaz — bırakılmış checkout'un git yüklemesi yeni bir epoch'la
+    /// başlayıp önbelleği yeniden doğururdu. Açık tab'ın yüklemesi bugünkü
+    /// gibi tamamlanır.
+    private func loadToolsTarget(_ path: String) async {
+        guard toolsTarget.isLive(path) else { return }
+        await repoStore.loadFileTree(path)
+        guard toolsTarget.isLive(path) else { return }
+        if isGitRepo(path) {
+            await gitStore.loadAll(path)
+        }
+        // Karar 46: `cm` yalnız `.plastic/` tanınan dizinde koşar.
+        guard toolsTarget.isLive(path), isPlasticWorkspace(path) else { return }
+        await plasticStore.loadAll(path)
+    }
+
+    /// Açık tab'ı olmayan eski hedefin bellek önbellekleri. Taslaklar (commit /
+    /// checkin mesajı, seçim) ve Explorer görünümü kalır; tab kapanışının
+    /// `evict`'inden farkı budur. Grid yerleşimi (`LayoutStore`) sağ panelin
+    /// değil yüzeyin durumudur — dokunulmaz.
+    private func releaseToolsCaches(_ path: String) {
+        gitStore.release(path)
+        plasticStore.release(path)
+        agentHistory.evict(path)
+        repoStore.release(path)
     }
 
     /// Tab kapanışı → repo'ya ait bellek cache'lerinin boşaltılması
@@ -297,6 +338,7 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
     private func wireTabClosed() {
         shared.navigation.onTabClosed = { [weak self] repoPath in
             guard let self else { return }
+            toolsTarget.forget(repoPath)
             gitStore.evict(repoPath)
             plasticStore.evict(repoPath)
             agentHistory.evict(repoPath)
@@ -341,7 +383,9 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
     private func startFileTreeBridge() {
         guard fileTreeBridge == nil else { return }
         let coalescer = KeyedRefreshCoalescer { [weak self] repoPath in
-            guard let self else { return }
+            // Bırakılmış checkout'un geç gelen tik'i (FSEvents gecikmesi)
+            // önbelleği yeniden doğurmaz.
+            guard let self, self.toolsTarget.isLive(repoPath) else { return }
             await self.repoStore.loadFileTree(repoPath)
             if self.shared.navigation.toolsRepoPath == repoPath {
                 if self.isGitRepo(repoPath) {
