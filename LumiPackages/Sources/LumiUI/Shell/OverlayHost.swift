@@ -54,10 +54,10 @@ public extension OverlayID {
 
 /// Kabuğun üstüne binen bir katmanın tanımı (K33, Faz 6.5).
 ///
-/// `confirmationDialog`'lar da birer descriptor'dır: `makeView` sıfır boyutlu
-/// bir taşıyıcıya modifier'ı takar. Böylece "şu an bir overlay açık mı?"
-/// sorusunun elle `||` listesi kalkar — cevap `DialogRouter.active` ile
-/// descriptor'ların `isPresented` predikatlarından türer.
+/// Onay dialogları da birer descriptor'dır (Lumi'nin `ConfirmDialog`'u —
+/// kabukta native `confirmationDialog` kalmadı). Böylece "şu an bir overlay
+/// açık mı?" sorusunun elle `||` listesi kalkar — cevap `DialogRouter.active`
+/// ile descriptor'ların `isPresented` predikatlarından türer.
 public struct OverlayDescriptor: Identifiable {
     public let id: OverlayID
     public let alignment: Alignment

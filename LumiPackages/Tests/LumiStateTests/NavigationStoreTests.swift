@@ -202,14 +202,87 @@ final class NavigationStoreTests: XCTestCase {
         XCTAssertEqual(store.activeRepoPath, "/r/beta")
     }
 
-    func testClosingLastTabClearsFocus() {
+    /// Son tab kapanınca route `.none` Welcome çıkmazı değil All Terminals'tır
+    /// (karar 119'un evi); geçiş yüzey sözleşmesinden geçer.
+    func testClosingLastTabFallsBackToAllTerminals() {
         store.openTab("/r/alpha")
         terminals.calls.removeAll()
 
         store.closeTab("/r/alpha")
 
-        XCTAssertEqual(store.activeRoute, .none)
+        XCTAssertEqual(store.activeRoute, .content(.allTerminals))
+        XCTAssertEqual(terminals.calls, [.activateSurface(.all), .closeAll("/r/alpha")])
+    }
+
+    /// All Terminals kapanan checkout'un hâlâ listede duran (ölmekte olan)
+    /// kartlarını da kapsar — odak onlarda kalırsa bırakılır.
+    func testClosingLastTabReleasesFocusOnTheClosingCheckout() {
+        store.openTab("/r/alpha")
+        terminals.activeRepoByScope[.all] = "/r/alpha"
+        terminals.calls.removeAll()
+
+        store.closeTab("/r/alpha")
+
+        XCTAssertEqual(terminals.calls, [.activateSurface(.all), .focus(nil), .closeAll("/r/alpha")])
+    }
+
+    func testClosingActiveTabSwitchesToRemainingTabAndRemembersIt() {
+        store.projectOrder = { ["/r/alpha", "/r/beta"] }
+        store.openTab("/r/beta")
+        store.openTab("/r/alpha")
+        var routeChanges = 0
+        store.onRouteChanged = { routeChanges += 1 }
+        terminals.calls.removeAll()
+
+        store.closeTab("/r/alpha")
+
+        XCTAssertEqual(store.activeRoute, .repo("/r/beta"))
+        XCTAssertEqual(terminals.calls, [.activateSurface(.repo("/r/beta")), .closeAll("/r/alpha")])
+        XCTAssertEqual(store.lastCheckouts["/r/beta"], "/r/beta", "geçilen checkout hatırlanır")
+        XCTAssertEqual(routeChanges, 1)
+    }
+
+    /// Ekrandaki All Terminals kapanan checkout'un seçili kartını gösteriyorsa
+    /// odak bırakılır — sağ panel kapanan checkout'u hedeflemeye devam etmez.
+    func testClosingInactiveTabReleasesFocusHeldOnAllTerminals() {
+        store.openTab("/r/alpha")
+        store.setRoute(.content(.allTerminals))
+        terminals.activeRepoByScope[.all] = "/r/alpha"
+        terminals.calls.removeAll()
+
+        store.closeTab("/r/alpha")
+
+        XCTAssertEqual(store.activeRoute, .content(.allTerminals), "route değişmez")
         XCTAssertEqual(terminals.calls, [.focus(nil), .closeAll("/r/alpha")])
+    }
+
+    /// Proje kaldırma / worktree düşmesi: aktif checkout en son kapanır, kardeş
+    /// checkout'lar ara adımda öne alınmaz (izleme + git yüklemesi yok).
+    func testCloseTabsClosesTheActiveCheckoutLast() {
+        store.openTab("/r/other")
+        store.openTab("/r/beta")
+        store.openTab("/r/alpha")
+        var announced: [String?] = []
+        store.onActiveRepoChanged = { _, new in announced.append(new) }
+        terminals.calls.removeAll()
+
+        store.closeTabs(["/r/alpha", "/r/beta", "/r/missing"])
+
+        XCTAssertEqual(store.openTabs, ["/r/other"])
+        XCTAssertEqual(store.activeRoute, .repo("/r/other"))
+        XCTAssertEqual(
+            terminals.calls.filter { if case .activateSurface = $0 { true } else { false } },
+            [.activateSurface(.repo("/r/other"))],
+            "yalnız kalan checkout öne alınır"
+        )
+        XCTAssertFalse(announced.contains("/r/beta"), "kapanacak kardeş hiç hedef olmaz")
+    }
+
+    func testLoadWithoutRouteOrTabsOpensAllTerminals() {
+        store.load(state: WorkspaceFixtures.uiState(), repos: WorkspaceFixtures.repos)
+
+        XCTAssertEqual(store.activeRoute, .content(.allTerminals))
+        XCTAssertEqual(terminals.calls, [.activateSurface(.all)])
     }
 
     // MARK: - Serbest terminaller (karar 108)

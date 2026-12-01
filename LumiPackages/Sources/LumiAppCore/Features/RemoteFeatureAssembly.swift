@@ -87,18 +87,12 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
             icon: section.icon,
             makeView: { [weak self] _ in
                 guard let self, let remote = self.remoteStore, let controller = self.controllerStore else {
-                    return AnyView(TasksRouteView(section: section))
+                    return AnyView(RouteUnavailableView(title: section.title))
                 }
                 return AnyView(RemoteRouteView(remote: remote, controller: controller, mirrors: mirrors))
             }
         ))
-        registries.toolbar.register(ToolbarItemDescriptor(
-            id: ToolbarItemID("route.\(section.rawValue)"),
-            region: .center,
-            order: ShellToolbarItems.Order.routeTitle,
-            isVisible: { $0.navigation.activeRoute == .content(section.routeID) },
-            makeView: { AnyView(TasksRouteToolbarItem(section: section)) }
-        ))
+        registries.toolbar.register(.routeTitle(for: section.routeID, title: section.title, icon: section.icon))
     }
 
     /// Claude terminallerinin `remote_*` araçları (karar 143 Faz 5; sunucu karar 155'te

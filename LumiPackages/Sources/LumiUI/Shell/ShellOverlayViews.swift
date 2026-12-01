@@ -30,9 +30,10 @@ public struct FileViewerOverlay: View {
     }
 }
 
-/// Repo seçici (karar 55). Eskiden top bar tab şeridindeki (+) butonunun
-/// popover'ıydı; şerit kalkınca modal overlay'e taşındı. Seçim aktif tab'ı
-/// açar, açık tab'lar listede gizlenir.
+/// `Go to Project` seçicisi (karar 55/65). Eskiden top bar tab şeridindeki
+/// (+) butonunun popover'ıydı; şerit kalkınca modal overlay'e taşındı. Seçim
+/// projeyi gerekirse Projects'e ekleyip son kullanılan checkout'una geçer;
+/// hiçbir proje listeden dışlanmaz.
 public struct RepoSelectorOverlay: View {
     @Shell private var shell
 
@@ -77,8 +78,11 @@ public struct ToastOverlayHost: View {
         // Karar 118: güncelleme kartı yığının EN ALTINDA — geçici toast'lar
         // kartın üstüne dizilir, onu örtmez (Orca `NotificationCardStack`).
         VStack(alignment: .trailing, spacing: 0) {
+            // Terminale bağlı toast (bell, karar 145 "Claude finished") terminale
+            // GİDER: başka checkout'ta ya da Tasks/Remote'tayken yalnız odak
+            // vermek kartı ekrana getirmiyordu.
             ToastOverlay(store: shell.toasts) { terminalID in
-                shell.terminals.restoreAndFocus(terminalID)
+                shell.switchToTerminal(terminalID)
             }
             // Modal açıkken kart scrim'in üstünde kalmasın (onay dialogu dahil).
             if shell.appUpdate.isCardVisible, !shell.dialogs.isInputBlockingOverlayOpen {
@@ -92,42 +96,45 @@ public struct ToastOverlayHost: View {
     }
 }
 
-/// Close-tab guard'ı. `confirmationDialog` bir modifier olduğu için sıfır
-/// boyutlu, hit-test'siz bir taşıyıcıya takılır — overlay yığını içinde
-/// altındaki içeriği bloklamaz.
+/// Close-tab guard'ı. Kabuğun son native `confirmationDialog`'uydu: sıfır
+/// boyutlu bir çapaya takılan sistem sayfası Lumi'nin öteki onaylarından
+/// (quit, güncelleme, Close All Sessions, workspace silme) ayrı görünüyordu
+/// ve görünürlüğü elle doğrulanması gereken bir risk olarak duruyordu. Artık
+/// aynı `ConfirmDialog` (karar 118 kalıbı).
 public struct CloseTabDialogOverlay: View {
     @Shell private var shell
 
     public init() {}
 
+    public var body: some View {
+        if let state = shell.dialogs.closeTabDialog {
+            ConfirmDialog(
+                icon: state.isProject ? "folder.badge.minus" : "xmark.square",
+                iconColor: Theme.error,
+                title: Self.title(state),
+                message: Self.message(state),
+                cancel: .init(title: "Cancel") { shell.cancelCloseTab() },
+                actions: [
+                    .init(title: state.isProject ? "Remove Project" : "Close Tab", kind: .destructive) {
+                        shell.confirmCloseTab()
+                    },
+                ]
+            )
+        }
+    }
+
     /// Karar 66: aynı dialog iki akışı taşır. Metin proje kaldırmada AÇIKÇA
     /// farklıdır — kaldırma kalıcı listeye dokunur ve projenin TÜM
     /// checkout'larını kapatır; "Close Tab" yazan bir buton bunu gizlerdi.
-    private var isProject: Bool { shell.dialogs.closeTabDialog?.isProject ?? false }
-    private var name: String { shell.dialogs.closeTabDialog?.repoName ?? "" }
-    private var minimizedCount: Int { shell.dialogs.closeTabDialog?.minimizedCount ?? 0 }
+    static func title(_ state: CloseTabDialogState) -> String {
+        state.isProject ? "Remove \(state.repoName) from Projects?" : "Close \(state.repoName)?"
+    }
 
-    public var body: some View {
-        DialogAnchor()
-            .confirmationDialog(
-                isProject ? "Remove \(name) from Projects?" : "Close \(name)?",
-                isPresented: Binding(
-                    get: { shell.dialogs.closeTabDialog != nil },
-                    set: { if !$0 { shell.cancelCloseTab() } }
-                )
-            ) {
-                Button(
-                    isProject ? "Remove Project" : "Close Tab",
-                    role: .destructive
-                ) { shell.confirmCloseTab() }
-                Button("Cancel", role: .cancel) { shell.cancelCloseTab() }
-            } message: {
-                Text(
-                    isProject
-                        ? "\(minimizedCount) minimized terminal across this project's checkouts will be killed."
-                        : "\(minimizedCount) minimized terminal will be killed."
-                )
-            }
+    static func message(_ state: CloseTabDialogState) -> String {
+        let count = state.minimizedCount
+        let (noun, pronoun) = count == 1 ? ("minimized terminal", "it") : ("minimized terminals", "them")
+        let place = state.isProject ? " across this project's checkouts" : ""
+        return "\(count) \(noun)\(place) will be closed and anything running in \(pronoun) will be stopped."
     }
 }
 
@@ -209,14 +216,5 @@ public struct InstallUpdateDialogOverlay: View {
                 + "will be stopped. Claude and Codex sessions are resumed after the restart."
         }
         return text
-    }
-}
-
-/// Dialog modifier'larının bağlandığı görünmez çapa.
-private struct DialogAnchor: View {
-    var body: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .allowsHitTesting(false)
     }
 }
