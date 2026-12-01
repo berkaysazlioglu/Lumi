@@ -13,6 +13,9 @@ struct LumiTextInput: View {
     var onSubmit: (() -> Void)?
     /// Odağı çağıran yönetecekse (karar 120: emoji paleti alanı önce odaklar).
     var focus: FocusState<Bool>.Binding?
+    /// Dikey büyüyen alan (Remote chat'in serbest cevabı): metin bu satır
+    /// aralığında sarılır. `nil` → tek satır (varsayılan); sır alanında yok sayılır.
+    var lines: ClosedRange<Int>?
 
     @FocusState private var ownFocus: Bool
 
@@ -46,6 +49,9 @@ struct LumiTextInput: View {
     private var field: some View {
         if isSecure {
             SecureField(placeholder, text: $text)
+        } else if let lines {
+            TextField(placeholder, text: $text, axis: .vertical)
+                .lineLimit(lines)
         } else {
             TextField(placeholder, text: $text)
         }
