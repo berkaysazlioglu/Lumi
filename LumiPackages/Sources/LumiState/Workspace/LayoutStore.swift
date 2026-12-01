@@ -31,6 +31,11 @@ public struct LayoutSnapshot: Equatable, Sendable {
     public var sidebarNavigationOrder: [String]?
     /// Karar 150 eki: Projects ▸ `Other` daraltılmış mı. Hiç dokunulmadıysa `nil`.
     public var sidebarOtherCollapsed: Bool?
+    /// Source Control'ün bölümü (Changes / History). Varsayılan bölümde ve
+    /// anahtar hiç yazılmamışken `nil` (`projectToolsTab` kuralı).
+    public var sourceControlSection: SourceControlSection?
+    /// Source Control ▸ Changes listesi daraltılmış mı. Hiç dokunulmadıysa `nil`.
+    public var sourceControlChangesCollapsed: Bool?
 
     public init(
         panelLayout: PanelLayout,
@@ -43,7 +48,9 @@ public struct LayoutSnapshot: Equatable, Sendable {
         collapsedSidebarProjects: [String]? = nil,
         collapsedSidebarAgentLists: [String]? = nil,
         sidebarNavigationOrder: [String]? = nil,
-        sidebarOtherCollapsed: Bool? = nil
+        sidebarOtherCollapsed: Bool? = nil,
+        sourceControlSection: SourceControlSection? = nil,
+        sourceControlChangesCollapsed: Bool? = nil
     ) {
         self.panelLayout = panelLayout
         self.projectGridLayouts = projectGridLayouts
@@ -56,6 +63,8 @@ public struct LayoutSnapshot: Equatable, Sendable {
         self.collapsedSidebarAgentLists = collapsedSidebarAgentLists
         self.sidebarNavigationOrder = sidebarNavigationOrder
         self.sidebarOtherCollapsed = sidebarOtherCollapsed
+        self.sourceControlSection = sourceControlSection
+        self.sourceControlChangesCollapsed = sourceControlChangesCollapsed
     }
 
     /// Karar 9 projeksiyonu — eski bool alanı.
@@ -167,6 +176,17 @@ public final class LayoutStore {
     public private(set) var isSidebarOtherCollapsed = false
     @ObservationIgnored private var hasSidebarOtherCollapsedKey = false
 
+    /// Source Control'ün Changes / History bölümü ve Changes listesinin
+    /// daraltması — Git ve Plastic görünümleri ortak kullanır. View
+    /// `@State`'indeyken sekme değişince ve panel kapanıp açılınca sıfırlanıyordu
+    /// (karar 72'nin aynı sorunu). Intent'ler `LayoutStore+ToolsSection`'dadır.
+    public internal(set) var sourceControlSection: SourceControlSection = .changes
+    public internal(set) var isSourceControlChangesCollapsed = false
+    /// Anahtarlar diskte var mı (ya da bu oturumda dokunuldu mu) — varsa
+    /// varsayılana dönüş de yazılır, merge eski değeri diskte bırakmasın.
+    @ObservationIgnored var hasSourceControlSectionKey = false
+    @ObservationIgnored var hasSourceControlChangesCollapsedKey = false
+
     /// Karar 151: sol üst bölümün (All Terminals / view'lar / Tasks / Remote)
     /// kayıtlı satır sırası — `SidebarNavigationItem.key` dizisi. Canlı
     /// view'larla birleşimi `sidebarNavigationItems(views:)` yapar; hiç
@@ -230,6 +250,11 @@ public final class LayoutStore {
         hasProjectToolsTabKey = state.projectToolsTab != nil
         isSidebarOtherCollapsed = state.sidebarOtherCollapsed == true
         hasSidebarOtherCollapsedKey = state.sidebarOtherCollapsed != nil
+        // Anahtar yoksa/bozuksa Changes, açık liste.
+        sourceControlSection = state.sourceControlSection.flatMap(SourceControlSection.init(rawValue:)) ?? .changes
+        hasSourceControlSectionKey = state.sourceControlSection != nil
+        isSourceControlChangesCollapsed = state.sourceControlChangesCollapsed == true
+        hasSourceControlChangesCollapsedKey = state.sourceControlChangesCollapsed != nil
         collapsedSidebarProjects = Set(state.collapsedSidebarProjects ?? [])
         collapsedSidebarAgentLists = Set(state.collapsedSidebarAgentLists ?? [])
         hasSidebarCollapseState = state.collapsedSidebarProjects != nil || state.collapsedSidebarAgentLists != nil
@@ -306,7 +331,10 @@ public final class LayoutStore {
             collapsedSidebarProjects: hasSidebarCollapseState ? collapsedSidebarProjects.sorted() : nil,
             collapsedSidebarAgentLists: hasSidebarCollapseState ? collapsedSidebarAgentLists.sorted() : nil,
             sidebarNavigationOrder: sidebarNavigationOrder,
-            sidebarOtherCollapsed: hasSidebarOtherCollapsedKey ? isSidebarOtherCollapsed : nil
+            sidebarOtherCollapsed: hasSidebarOtherCollapsedKey ? isSidebarOtherCollapsed : nil,
+            sourceControlSection: hasSourceControlSectionKey || sourceControlSection != .changes
+                ? sourceControlSection : nil,
+            sourceControlChangesCollapsed: hasSourceControlChangesCollapsedKey ? isSourceControlChangesCollapsed : nil
         )
     }
 
@@ -460,6 +488,14 @@ public final class LayoutStore {
                 }
                 if let collapsed = snapshot.sidebarOtherCollapsed {
                     state.sidebarOtherCollapsed = collapsed
+                }
+                // Source Control bölümü ve Changes daraltması: hiç
+                // dokunulmadıysa (nil) anahtar yazılmaz.
+                if let section = snapshot.sourceControlSection {
+                    state.sourceControlSection = section.rawValue
+                }
+                if let collapsed = snapshot.sourceControlChangesCollapsed {
+                    state.sourceControlChangesCollapsed = collapsed
                 }
             }
         }

@@ -16,10 +16,11 @@ struct PlasticChangesView: View {
 
     private var changes: [PlasticFileChange] { shell.plastic.changes[repoPath] ?? [] }
     private var selectedCount: Int { shell.plastic.selectedFiles[repoPath]?.count ?? 0 }
+    /// Git'in Changes daraltmasıyla ortak (`LayoutStore`).
+    private var isCollapsed: Bool { shell.layout.isSourceControlChangesCollapsed }
 
     var body: some View {
-        let groups = shell.plastic.changeGroups(repoPath, query: query)
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             composer
                 .padding(.horizontal, Theme.Spacing.md)
             // `trailing:` etiketi ZORUNLU: etiketsiz trailing closure ilk closure
@@ -28,9 +29,24 @@ struct PlasticChangesView: View {
             SectionHeader(
                 title: "Changes",
                 count: changes.isEmpty ? nil : .warning(changes.count),
+                disclosure: .leading,
+                isExpanded: !isCollapsed,
                 contentPadding: Theme.Spacing.md,
+                onToggle: { shell.layout.toggleSourceControlChangesCollapsed() },
                 trailing: { selectAllButton }
             )
+            if isCollapsed {
+                Spacer(minLength: 0)
+            } else {
+                changeList
+            }
+        }
+    }
+
+    /// Filtre + gruplu liste. Gruplama yalnız liste açıkken hesaplanır.
+    private var changeList: some View {
+        let groups = shell.plastic.changeGroups(repoPath, query: query)
+        return VStack(spacing: 0) {
             if !changes.isEmpty {
                 ToolsSearchField("Filter by name or path…", text: $query, accessibilityLabel: "Filter changes by name or path")
                     .padding(.horizontal, Theme.Spacing.md)
