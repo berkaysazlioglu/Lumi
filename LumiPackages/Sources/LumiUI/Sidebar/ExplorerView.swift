@@ -58,11 +58,7 @@ struct ExplorerView: View {
             TextField("Name", text: $editName)
             Button("Cancel", role: .cancel) { editPrompt = nil }
             Button("Save") { submitEdit() }
-                .disabled(editName.isEmpty || editName.contains("/") || editName == "." || editName == "..")
-        }
-        .contextMenu {
-            Button("New File…") { beginEdit(.newFile, path: unityMode ? "Assets" : "") }
-            Button("New Folder…") { beginEdit(.newFolder, path: unityMode ? "Assets" : "") }
+                .disabled(!ExplorerEditPrompt.isValidName(editName))
         }
     }
 
@@ -93,6 +89,13 @@ struct ExplorerView: View {
                     ForEach(visible) { row in rowView(row) }
                 }
                 .padding(.vertical, Theme.Spacing.xs)
+            }
+            // Listenin boş alanı kök klasörün menüsünü açar. Eskiden menü
+            // bütün sekmeye bağlıydı ve arama kutusunda sağ tık metnin
+            // Kes/Kopyala/Yapıştır menüsü yerine "New File…" gösteriyordu.
+            .contextMenu {
+                Button("New File…") { beginEdit(.newFile, path: unityMode ? "Assets" : "") }
+                Button("New Folder…") { beginEdit(.newFolder, path: unityMode ? "Assets" : "") }
             }
             .focusable()
             .focusEffectDisabled()

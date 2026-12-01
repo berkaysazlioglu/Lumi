@@ -15,8 +15,13 @@ struct ExplorerEditPrompt {
         }
     }
 
+    /// Tek yol bileşeni mi — Save düğmesinin ve `edit(name:)`in ortak kuralı.
+    static func isValidName(_ name: String) -> Bool {
+        !name.isEmpty && !name.contains("/") && name != "." && name != ".."
+    }
+
     func edit(name: String) -> ExplorerFileEdit? {
-        guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return nil }
+        guard Self.isValidName(name) else { return nil }
         let parent = kind == .rename ? (path as NSString).deletingLastPathComponent : path
         let destination = parent.isEmpty ? name : parent + "/" + name
         switch kind {

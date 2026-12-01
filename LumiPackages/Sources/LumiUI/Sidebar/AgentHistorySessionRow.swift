@@ -6,8 +6,9 @@ import SwiftUI
 /// altında son turun rol etiketli önizlemesi ve metadata; açıkken
 /// `AgentHistoryDetailCard`.
 ///
-/// Hover durumu satırın KENDİSİNDE: eskiden listenin `@State`'indeydi ve her
-/// fare geçişi bütün listeyi (filtre dahil) yeniden hesaplatıyordu.
+/// Hover durumu satırın kendi `HoverReader`ındadır: eskiden listenin
+/// `@State`'indeydi ve her fare geçişi bütün listeyi (filtre dahil) yeniden
+/// hesaplatıyordu.
 struct AgentHistorySessionRow: View {
     /// Satırın üst görünüme bildirdiği eylemler.
     struct Actions {
@@ -25,37 +26,37 @@ struct AgentHistorySessionRow: View {
     @Binding var isMenuPresented: Bool
     let menuItems: () -> [PopoverMenu.Item]
     let actions: Actions
-    @State private var isHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                HStack(alignment: .center, spacing: Theme.Spacing.xs) {
-                    title
-                    rowActions
+        HoverReader { isHovered in
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    HStack(alignment: .center, spacing: Theme.Spacing.xs) {
+                        title
+                        rowActions(showsHoverActions: isHovered || isMenuPresented)
+                    }
+                    if !isExpanded { preview }
+                    metadata
                 }
-                if !isExpanded { preview }
-                metadata
+                .contentShape(Rectangle())
+                .onTapGesture(perform: actions.toggle)
+                if isExpanded {
+                    AgentHistoryDetailCard(
+                        entry: entry,
+                        onResume: actions.resume,
+                        onCopyCommand: actions.copyCommand,
+                        onRevealPath: actions.revealPath,
+                        onExport: actions.export
+                    )
+                }
             }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: actions.toggle)
-            if isExpanded {
-                AgentHistoryDetailCard(
-                    entry: entry,
-                    onResume: actions.resume,
-                    onCopyCommand: actions.copyCommand,
-                    onRevealPath: actions.revealPath,
-                    onExport: actions.export
-                )
-            }
+            .padding(.horizontal, Theme.Spacing.md)
+            .padding(.vertical, Theme.Spacing.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isHovered && !isExpanded ? Theme.bgElevated.opacity(Self.hoverTint) : Color.clear)
+            .onRightClick { isMenuPresented = true }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline) }
         }
-        .padding(.horizontal, Theme.Spacing.md)
-        .padding(.vertical, Theme.Spacing.sm)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isHovered && !isExpanded ? Theme.bgElevated.opacity(Self.hoverTint) : Color.clear)
-        .onHover { isHovered = $0 }
-        .onRightClick { isMenuPresented = true }
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline) }
     }
 
     private static let hoverTint = 0.55
@@ -75,9 +76,9 @@ struct AgentHistorySessionRow: View {
             .accessibilityAction { actions.toggle() }
     }
 
-    private var rowActions: some View {
+    private func rowActions(showsHoverActions: Bool) -> some View {
         HStack(spacing: Theme.Spacing.xxs) {
-            if isHovered || isMenuPresented {
+            if showsHoverActions {
                 IconButton(systemName: "play", label: "Resume session", size: .body, weight: .medium, action: actions.resume)
                     .disabled(entry.resumeCommand == nil)
                 IconButton(systemName: "terminal", label: "Copy resume command", size: .body, weight: .medium, action: actions.copyCommand)
