@@ -33,7 +33,7 @@ public final class SettingsStore: StoreLifecycle {
         // Stream Task'tan ÖNCE (plan 5.6): abonelik start() dönmeden kurulur.
         consumer.start(
             config.events(),
-            prologue: { [weak self, config] in self?.current = await config.config() }
+            prologue: { [weak self] in await self?.reconcileWithDisk() }
         ) { [weak self] event in
             guard let self else { return }
             switch event {

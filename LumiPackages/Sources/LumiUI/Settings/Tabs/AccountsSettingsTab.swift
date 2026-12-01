@@ -44,11 +44,12 @@ struct AccountsSettingsTab: SettingsTabContent {
     private var environmentWarning: some View {
         let keys = ClaudeAuthEnvironment.conflicts()
         if !keys.isEmpty {
+            let isSingle = keys.count == 1
             InfoCard(
-                "\(keys.joined(separator: ", ")) is set in Lumi's environment. The Claude CLI "
-                    + "prefers it over the account you pick here, so switching has no effect "
-                    + "until you unset it. The same applies to values exported from your shell "
-                    + "profile, which Lumi cannot see."
+                "\(keys.joined(separator: ", ")) \(isSingle ? "is" : "are") set in Lumi's environment. "
+                    + "The Claude CLI prefers \(isSingle ? "it" : "them") over the account you pick here, "
+                    + "so switching has no effect until you unset \(isSingle ? "it" : "them"). The same "
+                    + "applies to values exported from your shell profile, which Lumi cannot see."
             )
             .padding(.bottom, Theme.Spacing.lg)
         }
