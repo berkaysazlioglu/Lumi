@@ -50,7 +50,9 @@ struct UsageStatusRow: View {
                 text("Checking…", color: Theme.textMuted)
             }
         case .failed(let message):
-            labelled("exclamationmark.triangle", Theme.accentPrimary) {
+            // Uyarı üçgeni uyarı renginde (`.staleWithError` ile aynı) —
+            // marka moru burada "hata" demiyordu.
+            labelled("exclamationmark.triangle", Theme.warning) {
                 text("Last check failed: \(message)", color: Theme.textMuted)
             }
         case .updated(let fetchedAt):

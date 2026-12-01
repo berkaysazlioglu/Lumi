@@ -33,11 +33,11 @@ struct FavoriteFilesMenu: View {
                     .padding(.vertical, Theme.Spacing.sm)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xxxs) {
+                    VStack(alignment: .leading, spacing: FavoriteFileRowMetrics.spacing) {
                         ForEach(entries) { row($0) }
                     }
                 }
-                .frame(height: min(CGFloat(entries.count) * FavoriteFileRowMetrics.height, Self.maxListHeight))
+                .frame(height: min(FavoriteFileRowMetrics.listHeight(rowCount: entries.count), Self.maxListHeight))
             }
             Rectangle()
                 .fill(Theme.border)
@@ -131,6 +131,16 @@ struct FavoriteFilesMenu: View {
 enum FavoriteFileRowMetrics {
     /// İki satırlık (ad + klasör) sabit satır yüksekliği.
     static var height: CGFloat { Theme.scaled(38) }
+    /// Satırlar arası boşluk.
+    static var spacing: CGFloat { Theme.Spacing.xxxs }
+
+    /// `rowCount` satırın kaydırmasız yüksekliği — aradaki boşluklar dahil.
+    /// Boşluklar sayılmadığında liste her zaman birkaç punto kısa kalıyor,
+    /// son satır kırpılıyor ve sığan liste bile kaydırma çubuğu gösteriyordu.
+    static func listHeight(rowCount: Int) -> CGFloat {
+        guard rowCount > 0 else { return 0 }
+        return CGFloat(rowCount) * height + CGFloat(rowCount - 1) * spacing
+    }
 }
 
 /// Favori/arama satırı: dosya ikonu + ad, altında soluk klasör yolu (ya da

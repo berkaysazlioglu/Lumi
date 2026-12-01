@@ -180,6 +180,8 @@ struct KeepAwakeMenu: View {
         .disabled(lid.isPending)
         .accessibilityAddTraits(lid.isOn ? .isSelected : [])
         .accessibilityLabel("\(LidAwakeStatus.title). \(LidAwakeStatus.detail)")
+        // Onay kutusu bir anahtardır: VoiceOver durumu "seçili" değil açık/kapalı okusun.
+        .accessibilityValue(lid.isPending ? "Changing" : (lid.isOn ? "On" : "Off"))
     }
 
     private func lidWarning(_ text: String) -> some View {

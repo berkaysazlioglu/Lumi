@@ -64,8 +64,10 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             icon: CustomViewRoute.icon,
             makeView: { _ in AnyView(CustomViewRouteView()) }
         ))
+        // Dar pencerede kontroller için yer açar; sol panel route'u vurgular.
         registries.toolbar.register(.routeTitle(
-            for: .allTerminals, title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon
+            for: .allTerminals, title: AllTerminalsRoute.title, icon: AllTerminalsRoute.icon,
+            dropsWhenNarrow: true
         ))
         // Karar 135: Custom View route'unun başlığı view'ın adıdır.
         registries.toolbar.register(ToolbarItemDescriptor(
@@ -73,6 +75,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             region: .center,
             order: ShellToolbarItems.Order.routeTitle,
             isVisible: { $0.activeCustomViewName != nil },
+            dropsWhenNarrow: true,
             makeView: { AnyView(CustomViewTitleToolbarItem()) }
         ))
         // Üretim bölgesi (Faz 6.4): grid ayarı, Edit ve birincil CTA her

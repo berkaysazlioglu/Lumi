@@ -54,12 +54,15 @@ public extension ToolbarItemDescriptor {
     ///
     /// Tasks / Remote / Prompts / All Terminals aynı sekiz satırı ayrı ayrı
     /// yazıyordu; kural (bölge, sıra, görünürlük kapısı) artık tek yerde.
-    static func routeTitle(for route: ContentRouteID, title: String, icon: String) -> ToolbarItemDescriptor {
+    static func routeTitle(
+        for route: ContentRouteID, title: String, icon: String, dropsWhenNarrow: Bool = false
+    ) -> ToolbarItemDescriptor {
         ToolbarItemDescriptor(
             id: ToolbarItemID("route.\(route.rawValue)"),
             region: .center,
             order: ShellToolbarItems.Order.routeTitle,
             isVisible: { $0.navigation.activeRoute == .content(route) },
+            dropsWhenNarrow: dropsWhenNarrow,
             makeView: { AnyView(RouteTitleToolbarItem(title: title, icon: icon)) }
         )
     }

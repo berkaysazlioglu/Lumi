@@ -20,13 +20,16 @@ public enum ToolbarRegion: String, Hashable, Sendable, CaseIterable {
 
     /// Grup içi boşluk — bölgenin görsel yoğunluğu (karar 30 ince bar):
     /// gezinme geniş (8), üretim orta (6), durum sık (4).
+    ///
+    /// Arayüz ölçeğinden geçer (karar 61): literal kalan boşluk zoom'da
+    /// kontrollerle birlikte küçülmüyor, %80'de bar seyrek görünüyordu.
     public var spacing: CGFloat {
         switch self {
-        case .leading: return 8
-        case .center: return 6
-        case .trailing: return 4
-        case .statusLeading: return 8
-        case .statusTrailing: return 12
+        case .leading: return Theme.scaled(8)
+        case .center: return Theme.scaled(6)
+        case .trailing: return Theme.scaled(4)
+        case .statusLeading: return Theme.scaled(8)
+        case .statusTrailing: return Theme.scaled(12)
         }
     }
 
@@ -96,6 +99,10 @@ public struct ToolbarItemDescriptor: Identifiable {
     public let order: Int
     /// Öğe şu an anlamlı mı (örn. grid ayarı yalnız aktif repo route'unda).
     public let isVisible: @MainActor (ShellContext) -> Bool
+    /// Dar pencerenin son kademesinde bar'dan düşebilir mi? Bilgi taşıyan ama
+    /// eylem taşımayan öğeler (yüzey başlığı — sol panel aynı bilgiyi zaten
+    /// vurgular) `true` verir; kontroller asla düşmez (`HeaderBarView`).
+    public let dropsWhenNarrow: Bool
     public let makeView: @MainActor () -> AnyView
 
     public init(
@@ -103,12 +110,14 @@ public struct ToolbarItemDescriptor: Identifiable {
         region: ToolbarRegion,
         order: Int,
         isVisible: @escaping @MainActor (ShellContext) -> Bool = { _ in true },
+        dropsWhenNarrow: Bool = false,
         makeView: @escaping @MainActor () -> AnyView
     ) {
         self.id = id
         self.region = region
         self.order = order
         self.isVisible = isVisible
+        self.dropsWhenNarrow = dropsWhenNarrow
         self.makeView = makeView
     }
 }
@@ -165,5 +174,19 @@ public struct ToolbarRegistry {
             .filter { $0.element.region == region && $0.element.isVisible(context) }
             .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
             .map(\.element)
+    }
+
+    /// Bir bölgenin `density` kademesinde çizilecek öğeleri — **saf fonksiyon**.
+    /// Yalnız `.minimal` kademe `dropsWhenNarrow` öğeleri düşürür; sıra
+    /// `items(in:context:)` ile aynıdır.
+    @MainActor
+    public func items(
+        in region: ToolbarRegion,
+        context: ShellContext,
+        density: ToolbarDensity
+    ) -> [ToolbarItemDescriptor] {
+        let items = items(in: region, context: context)
+        guard density.dropsOptionalItems else { return items }
+        return items.filter { !$0.dropsWhenNarrow }
     }
 }

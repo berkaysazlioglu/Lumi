@@ -43,8 +43,14 @@ struct FocusModeHeaderReveal: View {
             .overlay(alignment: .top) {
                 ZStack {
                     if isRevealed {
-                        HeaderBarView(registry: registries.toolbar)
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                        VStack(spacing: 0) {
+                            HeaderBarView(registry: registries.toolbar)
+                            // Kabukta bar'ın altındaki ayracın karşılığı.
+                            Rectangle()
+                                .fill(Theme.border)
+                                .frame(height: Theme.Stroke.hairline)
+                        }
+                        .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
                 .frame(height: barHeight, alignment: .top)
@@ -70,12 +76,14 @@ struct FocusModeHeaderReveal: View {
         }
         guard !shell.layout.isFocusHeaderRevealed, pendingTask == nil else { return }
         pendingTask = Task { @MainActor in
-            defer { pendingTask = nil }
-            do {
-                try await Task.sleep(for: Self.revealDelay)
-            } catch {
-                return
-            }
+            try? await Task.sleep(for: Self.revealDelay)
+            // İptal edilen görev alana DOKUNMAZ (`cancelPending` onu zaten
+            // boşalttı). Eskiden `defer` her çıkışta boşaltıyordu: çıkış-giriş
+            // arasında kurulan YENİ görevin tutamacı kayboluyor, sonraki çıkış
+            // onu iptal edemiyor ve bar fare dışarıdayken açılıyordu. Uyku
+            // bitmişken gelen iptal de burada yakalanır.
+            guard !Task.isCancelled else { return }
+            pendingTask = nil
             shell.layout.setFocusHeaderRevealed(true)
         }
     }

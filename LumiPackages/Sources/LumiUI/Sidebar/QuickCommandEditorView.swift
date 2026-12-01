@@ -3,8 +3,9 @@ import LumiState
 import SwiftUI
 
 /// Hızlı komut formu (karar 92): ad · Claude'a tarif + Generate · script ·
-/// anahtar listesi · Save / Discard / Delete. Taslak durumu ve kayıt
-/// `QuickCommandsOverlay`'dedir; bu görünüm yalnız bağlı taslağı düzenler.
+/// anahtar listesi · Save / Discard / Delete. Taslak durumu
+/// `QuickCommandDrafts`'ta, kayıt `QuickCommandsOverlay`'dedir; bu görünüm
+/// yalnız bağlı taslağı düzenler.
 struct QuickCommandEditorView: View {
     @Binding var command: ProjectQuickCommand
     let project: Repo
@@ -69,7 +70,8 @@ struct QuickCommandEditorView: View {
             Text(QuickCommandRole.startAppName)
                 .font(Theme.Typography.mono(.title, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
-            Text("Shown first in every checkout's right-click menu when the script is set.")
+            // Karar 96: Start App sağ tık menüsünden top bar'a taşındı.
+            Text("Shown as the top bar's Start App button in every checkout when the script is set.")
                 .font(Theme.Typography.labelMono)
                 .foregroundStyle(Theme.textMuted)
         }
