@@ -13,24 +13,24 @@ struct ClaudeModsSettingsSection: View {
     private var store: ClaudeModStore { shell.claudeMods }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Claude Mods", icon: "puzzlepiece.extension")
-                .padding(.bottom, Theme.Spacing.md)
+        SettingsSection(title: "Claude Mods", icon: "puzzlepiece.extension") {
             if store.mods.isEmpty {
                 InfoCard("No mods in \(store.directory). A Claude Code plugin folder placed there "
                     + "appears here, switched off until you turn it on.")
-                    .padding(.bottom, Theme.Spacing.lg)
+                    .padding(.bottom, Theme.Spacing.xxl)
             }
             ForEach(store.mods) { mod in
-                LumiField(title: mod.name, hint: hint(for: mod)) {
-                    LumiToggleSwitch(
-                        isOn: Binding(
-                            get: { ClaudeMods.isEnabled(mod, in: shell.settings.current) },
-                            set: { shell.settings.setClaudeModEnabled(mod.id, $0) }
-                        ),
-                        label: mod.name
+                SettingsToggleField(
+                    mod.name,
+                    hint: hint(for: mod),
+                    isOn: Binding(
+                        get: { ClaudeMods.isEnabled(mod, in: shell.settings.current) },
+                        set: { shell.settings.setClaudeModEnabled(mod.id, $0) }
                     )
-                }
+                )
+                // Paylaşım sürerken açılırsa görsel verisi controller'lara
+                // akardı; paylaşım bitince önceki hâl zaten geri yüklenir.
+                .settingsEnabled(!isSuspendedForHub(mod))
             }
             LumiField(
                 title: "Mods Folder",
@@ -53,10 +53,14 @@ struct ClaudeModsSettingsSection: View {
         let source = mod.isBundled ? "Lumi" : (mod.version.map { "v\($0)" } ?? "Your mod")
         var hint = mod.description.flatMap { $0.isEmpty ? nil : "\($0) · \(source)" } ?? source
         // Karar 143 ek: paylaşım sürerken kapatıldı; paylaşım bitince önceki hâline döner.
-        if shell.settings.current.hubSuspendedClaudeMods[mod.id] != nil {
+        if isSuspendedForHub(mod) {
             hint += " · Off while this Mac is shared as a hub; restored when sharing stops."
         }
         return hint
+    }
+
+    private func isSuspendedForHub(_ mod: ClaudeMod) -> Bool {
+        shell.settings.current.hubSuspendedClaudeMods[mod.id] != nil
     }
 
     private func openFolder() {

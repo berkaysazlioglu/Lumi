@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Settings sekmesinin kimliği: sıra, ikon ve başlık (Faz 7.3).
+/// Settings sekmesinin kimliği ve sırası (Faz 7.3).
 ///
-/// Yeni bir sekme eklemek = `Tabs/` altında bir dosya + buraya bir `case`
-/// (+ `content`'te bir satır). Panel kabuğu (`SettingsShell`) hiç değişmez.
+/// Yeni bir sekme eklemek = `Tabs/` altında bir `SettingsTabContent` dosyası +
+/// buraya bir `case` + `descriptor`'da tek satır. Başlık, ikon ve gövde aynı
+/// kayıttan okunur; panel kabuğu (`SettingsShell`) ve navigasyon hiç değişmez.
 public enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case agent
@@ -20,66 +21,56 @@ public enum SettingsTab: String, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
-    var title: String {
+    /// Sekmenin TEK kaydı. İkonlar v1 lucide ikonlarının SF Symbol karşılığı.
+    var descriptor: SettingsTabDescriptor {
         switch self {
-        case .general: return "General"
-        case .agent: return "Agent"
-        case .accounts: return "Accounts"
-        case .terminal: return "Terminal"
-        case .appearance: return "Appearance"
-        case .notifications: return "Notifications"
-        case .session: return "Session"
-        case .usage: return "Usage"
-        case .shortcuts: return "Shortcuts"
-        case .remote: return "Remote"
-        case .about: return "About"
+        case .general: .init("General", icon: "folder", GeneralSettingsTab.self)
+        case .agent: .init("Agent", icon: "cpu", AgentSettingsTab.self)
+        case .accounts: .init("Accounts", icon: "person.crop.circle", AccountsSettingsTab.self)
+        case .terminal: .init("Terminal", icon: "terminal", TerminalSettingsTab.self)
+        case .appearance: .init("Appearance", icon: "paintpalette", AppearanceSettingsTab.self)
+        case .notifications: .init("Notifications", icon: "bell", NotificationsSettingsTab.self)
+        case .session: .init("Session", icon: "clock.arrow.circlepath", SessionSettingsTab.self)
+        case .usage: .init("Usage", icon: "gauge.with.dots.needle.bottom.50percent", UsageSettingsTab.self)
+        case .shortcuts: .init("Shortcuts", icon: "keyboard", ShortcutsSettingsTab.self)
+        case .remote: .init("Remote", icon: "iphone.and.arrow.forward", RemoteSettingsTab.self)
+        case .about: .init("About", icon: "info.circle", AboutSettingsTab.self)
         }
     }
 
-    /// v1 lucide ikonlarının SF Symbol karşılığı.
-    var icon: String {
-        switch self {
-        case .general: return "folder"
-        case .agent: return "cpu"
-        case .accounts: return "person.crop.circle"
-        case .terminal: return "terminal"
-        case .appearance: return "paintpalette"
-        case .notifications: return "bell"
-        case .session: return "clock.arrow.circlepath"
-        case .usage: return "gauge.with.dots.needle.bottom.50percent"
-        case .shortcuts: return "keyboard"
-        case .remote: return "iphone.and.arrow.forward"
-        case .about: return "info.circle"
-        }
-    }
+    var title: String { descriptor.title }
+    var icon: String { descriptor.icon }
 
     /// Sekmenin gövdesi. Her sekme kendi store'unu `@Shell`'den okur, bu yüzden
     /// burada parametre taşınmaz.
     @MainActor
-    @ViewBuilder
-    var content: some View {
-        switch self {
-        case .general: GeneralSettingsTab()
-        case .agent: AgentSettingsTab()
-        case .accounts: AccountsSettingsTab()
-        case .terminal: TerminalSettingsTab()
-        case .appearance: AppearanceSettingsTab()
-        case .notifications: NotificationsSettingsTab()
-        case .session: SessionSettingsTab()
-        case .usage: UsageSettingsTab()
-        case .shortcuts: ShortcutsSettingsTab()
-        case .remote: RemoteSettingsTab()
-        case .about: AboutSettingsTab()
-        }
+    var content: AnyView { descriptor.makeContent() }
+}
+
+/// Bir sekmenin navigasyon kimliği + gövde tipi.
+struct SettingsTabDescriptor {
+    let title: String
+    let icon: String
+    let contentType: any SettingsTabContent.Type
+
+    init(_ title: String, icon: String, _ contentType: any SettingsTabContent.Type) {
+        self.title = title
+        self.icon = icon
+        self.contentType = contentType
+    }
+
+    /// Descriptor'ın `makeView`'ı — `AnyView` yalnız burada (karar 33).
+    @MainActor
+    func makeContent() -> AnyView {
+        AnyView(contentType.init())
     }
 }
 
 /// Bir sekme gövdesinin sözleşmesi: parametresiz kurulur (bağlamı
 /// `@Shell`'den okur) ve hangi sekmeye ait olduğunu bilir.
 ///
-/// `SettingsTab.content` bu sözleşmeyi elle kurar; protokol, sekmelerin
-/// `init()`-edilebilir ve kendi kimliğini bilen birimler olduğunu test
-/// edilebilir biçimde sabitler (`SettingsTabTests`).
+/// `SettingsTabDescriptor` gövdeyi bu sözleşmeyle kurar; `tab`, kayıt ile
+/// gövdenin ayrışmadığını test edilebilir kılar (`SettingsTabTests`).
 @MainActor
 protocol SettingsTabContent: View {
     static var tab: SettingsTab { get }

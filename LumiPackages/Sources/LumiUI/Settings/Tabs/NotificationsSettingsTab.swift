@@ -10,29 +10,30 @@ struct NotificationsSettingsTab: SettingsTabContent {
     init() {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
-            LumiSectionTitle(
-                title: "Notifications",
-                description: "One notification per agent turn, with the chat name and the agent's last message."
-            )
+        SettingsPage(
+            tab: Self.tab,
+            description: "One notification per agent turn, with the chat name and the agent's last message."
+        ) {
             InfoCard(
                 "System notifications appear only while Lumi is in the background; inside Lumi you get a toast. "
                     + "Nothing is shown for the terminal you are looking at, and idle chats never repeat."
             )
+            .padding(.bottom, Theme.Spacing.xxl)
             toggle(
-                "Agent finished",
+                "Agent Finished",
                 hint: "When an agent finishes its turn or stops with an error",
                 \.agentFinished
             )
             toggle(
-                "Needs input",
+                "Needs Input",
                 hint: "When an agent waits for your permission or answer",
                 \.needsInput
             )
             toggle(
                 "Sound",
                 hint: "Play the system sound with notifications",
-                \.sound
+                \.sound,
+                isLast: true
             )
         }
     }
@@ -40,17 +41,19 @@ struct NotificationsSettingsTab: SettingsTabContent {
     private func toggle(
         _ title: String,
         hint: String,
-        _ keyPath: WritableKeyPath<NotificationSettings, Bool> & Sendable
+        _ keyPath: WritableKeyPath<NotificationSettings, Bool> & Sendable,
+        isLast: Bool = false
     ) -> some View {
-        LumiToggleRow(
-            title: title,
+        SettingsToggleField(
+            title,
             hint: hint,
             isOn: Binding(
                 get: { shell.settings.current.notifications[keyPath: keyPath] },
                 set: { value in
                     shell.settings.updateNotifications { $0[keyPath: keyPath] = value }
                 }
-            )
+            ),
+            isLast: isLast
         )
     }
 }

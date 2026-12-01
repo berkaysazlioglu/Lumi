@@ -17,26 +17,23 @@ struct AccountsSettingsTab: SettingsTabContent {
     private var store: ClaudeAccountStore { shell.claudeAccounts }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LumiSectionTitle(
-                title: "Accounts",
-                description: "Switch between Claude and Codex logins without signing in again."
-            )
-            SectionHeader(title: "Claude", icon: "person.crop.circle")
-                .padding(.bottom, Theme.Spacing.md)
-            InfoCard(
-                "Optional. Each account's credentials stay in your macOS Keychain; switching "
-                    + "writes the selected account into the files the Claude Code CLI reads. "
-                    + ClaudeAccountText.restartNotice
-            )
-            .padding(.bottom, Theme.Spacing.xxl)
-            environmentWarning
-            addRow
-                .padding(.bottom, Theme.Spacing.lg)
-            accountList
+        SettingsPage(
+            tab: Self.tab,
+            description: "Switch between Claude and Codex logins without signing in again."
+        ) {
+            SettingsSection(title: "Claude", icon: "person.crop.circle") {
+                InfoCard(
+                    "Optional. Each account's credentials stay in your macOS Keychain; switching "
+                        + "writes the selected account into the files the Claude Code CLI reads. "
+                        + ClaudeAccountText.restartNotice
+                )
                 .padding(.bottom, Theme.Spacing.xxl)
+                environmentWarning
+                addRow
+                    .padding(.bottom, Theme.Spacing.lg)
+                accountList
+            }
             CodexAccountsSettingsSection()
-            Spacer(minLength: 0)
         }
         .task { await store.load() }
     }
@@ -64,8 +61,7 @@ struct AccountsSettingsTab: SettingsTabContent {
             LumiBrowseButton(icon: "plus", label: "Add Account") {
                 Task { await store.addAccount() }
             }
-            .disabled(store.isBusy)
-            .opacity(store.isBusy ? 0.5 : 1)
+            .settingsEnabled(!store.isBusy)
             if store.isSigningIn {
                 ProgressView().controlSize(.small)
                 Text("Finish the sign-in in your browser…")
@@ -124,8 +120,7 @@ struct AccountsSettingsTab: SettingsTabContent {
                         ))
                     }
                 }
-                .disabled(store.isBusy)
-                .opacity(store.isBusy ? 0.5 : 1)
+                .settingsEnabled(!store.isBusy)
             }
         )
     }

@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Arayüz yazı tipi (karar 63) + panel görünürlükleri + sağ kenarda tek panel
 /// kuralı (karar 124) + panel genişliklerini sıfırlama (karar 125) + kenar
-/// hover'ıyla açılma (karar 44) — anında uygulanır
-/// ve hatırlanır.
+/// hover'ıyla açılma (karar 44) + Projects panelinde ajan sırası (karar 160)
+/// — anında uygulanır ve hatırlanır.
 struct AppearanceSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .appearance
 
@@ -13,49 +13,70 @@ struct AppearanceSettingsTab: SettingsTabContent {
     init() {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
-            LumiSectionTitle(
-                title: "Appearance",
-                description: "Interface font and panel visibility. "
-                    + "Changes apply instantly and are remembered."
-            )
-            LumiField(
-                title: "Interface Font",
-                hint: "System Mono is macOS's own monospace face (SF Mono). "
-                    + "JetBrains Mono is the bundled face the Electron build used — "
-                    + "larger x-height, tighter shapes, crisper at small sizes. "
-                    + "The terminal keeps its own font setting.",
-                isLast: true
-            ) {
-                LumiSegmented(
-                    options: UIFontFamily.allCases.map {
-                        .init(value: $0, label: $0.displayName)
-                    },
-                    selection: Binding(
-                        get: { shell.layout.uiFontFamily },
-                        set: { shell.layout.setUIFontFamily($0) }
+        SettingsPage(
+            tab: Self.tab,
+            description: "Interface font, panels and the Projects panel. Changes apply instantly and are remembered."
+        ) {
+            SettingsSection(title: "Interface", icon: "textformat") {
+                LumiField(
+                    title: "Interface Font",
+                    hint: "System Mono is macOS's own monospace face (SF Mono). "
+                        + "JetBrains Mono is the bundled face the Electron build used — "
+                        + "larger x-height, tighter shapes, crisper at small sizes. "
+                        + "The terminal keeps its own font setting.",
+                    isLast: true
+                ) {
+                    LumiSegmented(
+                        options: UIFontFamily.allCases.map {
+                            .init(value: $0, label: $0.displayName)
+                        },
+                        selection: Binding(
+                            get: { shell.layout.uiFontFamily },
+                            set: { shell.layout.setUIFontFamily($0) }
+                        )
                     )
+                }
+            }
+            SettingsSection(title: "Panels", icon: "sidebar.squares.left") {
+                panelFields
+            }
+            SettingsSection(title: "Projects Panel", icon: "list.bullet.indent") {
+                SettingsToggleField(
+                    "Sort Agents by Status",
+                    hint: "Lists agents needing attention first, then running, then finished. "
+                        + "Off keeps each checkout's terminal order.",
+                    isOn: Binding(
+                        get: { shell.settings.current.sidebarAgentsSortedByStatus },
+                        set: { shell.settings.setSidebarAgentsSortedByStatus($0) }
+                    ),
+                    isLast: true
                 )
             }
-            LumiToggleRow(
-                title: "Left Sidebar",
-                hint: "Sessions panel",
-                isOn: slotBinding(.left)
-            )
-            LumiToggleRow(
-                title: "Sort Agents by Status",
-                hint: "Projects panel lists agents needing attention first, then running, then finished. "
-                    + "Off keeps each checkout's terminal order.",
-                isOn: Binding(
-                    get: { shell.settings.current.sidebarAgentsSortedByStatus },
-                    set: { shell.settings.setSidebarAgentsSortedByStatus($0) }
-                )
-            )
-            LumiToggleRow(
-                title: "Right Sidebar",
-                hint: "Project Tools (Explorer · Agent History · Source Control)",
-                isOn: slotBinding(.right)
-            )
+        }
+    }
+
+    /// Her kenar panelinin anahtarı, onun auto-reveal'i hemen altında:
+    /// auto-reveal yalnız panel gizliyken çalışır (karar 69), ikisi yan yana
+    /// durunca ipucundaki "above" doğrudan üstteki anahtarı gösterir.
+    @ViewBuilder
+    private var panelFields: some View {
+        SettingsToggleField("Left Sidebar", hint: "Projects panel", isOn: slotBinding(.left))
+        SettingsToggleField(
+            "Auto-reveal Left Sidebar",
+            hint: autoRevealHint(.left),
+            isOn: autoRevealBinding(.left)
+        )
+        SettingsToggleField(
+            "Right Sidebar",
+            hint: "Project Tools (Explorer · Agent History · Source Control)",
+            isOn: slotBinding(.right)
+        )
+        SettingsToggleField(
+            "Auto-reveal Right Sidebar",
+            hint: autoRevealHint(.right),
+            isOn: autoRevealBinding(.right)
+        )
+        VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
             LumiToggleRow(
                 title: "Orchestrator Panel",
                 hint: "Codex orchestrator between the terminals and the right sidebar (⌘J)",
@@ -69,25 +90,16 @@ struct AppearanceSettingsTab: SettingsTabContent {
                     set: { shell.layout.setExclusiveRightPanels($0) }
                 )
             )
-            LumiField(
-                title: "Panel Sizes",
-                hint: "Drag a panel's inner edge to resize it; double-click the edge to reset that panel. "
-                    + "Reset returns every panel to its default width.",
-                isLast: true
-            ) {
-                LumiActionButton(title: "Reset Sizes") { shell.layout.resetPanelWidths() }
-                    .disabled(!shell.layout.hasCustomPanelWidths)
-            }
-            LumiToggleRow(
-                title: "Auto-reveal Left Sidebar",
-                hint: autoRevealHint(.left),
-                isOn: autoRevealBinding(.left)
-            )
-            LumiToggleRow(
-                title: "Auto-reveal Right Sidebar",
-                hint: autoRevealHint(.right),
-                isOn: autoRevealBinding(.right)
-            )
+        }
+        .padding(.bottom, Theme.Spacing.xxl)
+        LumiField(
+            title: "Panel Sizes",
+            hint: "Drag a panel's inner edge to resize it; double-click the edge to reset that panel. "
+                + "Reset returns every panel to its default width.",
+            isLast: true
+        ) {
+            LumiActionButton(title: "Reset Sizes") { shell.layout.resetPanelWidths() }
+                .disabled(!shell.layout.hasCustomPanelWidths)
         }
     }
 
