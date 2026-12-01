@@ -80,11 +80,19 @@ private struct LooseLocationRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             row
-            ForEach(AgentRow.Model.sorted(group.terminals, terminals: shell.terminals), id: \.meta.id) { agent in
+            ForEach(agents, id: \.meta.id) { agent in
                 AgentRow(agent: agent) { shell.focusAgent(agent.meta) }
             }
         }
         .padding(.vertical, Theme.Spacing.xxs)
+    }
+
+    private var agents: [AgentRow.Model] {
+        AgentRow.Model.sorted(
+            group.terminals,
+            terminals: shell.terminals,
+            byStatus: shell.settings.current.sidebarAgentsSortedByStatus
+        )
     }
 
     private var row: some View {

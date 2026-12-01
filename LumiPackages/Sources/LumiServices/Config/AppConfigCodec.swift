@@ -58,6 +58,9 @@ enum AppConfigCodec {
         if let value = JSONValue.bool(dict["claudeModelShortcutsEnabled"]) {
             config.claudeModelShortcutsEnabled = value
         }
+        if let value = JSONValue.bool(dict["sidebarAgentsSortedByStatus"]) {
+            config.sidebarAgentsSortedByStatus = value
+        }
         config.claudeMods = (dict["claudeMods"] as? [String: Any])?
             .compactMapValues { JSONValue.bool($0) } ?? [:]
         config.hubSuspendedClaudeMods = (dict["hubSuspendedClaudeMods"] as? [String: Any])?
@@ -105,6 +108,7 @@ enum AppConfigCodec {
             "terminalLinkActionsEnabled": config.terminalLinkActionsEnabled,
             "orchestratorDigestsEnabled": config.orchestratorDigestsEnabled,
             "claudeModelShortcutsEnabled": config.claudeModelShortcutsEnabled,
+            "sidebarAgentsSortedByStatus": config.sidebarAgentsSortedByStatus,
             "claudeMods": config.claudeMods,
             "hubSuspendedClaudeMods": config.hubSuspendedClaudeMods,
             "claudeAccounts": ClaudeAccountCodec.overlayList(config.claudeAccounts),

@@ -136,6 +136,7 @@ struct LumiSetting: Sendable {
             $0.indexShortcutStyle = IndexShortcutStyle(rawValue: $1) ?? $0.indexShortcutStyle
         },
         bool("claudeModelShortcutsEnabled", { $0.claudeModelShortcutsEnabled }, { $0.claudeModelShortcutsEnabled = $1 }),
+        bool("sidebarAgentsSortedByStatus", { $0.sidebarAgentsSortedByStatus }, { $0.sidebarAgentsSortedByStatus = $1 }),
         bool("orchestratorDigestsEnabled", { $0.orchestratorDigestsEnabled }, { $0.orchestratorDigestsEnabled = $1 }),
         LumiSetting(key: "uiScale", kind: .numberChoice(LayoutStore.uiScaleSteps.map { Double($0) }), storage: .layout(
             read: { .number(Double($0.uiScale)) },

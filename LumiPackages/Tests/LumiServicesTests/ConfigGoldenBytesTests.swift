@@ -85,6 +85,8 @@ final class ConfigGoldenBytesTests: XCTestCase {
             config.orchestratorDigestsEnabled = false
             // Karar 121 additive anahtar.
             config.claudeModelShortcutsEnabled = false
+            // Karar 160 additive anahtar.
+            config.sidebarAgentsSortedByStatus = true
             // Karar 142 additive anahtar: mod klasörü adı → açık mı.
             config.claudeMods = ["image-preview": false]
             // Karar 143 additive anahtar: hub paylaşılırken askıya alınan modların önceki değeri.
@@ -213,6 +215,7 @@ final class ConfigGoldenBytesTests: XCTestCase {
         "minute" : 45,
         "prompt" : "go"
       },
+      "sidebarAgentsSortedByStatus" : true,
       "sidebarProjectPaths" : [
         "/Users/dev/selected",
         "/Users/dev/another"
