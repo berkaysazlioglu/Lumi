@@ -209,9 +209,9 @@ extension TasksStore {
             candidates.first { TaskBoard.status(for: key, in: catalog(of: $0.id)) != nil }
         } ?? candidates.first
         guard let source else { return }
-        let catalog = catalog(of: source.id)
+        let sourceCatalog = catalog(of: source.id)
         var form = NewTaskForm(source: source.id)
-        form.status = column.flatMap { TaskBoard.status(for: $0, in: catalog) } ?? catalog.defaultStatus.id
+        form.status = column.flatMap { TaskBoard.status(for: $0, in: sourceCatalog) } ?? sourceCatalog.defaultStatus.id
         if let projectKey = filter.projectKey { form.projectKey = projectKey }
         newTaskForm = form
     }
