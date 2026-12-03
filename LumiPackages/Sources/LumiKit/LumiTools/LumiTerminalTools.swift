@@ -47,9 +47,10 @@ public enum LumiTerminalTools {
             "deepseek" (Claude Code on the user's DeepSeek key), "custom" (Claude Code on a model the user \
             added in Settings ▸ Agent ▸ Models, named by `custom_model`) or "shell". For an agent, `prompt` \
             becomes its first message; `model` (fable / opus / sonnet / haiku) applies to claude only. \
-            Returns the new terminal id.
+            With `view` (a custom view's name, case-insensitive) the new terminal is added to the end of \
+            that view. Returns the new terminal id.
             """,
-            inputSchema: #"{"type":"object","properties":{"path":{"type":"string","description":"Absolute folder path (~ is expanded)."},"kind":{"type":"string","enum":["claude","codex","deepseek","custom","shell"]},"custom_model":{"type":"string","description":"Model name from Settings ▸ Agent ▸ Models (kind custom)."},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]}},"required":["path"],"additionalProperties":false}"#
+            inputSchema: #"{"type":"object","properties":{"path":{"type":"string","description":"Absolute folder path (~ is expanded)."},"kind":{"type":"string","enum":["claude","codex","deepseek","custom","shell"]},"custom_model":{"type":"string","description":"Model name from Settings ▸ Agent ▸ Models (kind custom)."},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]},"view":{"type":"string","description":"Optional custom view name (case-insensitive) to add the terminal to."}},"required":["path"],"additionalProperties":false}"#
         ),
         MCPToolSpec(
             name: sendToTerminal,

@@ -158,6 +158,26 @@ final class LumiTerminalToolboxTests: XCTestCase {
         XCTAssertTrue(claude.text.contains(service.spawnedMetas[0].id.description))
     }
 
+    /// Karar 180: `view` verilen terminal o Custom View'ın sonuna eklenir;
+    /// bilinmeyen view terminal açmadan reddedilir.
+    func testStartJoinsTheNamedCustomView() async throws {
+        let first = terminal("first")
+        let view = try XCTUnwrap(terminals.createCustomView(with: first.id))
+        let name = try XCTUnwrap(terminals.customViews.view(view)?.name)
+
+        let result = await run(LumiTerminalTools.startTerminal, ["path": "/p/api", "view": name.lowercased()])
+        XCTAssertFalse(result.isError, result.text)
+        XCTAssertTrue(result.text.contains("in view \"\(name)\""), result.text)
+        let spawned = try XCTUnwrap(service.spawnedMetas.first)
+        terminals.apply(.spawned(spawned))
+        XCTAssertEqual(terminals.terminals(in: .custom(view)).map(\.id), [first.id, spawned.id])
+
+        let missing = await run(LumiTerminalTools.startTerminal, ["path": "/p/api", "view": "No Such View"])
+        XCTAssertTrue(missing.isError)
+        XCTAssertTrue(missing.text.contains(name), missing.text)
+        XCTAssertEqual(service.spawnCalls.count, 1, "bilinmeyen view terminal açmaz")
+    }
+
     func testStartRefusesBadArgumentsWithoutSpawning() async {
         let cases: [[String: Any]] = [
             ["path": "/nope"],

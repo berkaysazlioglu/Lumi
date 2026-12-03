@@ -2041,3 +2041,10 @@ Kullanıcı isteği: Qwen gibi modelleri indirebileceği bir arayüz; Lumi açı
 - **`list_terminals(view?)`.** Ad büyük/küçük harf duyarsız eşleşir; üyeler view'daki sırayla döner, bilinmeyen ad mevcut view adlarıyla hata döner. Claude satırları her zaman `session_id` taşır. `view` verildiğinde Claude satırlarına `conversation: "empty" | "started"` eklenir. Değer, oturumun transkriptinde kullanıcı/asistan mesajı olup olmamasıdır (`/clear` yeni oturum kimliği getirir, karar 94). Transkript okuma pahalı olduğu için yalnız view'ın satırlarında yapılır.
 - **Kapsam dışı.** View oluşturma/üyelik araçları, view'a özel gönderme aracı (gönderim mevcut `send_to_terminal`'dır), uç dosyasını kapatan bir ayar.
 - Testler: `LumiToolsFeatureAssemblyTests` (dosya 0600, içerik, kapanışta silinir), `LumiTerminalToolboxTests.testListFiltersByCustomViewInViewOrderWithConversationState`.
+
+### 180. `start_terminal` açtığı terminali bir Custom View'a ekleyebilir (2026-12-03)
+
+- **Neden.** Karar 179'un dağıtıcısı ve diğer ajanlar terminali MCP ile açıyor; kullanıcı açılan terminalin istediği view'ın (ör. "Forge Automation") altında görünmesini istiyor. Elle `Add to View` gerekmemeli.
+- **Davranış.** `start_terminal`'a isteğe bağlı `view` (Custom View adı, büyük/küçük harf duyarsız). Bilinmeyen ad mevcut view adlarıyla hata döner ve terminal açılmaz. Terminal `TerminalListStore.spawn(…, joining:)` ile açılır; üyelik, view'dan terminal açmadaki gibi `.spawned` olayında yazılır ve view'ın sonuna eklenir. Yanıt view adını içerir.
+- **Kapsam dışı.** View oluşturma (view yoksa hata; boş view yoktur, karar 135), var olan terminali view'a ekleyen ayrı araç.
+- Testler: `LumiTerminalToolboxTests.testStartJoinsTheNamedCustomView`.
