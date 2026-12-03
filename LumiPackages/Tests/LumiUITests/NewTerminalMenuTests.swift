@@ -82,6 +82,7 @@ final class NewTerminalMenuTests: XCTestCase {
                 .first { $0.label == "New Qwen (local)" }
         )
         item?.action()
+        await waitForSpawn(fixture)
 
         let spawned = fixture.terminalService.spawnCalls
         XCTAssertEqual(spawned.count, 1)
@@ -90,6 +91,39 @@ final class NewTerminalMenuTests: XCTestCase {
             spawned.first?.command,
             "source \"\(FakeCustomModelService.directory)/qwen-local.env\" && claude"
         )
+    }
+
+    /// Karar 178: yerel Ollama kaydı açılmadan önce kapalı sunucu başlatılır.
+    func testLocalOllamaModelStartsTheServerBeforeSpawning() async {
+        let fixture = await ShellContextFixture.make()
+        await addModel(fixture, name: "Qwen (local)")
+
+        NewTerminalMenu.items(shell: fixture.context, scope: .repo(repoPath))
+            .first { $0.label == "New Qwen (local)" }?.action()
+        await waitForSpawn(fixture)
+
+        let startCount = await fixture.ollama.startCount
+        XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(fixture.terminalService.spawnCalls.count, 1)
+    }
+
+    /// Uzak sunucu kaydı Ollama'ya hiç dokunmaz.
+    func testRemoteModelDoesNotTouchOllama() async {
+        let fixture = await ShellContextFixture.make()
+        await addModel(fixture, preset: .deepSeek, name: "DeepSeek")
+
+        NewTerminalMenu.items(shell: fixture.context, scope: .repo(repoPath))
+            .first { $0.label == "New DeepSeek" }?.action()
+        await waitForSpawn(fixture)
+
+        let statusCount = await fixture.ollama.statusCount
+        XCTAssertEqual(statusCount, 0)
+    }
+
+    private func waitForSpawn(_ fixture: ShellContextFixture) async {
+        for _ in 0 ..< 200 where fixture.terminalService.spawnCalls.isEmpty {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     private func addModel(

@@ -22,6 +22,7 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var remoteKeychain: any KeychainAccessing = FakeKeychain()
     public var lumiTools: any LumiToolsServing = FakeLumiToolsServer()
     public var customModels: any CustomModelServicing = FakeCustomModelService()
+    public var ollama: any OllamaServicing = FakeOllamaService()
     public var deepSeekBalance: any DeepSeekBalanceServicing = FakeDeepSeekBalanceService()
     public var appReleases: any AppReleaseChecking = FakeAppReleaseService()
     public var appUpdateInstaller: any AppUpdateInstalling = FakeAppUpdateInstaller()

@@ -27,6 +27,7 @@ struct ShellContextFixture {
     let config: FakeConfigService
     let terminalService: FakeTerminalService
     let viewProvider: FakeTerminalViewProvider
+    let ollama: FakeOllamaService
 
     /// Terminal event stream'i tüketen store başlatılır: fixture gerçek
     /// `spawn` yolundan terminal üretebilsin diye (`apply` LumiState-internal).
@@ -35,6 +36,7 @@ struct ShellContextFixture {
         let recorder = ShellActionRecorder()
         let terminalService = FakeTerminalService()
         let viewProvider = FakeTerminalViewProvider()
+        let ollama = FakeOllamaService()
         let shared = SharedStores.make(
             config: config,
             terminal: terminalService,
@@ -71,7 +73,7 @@ struct ShellContextFixture {
                 onComplete: {}
             ),
             usage: [:],
-            customModels: CustomModelStore(service: FakeCustomModelService(), toasts: toasts),
+            customModels: CustomModelStore(service: FakeCustomModelService(), ollama: ollama, toasts: toasts),
             deepSeekBalance: DeepSeekBalanceStore(service: FakeDeepSeekBalanceService()),
             claudeAccounts: ClaudeAccountStore(service: FakeClaudeAccountService(), toasts: toasts),
             codexAccounts: CodexAccountStore(service: FakeCodexAccountService(), toasts: toasts),
@@ -109,7 +111,8 @@ struct ShellContextFixture {
             shared: shared,
             config: config,
             terminalService: terminalService,
-            viewProvider: viewProvider
+            viewProvider: viewProvider,
+            ollama: ollama
         )
     }
 

@@ -26,6 +26,8 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
     case usageUnavailable(detail: String)
     /// DeepSeek bakiyesi okunamadı (karar 75): anahtar yok, ağ ya da 4xx.
     case deepSeekBalanceUnavailable(detail: String)
+    /// Yerel Ollama işlemi (başlatma, indirme, silme, boşaltma) başarısız (karar 178).
+    case ollamaFailed(operation: String, detail: String)
     /// GitHub'dan son sürüm okunamadı (karar 102).
     case updateCheckFailed(detail: String)
     /// Yeni sürüm indirilemedi, doğrulanamadı ya da kurulum planlanamadı (karar 118).
@@ -72,6 +74,8 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
             return "Could not read usage: \(detail)"
         case .deepSeekBalanceUnavailable(let detail):
             return "Could not read DeepSeek balance: \(detail)"
+        case .ollamaFailed(let operation, let detail):
+            return "Could not \(operation): \(detail)"
         case .updateCheckFailed(let detail):
             return "Could not check for updates: \(detail)"
         case .updateInstallFailed(let detail):

@@ -38,6 +38,8 @@ public protocol ServiceRegistry: AnyObject {
     var sessionServerCredentials: any SessionServerCredentialStoring { get }
     /// Model kayıtlarının env dosyaları (karar 177).
     var customModels: any CustomModelServicing { get }
+    /// Yerel Ollama sunucusu: durum, indirme, RAM'den boşaltma (karar 178).
+    var ollama: any OllamaServicing { get }
     /// DeepSeek bakiye okuması (karar 75).
     var deepSeekBalance: any DeepSeekBalanceServicing { get }
     /// GitHub Releases'ten son sürüm kontrolü (karar 102).

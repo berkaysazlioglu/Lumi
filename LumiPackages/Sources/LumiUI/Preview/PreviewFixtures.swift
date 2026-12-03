@@ -57,7 +57,9 @@ public extension ShellContext {
                 onComplete: {}
             ),
             usage: [:],
-            customModels: CustomModelStore(service: PreviewCustomModelService(), toasts: shared.toasts),
+            customModels: CustomModelStore(
+                service: PreviewCustomModelService(), ollama: PreviewOllamaService(), toasts: shared.toasts
+            ),
             deepSeekBalance: .preview,
             claudeAccounts: ClaudeAccountStore(
                 service: PreviewClaudeAccountService(), toasts: shared.toasts
@@ -288,6 +290,22 @@ private struct PreviewCustomModelService: CustomModelServicing {
     }
 
     func delete(envFilePath: String) async throws {}
+}
+
+private struct PreviewOllamaService: OllamaServicing {
+    func status() async -> OllamaStatus { .running(version: "0.40.0") }
+    func installedModels() async -> [OllamaInstalledModel] {
+        [OllamaInstalledModel(name: "qwen3.6:35b", sizeBytes: 23_000_000_000)]
+    }
+    func loadedModels() async -> [OllamaLoadedModel] {
+        [OllamaLoadedModel(name: "qwen3.6:35b", sizeBytes: 26_000_000_000)]
+    }
+    func pull(_ model: String) -> AsyncThrowingStream<OllamaPullProgress, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+    func delete(_ model: String) async throws {}
+    func unload(_ model: String) async throws {}
+    func start() async throws {}
 }
 
 private struct PreviewProcessSampler: ProcessSampling {
