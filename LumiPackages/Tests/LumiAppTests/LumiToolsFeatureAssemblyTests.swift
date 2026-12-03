@@ -31,18 +31,7 @@ final class LumiToolsFeatureAssemblyTests: XCTestCase {
         let server = try XCTUnwrap(registry.lumiTools as? FakeLumiToolsServer)
         let router = try XCTUnwrap(server.handler as? LumiToolRouter)
         XCTAssertEqual(router.toolNames, Set(LumiTools.specs.map(\.name)))
-
-        // Karar 179: uç dosyası yalnız kullanıcıya okunur, kapanışta silinir.
-        let file = registry.paths.mcpEndpointFile
-        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
-        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
-        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-        XCTAssertEqual(body["url"] as? String, FakeLumiToolsServer.endpoint.url)
-        XCTAssertEqual(body["token"] as? String, FakeLumiToolsServer.endpoint.token)
-        XCTAssertEqual(body["pid"] as? Int, Int(ProcessInfo.processInfo.processIdentifier))
-
         await assembly.shutdown()
         XCTAssertNil(server.handler)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 }

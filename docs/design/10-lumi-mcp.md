@@ -17,8 +17,7 @@ Birleştirilmezler: task ajanının token'ı tek bir task'e bağlıdır. (Orches
 
 - Gömülü mod `lumi` (`BundledClaudeMods.lumi`, karar 142 mekanizması) yalnız `.claude-plugin/plugin.json` + `.mcp.json` taşır. `.mcp.json` adresi ve token'ı `${LUMI_MCP_URL:-…}` / `${LUMI_MCP_TOKEN:-…}` ile terminalin ortamından açar; değişken yoksa kapalı bir porta düşer.
 - `LumiToolsFeatureAssembly` (`.config` fazı) sunucuyu terminaller resume edilmeden önce başlatır ve `setLaunchEnvironment(endpoint.environment, for: .claude)` ile yazar. Token her açılışta yeniden üretilir.
-- **Uç dosyası (karar 179):** aynı uç `~/.lumi/mcp-endpoint.json`'a da yazılır (`LumiToolsEndpointFile`; `url`, `token`, `port`, `pid`). Dosya `0600` doğar, Lumi kapanırken silinir; `pid` çökme sonrası bayat dosyayı ayırt eder. Kullanıcının kendi yerel ajanları (Forge Automation dağıtıcısı) bağlantıyı buradan bulur.
-- **Lumi dışındaki claude'lar kendiliğinden bağlanamaz:** adres + token Lumi'nin açtığı Claude terminallerinin ortamındadır; `TerminalEnvironment` miras gelen değerleri siler. Uç dosyasını okuyabilen (aynı kullanıcının) yerel bir süreç ise bilerek bağlanabilir — karar 179'un kabul ettiği sınır budur.
+- **Lumi dışındaki claude'lar kendiliğinden bağlanamaz:** adres + token Lumi'nin açtığı Claude terminallerinin ortamındadır; `TerminalEnvironment` miras gelen değerleri siler. Uç diske yazılmaz (karar 179'un uç dosyası karar 181'de geri alındı).
 - Claude Code'da sunucu `plugin:lumi:lumi` adıyla, araçlar `mcp__plugin_lumi_lumi__<ad>` olarak görünür. Mod Settings ▸ Agent ▸ Claude Mods'tan kapatılabilir.
 - Eski `lumi-remote` klasörü (`BundledClaudeMods.retiredIDs`) kurulumda silinir — yalnız Lumi'nin yazdığı (`.lumi-bundled` işaretli) klasör.
 - **Onay kapısı Claude Code'un kendi araç izni sorusudur.** Lumi ayrıca sormaz ve hiçbir aracı önceden izinli saymaz.
@@ -57,4 +56,4 @@ Workspace oluşturma/silme, hızlı komutlar, FileViewer / gezinme / toast, cust
 
 ## Testler
 
-`LumiToolsServerTests` (gerçek loopback, token, şemalar, mod `.mcp.json`'ı), `LumiToolsFeatureAssemblyTests` (uç dosyası 0600 + kapanışta silinir), `LumiProjectToolboxTests`, `LumiTerminalToolboxTests`, `LumiSettingsToolboxTests` (izin listesi kilidi dahil), `LumiTaskToolboxTests`, `RemoteMCPToolboxTests`, `ClaudeModServiceTests` (kaldırılan mod).
+`LumiToolsServerTests` (gerçek loopback, token, şemalar, mod `.mcp.json`'ı), `LumiToolsFeatureAssemblyTests`, `LumiProjectToolboxTests`, `LumiTerminalToolboxTests`, `LumiSettingsToolboxTests` (izin listesi kilidi dahil), `LumiTaskToolboxTests`, `RemoteMCPToolboxTests`, `ClaudeModServiceTests` (kaldırılan mod).

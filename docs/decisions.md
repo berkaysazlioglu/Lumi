@@ -2048,3 +2048,9 @@ Kullanıcı isteği: Qwen gibi modelleri indirebileceği bir arayüz; Lumi açı
 - **Davranış.** `start_terminal`'a isteğe bağlı `view` (Custom View adı, büyük/küçük harf duyarsız). Bilinmeyen ad mevcut view adlarıyla hata döner ve terminal açılmaz. Terminal `TerminalListStore.spawn(…, joining:)` ile açılır; üyelik, view'dan terminal açmadaki gibi `.spawned` olayında yazılır ve view'ın sonuna eklenir. Yanıt view adını içerir.
 - **Kapsam dışı.** View oluşturma (view yoksa hata; boş view yoktur, karar 135), var olan terminali view'a ekleyen ayrı araç.
 - Testler: `LumiTerminalToolboxTests.testStartJoinsTheNamedCustomView`.
+
+### 181. Karar 179'un uç dosyası geri alındı (2026-12-03)
+
+- **Neden.** Kullanıcı Lumi'nin araç sunucusunun adresini ve token'ını `~/.lumi/mcp-endpoint.json`'a yazmasını istemedi; karar 155'in "uç diske yazılmaz / Lumi dışı istemci yok" kuralı yeniden geçerli.
+- **Ne kalktı.** `LumiToolsEndpointFile`, `LumiPaths.mcpEndpointFile` ve `LumiToolsFeatureAssembly`'nin dosyayı yazıp silmesi. `list_terminals(view?)` (karar 179) ve `start_terminal(view?)` (karar 180) kalır; Lumi'nin kendi terminallerindeki ajanlar kullanır.
+- **Sonuç.** Lumi dışındaki yerel istemciler (unco-forge Forge Automation dağıtıcısı) araç sunucusunu bulamaz; dağıtıcı uç dosyası yokken sessizce çıkar.
