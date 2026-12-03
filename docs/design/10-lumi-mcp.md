@@ -16,8 +16,9 @@ Birleştirilmezler: task ajanının token'ı tek bir task'e bağlıdır. (Orches
 ## Teslim
 
 - Gömülü mod `lumi` (`BundledClaudeMods.lumi`, karar 142 mekanizması) yalnız `.claude-plugin/plugin.json` + `.mcp.json` taşır. `.mcp.json` adresi ve token'ı `${LUMI_MCP_URL:-…}` / `${LUMI_MCP_TOKEN:-…}` ile terminalin ortamından açar; değişken yoksa kapalı bir porta düşer.
-- `LumiToolsFeatureAssembly` (`.config` fazı) sunucuyu terminaller resume edilmeden önce başlatır ve `setLaunchEnvironment(endpoint.environment, for: .claude)` ile yazar. Token her açılışta yeniden üretilir, diske yazılmaz.
-- **Lumi dışındaki claude'lar bağlanamaz:** adres + token yalnız Lumi'nin açtığı Claude terminallerinin ortamındadır; `TerminalEnvironment` miras gelen değerleri siler. Kalıcı bir uç ya da dosya yoktur.
+- `LumiToolsFeatureAssembly` (`.config` fazı) sunucuyu terminaller resume edilmeden önce başlatır ve `setLaunchEnvironment(endpoint.environment, for: .claude)` ile yazar. Token her açılışta yeniden üretilir.
+- **Uç dosyası (karar 179):** aynı uç `~/.lumi/mcp-endpoint.json`'a da yazılır (`LumiToolsEndpointFile`; `url`, `token`, `port`, `pid`). Dosya `0600` doğar, Lumi kapanırken silinir; `pid` çökme sonrası bayat dosyayı ayırt eder. Kullanıcının kendi yerel ajanları (Forge Automation dağıtıcısı) bağlantıyı buradan bulur.
+- **Lumi dışındaki claude'lar kendiliğinden bağlanamaz:** adres + token Lumi'nin açtığı Claude terminallerinin ortamındadır; `TerminalEnvironment` miras gelen değerleri siler. Uç dosyasını okuyabilen (aynı kullanıcının) yerel bir süreç ise bilerek bağlanabilir — karar 179'un kabul ettiği sınır budur.
 - Claude Code'da sunucu `plugin:lumi:lumi` adıyla, araçlar `mcp__plugin_lumi_lumi__<ad>` olarak görünür. Mod Settings ▸ Agent ▸ Claude Mods'tan kapatılabilir.
 - Eski `lumi-remote` klasörü (`BundledClaudeMods.retiredIDs`) kurulumda silinir — yalnız Lumi'nin yazdığı (`.lumi-bundled` işaretli) klasör.
 - **Onay kapısı Claude Code'un kendi araç izni sorusudur.** Lumi ayrıca sormaz ve hiçbir aracı önceden izinli saymaz.
@@ -32,7 +33,7 @@ Birleştirilmezler: task ajanının token'ı tek bir task'e bağlıdır. (Orches
 
 **Projeler** — `list_projects` (ağaç + `roots` + panelde olmayan `available` klasörler), `add_project(path)` (taranmayan klasör önce `repo` yolu olarak kaydedilir — ⌘O kuralı), `remove_project(path, close_terminals?)`, `add_project_root(path)`, `remove_project_root(path)`.
 
-**Terminaller** — `list_terminals(query?)`, `read_terminal(terminal_id, limit?)` (Claude'da transkript, diğerlerinde ekran), `start_terminal(path, kind?, prompt?, model?)` (`claude` / `codex` / `deepseek` / `shell`; proje dışı klasörde serbest terminal), `send_to_terminal(terminal_id, text, submit?)` (meşgul ajana prompt kuyruğundan), `press_key(terminal_id, key)`, `close_terminal(terminal_id)`. Orchestrator'ın araçlarından farkı: her sağlayıcıyla çalışır, izleme listesine dokunmaz.
+**Terminaller** — `list_terminals(query?, view?)` (Claude satırlarında `session_id`; `view` bir Custom View'ın üyelerini view sırasıyla döner ve Claude satırlarına `conversation: empty|started` ekler — karar 179), `read_terminal(terminal_id, limit?)` (Claude'da transkript, diğerlerinde ekran), `start_terminal(path, kind?, prompt?, model?)` (`claude` / `codex` / `deepseek` / `shell`; proje dışı klasörde serbest terminal), `send_to_terminal(terminal_id, text, submit?)` (meşgul ajana prompt kuyruğundan), `press_key(terminal_id, key)`, `close_terminal(terminal_id)`. Orchestrator'ın araçlarından farkı: her sağlayıcıyla çalışır, izleme listesine dokunmaz.
 
 **Ayarlar** — `get_settings`, `update_settings(settings)`, `get_usage(refresh?)`.
 
@@ -52,8 +53,8 @@ Birleştirilmezler: task ajanının token'ı tek bir task'e bağlıdır. (Orches
 
 ## Kapsam dışı
 
-Workspace oluşturma/silme, hızlı komutlar, FileViewer / gezinme / toast, custom view'lar, Agent History, Prompts kütüphanesi, Git/Plastic araçları; hesap ekleme/değiştirme; hub paylaşımı ve relay ayarları; Lumi dışı MCP istemcileri.
+Workspace oluşturma/silme, hızlı komutlar, FileViewer / gezinme / toast, custom view yönetimi (oluşturma/üyelik; `list_terminals(view:)` yalnız okur), Agent History, Prompts kütüphanesi, Git/Plastic araçları; hesap ekleme/değiştirme; hub paylaşımı ve relay ayarları; Lumi dışı MCP istemcilerine özel araçlar (uç dosyasıyla bağlanan istemci aynı araçları görür).
 
 ## Testler
 
-`LumiToolsServerTests` (gerçek loopback, token, şemalar, mod `.mcp.json`'ı), `LumiToolsFeatureAssemblyTests`, `LumiProjectToolboxTests`, `LumiTerminalToolboxTests`, `LumiSettingsToolboxTests` (izin listesi kilidi dahil), `LumiTaskToolboxTests`, `RemoteMCPToolboxTests`, `ClaudeModServiceTests` (kaldırılan mod).
+`LumiToolsServerTests` (gerçek loopback, token, şemalar, mod `.mcp.json`'ı), `LumiToolsFeatureAssemblyTests` (uç dosyası 0600 + kapanışta silinir), `LumiProjectToolboxTests`, `LumiTerminalToolboxTests`, `LumiSettingsToolboxTests` (izin listesi kilidi dahil), `LumiTaskToolboxTests`, `RemoteMCPToolboxTests`, `ClaudeModServiceTests` (kaldırılan mod).
