@@ -30,9 +30,6 @@ public struct LumiPaths: Sendable {
     public var claudeModsDir: URL { configDir.appendingPathComponent("mods") }
     /// Prompt kütüphanesi (karar 152): `prompts.jsonl` + `settings.json`.
     public var promptsDir: URL { configDir.appendingPathComponent("prompts") }
-    /// Lumi araç sunucusunun bu açılıştaki adresi + token'ı (karar 179): yalnız
-    /// kullanıcının okuyabildiği (0600) dosya, Lumi kapanınca silinir.
-    public var mcpEndpointFile: URL { configDir.appendingPathComponent("mcp-endpoint.json") }
 
     /// Config dizinini geçersiz kılan ortam değişkeni (mutlak yol, `~` açılır). Aynı Mac'te
     /// birbirine karışmayan birden çok Lumi koşturmak içindir — örn. Mac'ten Mac'e remote'u
