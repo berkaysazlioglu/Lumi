@@ -12,6 +12,8 @@ public final class CustomModelStore {
     @ObservationIgnored private let service: any CustomModelServicing
     @ObservationIgnored private let toasts: ToastStore
 
+    /// Yerel Ollama'nın indirme / RAM yönetimi (karar 178).
+    public let ollama: OllamaStore
     public private(set) var models: [CustomModel] = []
     public private(set) var isBusy = false
     /// Açık düzenleyici; `nil` = kapalı.
@@ -26,9 +28,12 @@ public final class CustomModelStore {
         public var isNew: Bool { envFilePath == nil }
     }
 
-    public init(service: any CustomModelServicing, toasts: ToastStore) {
+    public init(service: any CustomModelServicing, ollama: any OllamaServicing, toasts: ToastStore) {
         self.service = service
         self.toasts = toasts
+        self.ollama = OllamaStore(service: ollama, toasts: toasts)
+        self.ollama.onDownloaded = { [weak self] model in await self?.addOllamaRecord(for: model) }
+        self.ollama.onDeleted = { [weak self] model in await self?.removeOllamaRecords(for: model) }
     }
 
     // MARK: - Türevler
@@ -40,6 +45,11 @@ public final class CustomModelStore {
 
     public func model(named name: String) -> CustomModel? {
         models.first { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }
+    }
+
+    /// Yerel Ollama'daki bu modeli açan kayıt.
+    public func ollamaRecord(for model: String) -> CustomModel? {
+        models.first { $0.definition.isLocalOllama && OllamaStore.sameModel($0.definition.model, model) }
     }
 
     /// Taslak neden kaydedilemiyor; `nil` = kaydedilebilir.
@@ -91,6 +101,51 @@ public final class CustomModelStore {
             title: "\(saved.name) ready",
             message: "New \(saved.name) terminals run Claude Code on \(saved.summary)."
         )
+    }
+
+    /// `New <ad>` terminalinden önce: yerel Ollama kaydıysa sunucu gerekirse
+    /// başlatılır (karar 178). Diğer kayıtlarda hiçbir şey yapmaz.
+    public func prepareLaunch(_ model: CustomModel) async {
+        guard model.definition.isLocalOllama else { return }
+        await ollama.ensureRunning()
+    }
+
+    /// İndirilen (ya da listede `Use` ile seçilen) Ollama modeli için kayıt;
+    /// zaten varsa dokunulmaz. Ad katalog başlığıdır, yoksa model etiketi.
+    public func addOllamaRecord(for model: String) async {
+        guard ollamaRecord(for: model) == nil else { return }
+        let title = OllamaCatalogEntry.qwen.first { OllamaStore.sameModel($0.tag, model) }?.title ?? model
+        let definition = CustomModelDefinition.ollama(name: uniqueName(title), model: model)
+        guard CustomModelEnvironment.problem(with: definition) == nil else { return }
+        var saved: CustomModel?
+        let succeeded = await toasts.reporting { [service] in
+            saved = try await service.save(definition, replacing: nil)
+        }
+        guard succeeded, let saved else { return }
+        await load()
+        toasts.show(.success, title: "\(saved.name) ready", message: "Open it from New Claude ▸ New \(saved.name).")
+    }
+
+    /// Silinen Ollama modelinin kayıtları da gider (açılamazlardı).
+    func removeOllamaRecords(for model: String) async {
+        let records = models.filter {
+            $0.definition.isLocalOllama && OllamaStore.sameModel($0.definition.model, model)
+        }
+        for record in records {
+            await toasts.reporting { [service] in try await service.delete(envFilePath: record.envFilePath) }
+        }
+        await load()
+        toasts.show(.info, title: "\(model) removed", message: "Its disk space is free again.")
+    }
+
+    private func uniqueName(_ base: String) -> String {
+        var candidate = base
+        var index = 2
+        while model(named: candidate) != nil {
+            candidate = "\(base) \(index)"
+            index += 1
+        }
+        return candidate
     }
 
     public func delete(_ model: CustomModel) async {

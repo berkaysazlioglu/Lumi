@@ -353,7 +353,7 @@ private struct ShellFixture {
                 onComplete: {}
             ),
             usage: [:],
-            customModels: CustomModelStore(service: FakeCustomModelService(), toasts: toasts),
+            customModels: CustomModelStore(service: FakeCustomModelService(), ollama: FakeOllamaService(), toasts: toasts),
             deepSeekBalance: DeepSeekBalanceStore(service: FakeDeepSeekBalanceService()),
             claudeAccounts: ClaudeAccountStore(service: FakeClaudeAccountService(), toasts: toasts),
             codexAccounts: CodexAccountStore(service: FakeCodexAccountService(), toasts: toasts),

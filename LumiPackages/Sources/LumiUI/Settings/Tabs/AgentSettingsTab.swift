@@ -3,7 +3,7 @@ import LumiState
 import SwiftUI
 
 /// Ajan ayarları: Claude model kısayolları (karar 121), Claude modları (karar 142) ve Claude Code'u başka
-/// sunuculara yönlendiren model kayıtları (karar 177 — DeepSeek dahil).
+/// sunuculara yönlendiren model kayıtları (karar 177 — DeepSeek dahil) ve yerel Ollama modelleri (karar 178).
 struct AgentSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .agent
 
@@ -31,6 +31,7 @@ struct AgentSettingsTab: SettingsTabContent {
             }
             ClaudeModsSettingsSection()
             ModelsSettingsSection()
+            OllamaSettingsSection()
         }
     }
 }

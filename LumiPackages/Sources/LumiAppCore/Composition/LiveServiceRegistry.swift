@@ -21,6 +21,7 @@ final class LiveServiceRegistry: ServiceRegistry {
     let agentHistory: any AgentHistoryServicing
     let agentSessionTransfer: any AgentSessionTransferring
     let customModels: any CustomModelServicing
+    let ollama: any OllamaServicing
     let deepSeekBalance: any DeepSeekBalanceServicing
     let taskProviders: any TaskProviderMaking = LiveTaskProviderFactory()
     let taskImages: any TaskImageLoading
@@ -107,6 +108,7 @@ final class LiveServiceRegistry: ServiceRegistry {
         agentSessionTransfer = AgentSessionTransferService()
         let models = CustomModelService()
         customModels = models
+        ollama = OllamaService()
         // Anahtar tek kaynaktan (DeepSeek kaydının env dosyası) okunur — servis onu saklamaz.
         deepSeekBalance = DeepSeekBalanceService(models: models)
         taskImages = TaskImageCache(

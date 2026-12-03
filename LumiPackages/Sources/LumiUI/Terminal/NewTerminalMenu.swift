@@ -23,7 +23,11 @@ enum NewTerminalMenu {
         // Karar 160: Settings ▸ Agent ▸ Models kayıtları (DeepSeek dahil).
         items += shell.customModels.models.map { model in
             NewTerminalMenuItem(label: "New \(model.name)", glyph: model.isDeepSeek ? .deepSeek : .symbol("server.rack")) {
-                shell.spawnTerminal(in: scope, command: model.launchCommand, task: model.name)
+                // Karar 178: yerel Ollama kaydında sunucu gerekirse önce başlatılır.
+                Task { @MainActor in
+                    await shell.customModels.prepareLaunch(model)
+                    shell.spawnTerminal(in: scope, command: model.launchCommand, task: model.name)
+                }
             }
         }
         items.append(NewTerminalMenuItem(label: "New Bash", glyph: .symbol("terminal")) {

@@ -15,7 +15,7 @@ final class CustomModelStoreTests: XCTestCase {
     override func setUp() async throws {
         service = FakeCustomModelService()
         toasts = ToastStore(autoDismissAfter: 60)
-        store = CustomModelStore(service: service, toasts: toasts)
+        store = CustomModelStore(service: service, ollama: FakeOllamaService(), toasts: toasts)
     }
 
     func testAddingFromThePresetSavesAndClosesTheEditor() async {

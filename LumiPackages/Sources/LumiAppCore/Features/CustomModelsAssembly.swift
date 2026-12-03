@@ -16,7 +16,9 @@ final class CustomModelsAssembly: FeatureAssembly {
     private(set) var customModels: CustomModelStore!
 
     func build(services: any ServiceRegistry, shared: SharedStores) {
-        customModels = CustomModelStore(service: services.customModels, toasts: shared.toasts)
+        customModels = CustomModelStore(
+            service: services.customModels, ollama: services.ollama, toasts: shared.toasts
+        )
     }
 
     func start() async {
