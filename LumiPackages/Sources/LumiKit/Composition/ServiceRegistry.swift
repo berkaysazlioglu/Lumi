@@ -36,8 +36,8 @@ public protocol ServiceRegistry: AnyObject {
     var sessionSharing: any SessionSharingMaking { get }
     /// Oturum sunucusu token'ı (Keychain `com.lumi.sessions`).
     var sessionServerCredentials: any SessionServerCredentialStoring { get }
-    /// DeepSeek env dosyası kurulumu (karar 54).
-    var deepSeek: any DeepSeekEnvironmentServicing { get }
+    /// Model kayıtlarının env dosyaları (karar 177).
+    var customModels: any CustomModelServicing { get }
     /// DeepSeek bakiye okuması (karar 75).
     var deepSeekBalance: any DeepSeekBalanceServicing { get }
     /// GitHub Releases'ten son sürüm kontrolü (karar 102).

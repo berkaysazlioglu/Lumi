@@ -46,10 +46,10 @@ struct AppComposition {
         let workspaceBoot = WorkspaceBootAssembly()
         let statusBar = StatusBarFeatureAssembly()
         let remote = RemoteFeatureAssembly(usage: usage)
-        let deepSeek = DeepSeekAssembly()
+        let customModels = CustomModelsAssembly()
         let tasks = TasksFeatureAssembly(repo: repo, remote: remote)
         let lumiTools = LumiToolsFeatureAssembly(
-            repo: repo, terminal: terminal, remote: remote, deepSeek: deepSeek, usage: usage, tasks: tasks
+            repo: repo, terminal: terminal, remote: remote, customModels: customModels, usage: usage, tasks: tasks
         )
         let prompts = PromptsFeatureAssembly()
         // Hesap değişince Claude göstergesi yeni hesabın kotasını göstermeli.
@@ -68,7 +68,7 @@ struct AppComposition {
             shared: shared,
             assemblies: [
                 agentHooks, claudeMods, terminal, notifications, sessionSchedule, usage, repo, codexAccounts,
-                workspaceBoot, statusBar, remote, lumiTools, deepSeek, tasks, claudeAccounts, terminalLinks,
+                workspaceBoot, statusBar, remote, lumiTools, customModels, tasks, claudeAccounts, terminalLinks,
                 appUpdate, prompts,
             ]
         )
@@ -82,7 +82,7 @@ struct AppComposition {
             workspaceBoot: workspaceBoot,
             statusBar: statusBar,
             remote: remote,
-            deepSeek: deepSeek,
+            customModels: customModels,
             claudeMods: claudeMods,
             claudeAccounts: claudeAccounts,
             codexAccounts: codexAccounts,

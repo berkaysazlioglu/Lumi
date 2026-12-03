@@ -20,7 +20,7 @@ final class LiveServiceRegistry: ServiceRegistry {
     let worktrees: any WorktreeDiscovering
     let agentHistory: any AgentHistoryServicing
     let agentSessionTransfer: any AgentSessionTransferring
-    let deepSeek: any DeepSeekEnvironmentServicing
+    let customModels: any CustomModelServicing
     let deepSeekBalance: any DeepSeekBalanceServicing
     let taskProviders: any TaskProviderMaking = LiveTaskProviderFactory()
     let taskImages: any TaskImageLoading
@@ -105,10 +105,10 @@ final class LiveServiceRegistry: ServiceRegistry {
         quickCommandLauncher = QuickCommandBackgroundLauncher()
         agentHistory = AgentHistoryService()
         agentSessionTransfer = AgentSessionTransferService()
-        let deepSeekEnvironment = DeepSeekEnvironmentService()
-        deepSeek = deepSeekEnvironment
-        // Anahtar tek kaynaktan (env dosyası) okunur — servis onu saklamaz.
-        deepSeekBalance = DeepSeekBalanceService(environment: deepSeekEnvironment)
+        let models = CustomModelService()
+        customModels = models
+        // Anahtar tek kaynaktan (DeepSeek kaydının env dosyası) okunur — servis onu saklamaz.
+        deepSeekBalance = DeepSeekBalanceService(models: models)
         taskImages = TaskImageCache(
             directory: paths.configDir.appendingPathComponent("tasks/images"),
             attachmentsRoot: paths.configDir.appendingPathComponent("tasks/attachments")

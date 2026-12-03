@@ -1,22 +1,35 @@
 import Foundation
 import LumiKit
+import LumiTestSupport
 @testable import LumiUI
 import XCTest
 
-/// Karar 54: split-button dropdown'u aktif olmayan ajanları + DeepSeek'i +
-/// Bash'i taşır; aktif sağlayıcı ana butonda olduğu için listede yer almaz.
+/// Karar 54 / 177: split-button dropdown'u aktif olmayan ajanları + model
+/// kayıtlarını + Bash'i + "Add Model…"u taşır; aktif sağlayıcı ana butonda
+/// olduğu için listede yer almaz.
 @MainActor
 final class NewTerminalMenuTests: XCTestCase {
     private let repoPath = "/tmp/repo"
 
     private let modelLabels = ["New Claude Fable", "New Claude Opus", "New Claude Sonnet", "New Claude Haiku"]
 
-    func testListsTheOtherProviderThenDeepSeekThenBash() async {
+    func testListsTheOtherProviderThenBashThenAddModel() async {
         let fixture = await ShellContextFixture.make()
 
         let labels = NewTerminalMenu.items(shell: fixture.context, scope: .repo(repoPath)).map(\.label)
 
-        XCTAssertEqual(labels, ["New Codex", "New DeepSeek", "New Bash"])
+        XCTAssertEqual(labels, ["New Codex", "New Bash", "Add Model…"])
+    }
+
+    /// Karar 177: her model kaydı ajanlardan sonra kendi satırıdır.
+    func testModelRecordsAreListedAfterTheProviders() async {
+        let fixture = await ShellContextFixture.make()
+        await addModel(fixture, name: "Qwen (local)")
+        await addModel(fixture, preset: .deepSeek, name: "DeepSeek")
+
+        let labels = NewTerminalMenu.items(shell: fixture.context, scope: .repo(repoPath)).map(\.label)
+
+        XCTAssertEqual(labels, ["New Codex", "New DeepSeek", "New Qwen (local)", "New Bash", "Add Model…"])
     }
 
     /// Karar 121: model kısayolları ayrı bölümdür (ayırıcıdan sonra çizilir).
@@ -34,7 +47,7 @@ final class NewTerminalMenuTests: XCTestCase {
 
         let labels = NewTerminalMenu.items(shell: fixture.context, scope: .repo(repoPath)).map(\.label)
 
-        XCTAssertEqual(labels, ["New Claude", "New DeepSeek", "New Bash"])
+        XCTAssertEqual(labels, ["New Claude", "New Bash", "Add Model…"])
     }
 
     /// Karar 121: ayar kapalıyken model kısayolları listelenmez.
@@ -60,35 +73,34 @@ final class NewTerminalMenuTests: XCTestCase {
         XCTAssertEqual(spawned.first?.command, "claude --model fable")
     }
 
-    func testDeepSeekItemRefusesToSpawnWhenNotConfigured() async {
+    func testModelItemSourcesItsEnvFile() async {
         let fixture = await ShellContextFixture.make()
-        await fixture.context.deepSeek.load()
+        await addModel(fixture, name: "Qwen (local)")
 
         let item = try? XCTUnwrap(
             NewTerminalMenu.items(shell: fixture.context, scope: .repo(repoPath))
-                .first { $0.label == "New DeepSeek" }
-        )
-        item?.action()
-
-        XCTAssertTrue(fixture.context.terminals.terminals.isEmpty)
-        XCTAssertEqual(fixture.context.toasts.toasts.map(\.kind), [.info])
-    }
-
-    func testDeepSeekItemSourcesTheEnvFileWhenConfigured() async {
-        let fixture = await ShellContextFixture.make()
-        fixture.context.deepSeek.apiKeyDraft = "sk-ready"
-        await fixture.context.deepSeek.install()
-
-        let item = try? XCTUnwrap(
-            NewTerminalMenu.items(shell: fixture.context, scope: .repo(repoPath))
-                .first { $0.label == "New DeepSeek" }
+                .first { $0.label == "New Qwen (local)" }
         )
         item?.action()
 
         let spawned = fixture.terminalService.spawnCalls
         XCTAssertEqual(spawned.count, 1)
-        XCTAssertEqual(spawned.first?.task, "DeepSeek")
-        XCTAssertEqual(spawned.first?.command, "source \"/tmp/lumi-tests/.claude/deepseek.env\" && claude")
+        XCTAssertEqual(spawned.first?.task, "Qwen (local)")
+        XCTAssertEqual(
+            spawned.first?.command,
+            "source \"\(FakeCustomModelService.directory)/qwen-local.env\" && claude"
+        )
+    }
+
+    private func addModel(
+        _ fixture: ShellContextFixture, preset: CustomModelPreset = .ollama, name: String
+    ) async {
+        let store = fixture.context.customModels
+        store.beginAdding(preset)
+        store.editor?.draft.name = name
+        if store.editor?.draft.model.isEmpty == true { store.editor?.draft.model = "qwen3.6:35b" }
+        await store.saveEditor()
+        XCTAssertNil(store.editor, "kayıt kaydedilmeli")
     }
 
     func testBashItemSpawnsAPlainShell() async {

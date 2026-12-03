@@ -21,7 +21,7 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var sessionServerCredentials: any SessionServerCredentialStoring = FakeSessionServerCredentialStore()
     public var remoteKeychain: any KeychainAccessing = FakeKeychain()
     public var lumiTools: any LumiToolsServing = FakeLumiToolsServer()
-    public var deepSeek: any DeepSeekEnvironmentServicing = FakeDeepSeekEnvironmentService()
+    public var customModels: any CustomModelServicing = FakeCustomModelService()
     public var deepSeekBalance: any DeepSeekBalanceServicing = FakeDeepSeekBalanceService()
     public var appReleases: any AppReleaseChecking = FakeAppReleaseService()
     public var appUpdateInstaller: any AppUpdateInstalling = FakeAppUpdateInstaller()

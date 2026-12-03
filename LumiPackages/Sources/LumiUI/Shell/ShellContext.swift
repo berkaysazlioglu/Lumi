@@ -61,8 +61,8 @@ public final class ShellContext {
     public let onboarding: OnboardingStore
     /// Sağlayıcı başına kullanım store'u (karar 32).
     public let usage: [AgentProvider: UsageStore]
-    /// DeepSeek env kurulumu (karar 54) — Settings ▸ Agent + New DeepSeek.
-    public let deepSeek: DeepSeekStore
+    /// Model kayıtları (karar 177) — Settings ▸ Agent ▸ Models + `New <model>`.
+    public let customModels: CustomModelStore
     /// DeepSeek bakiye göstergesi (karar 75).
     public let deepSeekBalance: DeepSeekBalanceStore
     /// Claude modları (karar 142) — Settings ▸ Agent ▸ Claude Mods.
@@ -121,7 +121,7 @@ public final class ShellContext {
         toasts: ToastStore,
         onboarding: OnboardingStore,
         usage: [AgentProvider: UsageStore],
-        deepSeek: DeepSeekStore,
+        customModels: CustomModelStore,
         deepSeekBalance: DeepSeekBalanceStore,
         claudeMods: ClaudeModStore = ClaudeModStore(),
         claudeAccounts: ClaudeAccountStore,
@@ -161,7 +161,7 @@ public final class ShellContext {
         self.toasts = toasts
         self.onboarding = onboarding
         self.usage = usage
-        self.deepSeek = deepSeek
+        self.customModels = customModels
         self.deepSeekBalance = deepSeekBalance
         self.claudeMods = claudeMods
         self.claudeAccounts = claudeAccounts

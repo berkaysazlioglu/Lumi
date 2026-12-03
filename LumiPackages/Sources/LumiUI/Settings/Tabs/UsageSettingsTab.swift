@@ -78,12 +78,12 @@ struct UsageSettingsTab: SettingsTabContent {
     /// yüzde değil para gösterir ve anahtar kurulu değilse hiç çizilmez. Bu
     /// yüzden anahtar yokken açılamaz (açıksa kapatılabilir kalır).
     private var deepSeekToggle: some View {
-        let isAvailable = shell.deepSeek.isInstalled || indicators.deepseek
+        let isAvailable = (shell.customModels.deepSeek != nil) || indicators.deepseek
         return SettingsToggleField(
             "DeepSeek Balance",
-            hint: shell.deepSeek.isInstalled
+            hint: (shell.customModels.deepSeek != nil)
                 ? "Show your DeepSeek account balance in the top bar"
-                : "Needs an API key — set one in Settings ▸ Agent",
+                : "Needs a DeepSeek model with an API key — add one in Settings ▸ Agent ▸ Models",
             isOn: Binding(
                 get: { indicators.deepseek },
                 set: { value in shell.settings.updateUsageIndicators { $0.deepseek = value } }

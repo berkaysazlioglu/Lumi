@@ -2,8 +2,8 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Ajan ayarları: Claude model kısayolları (karar 121), Claude modları (karar 142) ve ek ajan arka
-/// uçları (karar 54 — DeepSeek'i Claude Code CLI'ı üzerinden çalıştıran env).
+/// Ajan ayarları: Claude model kısayolları (karar 121), Claude modları (karar 142) ve Claude Code'u başka
+/// sunuculara yönlendiren model kayıtları (karar 177 — DeepSeek dahil).
 struct AgentSettingsTab: SettingsTabContent {
     static let tab: SettingsTab = .agent
 
@@ -14,7 +14,7 @@ struct AgentSettingsTab: SettingsTabContent {
     var body: some View {
         SettingsPage(
             tab: Self.tab,
-            description: "Claude model shortcuts, Claude mods and extra agent backends for new terminals."
+            description: "Claude model shortcuts, Claude mods and models from other servers for new terminals."
         ) {
             SettingsSection(title: "Claude Models", icon: "cpu") {
                 SettingsToggleField(
@@ -30,7 +30,7 @@ struct AgentSettingsTab: SettingsTabContent {
                 )
             }
             ClaudeModsSettingsSection()
-            DeepSeekSettingsSection()
+            ModelsSettingsSection()
         }
     }
 }

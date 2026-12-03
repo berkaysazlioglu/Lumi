@@ -71,7 +71,7 @@ struct ShellContextFixture {
                 onComplete: {}
             ),
             usage: [:],
-            deepSeek: DeepSeekStore(service: FakeDeepSeekEnvironmentService(), toasts: toasts),
+            customModels: CustomModelStore(service: FakeCustomModelService(), toasts: toasts),
             deepSeekBalance: DeepSeekBalanceStore(service: FakeDeepSeekBalanceService()),
             claudeAccounts: ClaudeAccountStore(service: FakeClaudeAccountService(), toasts: toasts),
             codexAccounts: CodexAccountStore(service: FakeCodexAccountService(), toasts: toasts),

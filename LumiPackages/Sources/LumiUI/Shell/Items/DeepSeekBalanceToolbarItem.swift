@@ -12,7 +12,7 @@ public struct DeepSeekBalanceToolbarItem: View {
     public init() {}
 
     public var body: some View {
-        if shell.deepSeek.isInstalled {
+        if (shell.customModels.deepSeek != nil) {
             DeepSeekBalanceIndicatorView(store: shell.deepSeekBalance)
         }
     }
