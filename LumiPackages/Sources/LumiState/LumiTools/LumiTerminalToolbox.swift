@@ -104,12 +104,16 @@ public final class LumiTerminalToolbox: MCPToolHandling {
     }
 
     private func viewMembers(named name: String) throws -> [TerminalMeta] {
+        terminals.customViews.members(of: try customView(named: name).id, among: terminals.terminals)
+    }
+
+    private func customView(named name: String) throws -> CustomTerminalView {
         let views = terminals.customViews.views
         guard let view = views.first(where: { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }) else {
             let names = views.map(\.name).joined(separator: ", ")
             throw LumiToolFailure("No custom view named \(name)." + (names.isEmpty ? "" : " Views: \(names)."))
         }
-        return terminals.customViews.members(of: view.id, among: terminals.terminals)
+        return view
     }
 
     /// Claude terminalinin konuşması: `empty` (yeni ya da `/clear` sonrası — `/clear`
@@ -152,12 +156,17 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         let path = try LumiToolSupport.path(args)
         guard directoryExists(path) else { throw LumiToolFailure("\(path) is not an existing folder.") }
         let launch = try launch(args)
+        // Bilinmeyen view terminal açılmadan reddedilir; üyelik `.spawned` olayında yazılır.
+        let view = try LumiToolSupport.string(args, "view").map { try customView(named: $0) }
         // İlk prompt ilk-açılış güven menüsünde takılmasın (karar 89 ile aynı).
         if launch.needsTrust { trust?.markTrusted(repoPath: path) }
-        guard let meta = terminals.spawn(in: path, command: launch.command, task: launch.task) else {
+        guard let meta = terminals.spawn(
+            in: path, command: launch.command, task: launch.task, joining: view?.id
+        ) else {
             throw LumiToolFailure("Lumi could not open a terminal in \(path).")
         }
-        return MCPToolResult(text: "Started \(launch.label) at \(path) — terminal id \(meta.id).")
+        let joined = view.map { " in view \"\($0.name)\"" } ?? ""
+        return MCPToolResult(text: "Started \(launch.label) at \(path)\(joined) — terminal id \(meta.id).")
     }
 
     private func launch(_ args: [String: Any]) throws -> Launch {
