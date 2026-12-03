@@ -3,8 +3,8 @@ import LumiKit
 
 /// DeepSeek bakiye servisi (karar 75) — `GET api.deepseek.com/user/balance`.
 ///
-/// Anahtar tek kaynaktan gelir: `~/.claude/deepseek.env` (karar 54). Servis
-/// anahtarı ne saklar ne loglar; her çağrıda env dosyasından okunur, böylece
+/// Anahtar tek kaynaktan gelir: DeepSeek model kaydının env dosyası (karar 177).
+/// Servis anahtarı ne saklar ne loglar; her çağrıda kayıtlardan okunur, böylece
 /// Settings'te anahtar değişince gösterge bir sonraki yenilemede yeni anahtarla
 /// konuşur.
 ///
@@ -17,18 +17,18 @@ public actor DeepSeekBalanceService: DeepSeekBalanceServicing {
     public static let balanceURL = URL(string: "https://api.deepseek.com/user/balance")!
     static let timeout: TimeInterval = 10
 
-    private let environment: any DeepSeekEnvironmentServicing
+    private let models: any CustomModelServicing
     private let session: URLSession
 
-    public init(environment: any DeepSeekEnvironmentServicing, session: URLSession = .shared) {
-        self.environment = environment
+    public init(models: any CustomModelServicing, session: URLSession = .shared) {
+        self.models = models
         self.session = session
     }
 
     public func fetch() async throws -> DeepSeekBalance {
-        guard let apiKey = await environment.read().apiKey else {
+        guard let apiKey = await models.list().first(where: { $0.isDeepSeek && $0.apiKey != nil })?.apiKey else {
             throw LumiError.deepSeekBalanceUnavailable(
-                detail: "API key not set (Settings ▸ Agent ▸ DeepSeek)"
+                detail: "API key not set (Settings ▸ Agent ▸ Models)"
             )
         }
 

@@ -13,8 +13,8 @@ public final class LumiTerminalToolbox: MCPToolHandling {
     private let screenText: @MainActor (TerminalID) -> String
     private let promptQueue: PromptQueueStore?
     private let trust: (any ClaudeWorkspaceTrusting)?
-    /// DeepSeek kuruluysa launch komutu (karar 54); değilse `nil`.
-    private let deepSeekCommand: @MainActor () -> String?
+    /// Settings ▸ Agent ▸ Models kayıtları (karar 177).
+    private let customModels: @MainActor () -> [CustomModel]
     private let directoryExists: (String) -> Bool
     private let now: @MainActor () -> Date
 
@@ -26,7 +26,7 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         screenText: @escaping @MainActor (TerminalID) -> String,
         promptQueue: PromptQueueStore? = nil,
         trust: (any ClaudeWorkspaceTrusting)? = nil,
-        deepSeekCommand: @escaping @MainActor () -> String? = { nil },
+        customModels: @escaping @MainActor () -> [CustomModel] = { [] },
         directoryExists: @escaping (String) -> Bool = LumiProjectToolbox.isDirectory,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
@@ -37,7 +37,7 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         self.screenText = screenText
         self.promptQueue = promptQueue
         self.trust = trust
-        self.deepSeekCommand = deepSeekCommand
+        self.customModels = customModels
         self.directoryExists = directoryExists
         self.now = now
     }
@@ -137,6 +137,8 @@ public final class LumiTerminalToolbox: MCPToolHandling {
             return alias
         }
         if model != nil, kind != "claude" { throw LumiToolFailure("model applies to kind \"claude\" only.") }
+        let customName = LumiToolSupport.string(args, "custom_model")
+        if customName != nil, kind != "custom" { throw LumiToolFailure("custom_model applies to kind \"custom\" only.") }
         func withPrompt(_ command: String) -> String {
             prompt.map { command + " " + shellQuoted($0) } ?? command
         }
@@ -147,16 +149,31 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         case "codex":
             return Launch(label: "Codex", command: withPrompt(AgentProvider.codex.launchCommand), task: nil, needsTrust: false)
         case "deepseek":
-            guard let base = deepSeekCommand() else {
-                throw LumiToolFailure("DeepSeek is not set up; the user adds the API key in Lumi ▸ Settings ▸ Agent.")
+            guard let record = customModels().first(where: { $0.isDeepSeek && $0.apiKey != nil }) else {
+                throw LumiToolFailure("DeepSeek is not set up; the user adds it in Lumi ▸ Settings ▸ Agent ▸ Models.")
             }
-            return Launch(label: "DeepSeek", command: withPrompt(base), task: "DeepSeek", needsTrust: true)
+            return Launch(label: record.name, command: withPrompt(record.launchCommand), task: record.name, needsTrust: true)
+        case "custom":
+            let record = try customModel(named: customName)
+            return Launch(label: record.name, command: withPrompt(record.launchCommand), task: record.name, needsTrust: true)
         case "shell":
             if prompt != nil { throw LumiToolFailure("A shell takes no prompt; start it, then use send_to_terminal.") }
             return Launch(label: "a shell", command: nil, task: "Bash", needsTrust: false)
         default:
-            throw LumiToolFailure("Unknown kind \(kind); use claude, codex, deepseek or shell.")
+            throw LumiToolFailure("Unknown kind \(kind); use claude, codex, deepseek, custom or shell.")
         }
+    }
+
+    private func customModel(named name: String?) throws -> CustomModel {
+        let records = customModels()
+        let names = records.map(\.name).joined(separator: ", ")
+        let available = records.isEmpty
+            ? "No models are set up; the user adds them in Lumi ▸ Settings ▸ Agent ▸ Models."
+            : "Available: \(names)."
+        guard let name else { throw LumiToolFailure("kind \"custom\" needs custom_model. \(available)") }
+        guard let record = records.first(where: { $0.name.compare(name, options: .caseInsensitive) == .orderedSame })
+        else { throw LumiToolFailure("No model named \(name). \(available)") }
+        return record
     }
 
     // MARK: - send_to_terminal / press_key / close_terminal

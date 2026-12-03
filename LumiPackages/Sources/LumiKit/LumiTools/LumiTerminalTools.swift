@@ -41,11 +41,12 @@ public enum LumiTerminalTools {
             description: """
             Open a new terminal in a folder: a checkout path from list_projects, or any existing folder \
             (then it is a loose terminal under `other`). `kind` is "claude" (default), "codex", \
-            "deepseek" (Claude Code on the user's DeepSeek key) or "shell". For an agent, `prompt` \
+            "deepseek" (Claude Code on the user's DeepSeek key), "custom" (Claude Code on a model the user \
+            added in Settings ▸ Agent ▸ Models, named by `custom_model`) or "shell". For an agent, `prompt` \
             becomes its first message; `model` (fable / opus / sonnet / haiku) applies to claude only. \
             Returns the new terminal id.
             """,
-            inputSchema: #"{"type":"object","properties":{"path":{"type":"string","description":"Absolute folder path (~ is expanded)."},"kind":{"type":"string","enum":["claude","codex","deepseek","shell"]},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]}},"required":["path"],"additionalProperties":false}"#
+            inputSchema: #"{"type":"object","properties":{"path":{"type":"string","description":"Absolute folder path (~ is expanded)."},"kind":{"type":"string","enum":["claude","codex","deepseek","custom","shell"]},"custom_model":{"type":"string","description":"Model name from Settings ▸ Agent ▸ Models (kind custom)."},"prompt":{"type":"string"},"model":{"type":"string","enum":["fable","opus","sonnet","haiku"]}},"required":["path"],"additionalProperties":false}"#
         ),
         MCPToolSpec(
             name: sendToTerminal,

@@ -57,7 +57,7 @@ public extension ShellContext {
                 onComplete: {}
             ),
             usage: [:],
-            deepSeek: DeepSeekStore(service: PreviewDeepSeekEnvironmentService(), toasts: shared.toasts),
+            customModels: CustomModelStore(service: PreviewCustomModelService(), toasts: shared.toasts),
             deepSeekBalance: .preview,
             claudeAccounts: ClaudeAccountStore(
                 service: PreviewClaudeAccountService(), toasts: shared.toasts
@@ -275,18 +275,19 @@ private struct PreviewCodexAccountService: CodexAccountServicing {
     }
 }
 
-private struct PreviewDeepSeekEnvironmentService: DeepSeekEnvironmentServicing {
-    func read() async -> DeepSeekSetup {
-        DeepSeekSetup(envFilePath: "/Users/preview/.claude/deepseek.env", apiKey: nil)
+private struct PreviewCustomModelService: CustomModelServicing {
+    private static let qwen = CustomModel(
+        envFilePath: "/Users/preview/.claude/lumi-models/qwen-local.env",
+        definition: CustomModelDefinition(name: "Qwen (local)", baseURL: "http://localhost:11434", model: "qwen3.6:35b")
+    )
+
+    func list() async -> [CustomModel] { [Self.qwen] }
+
+    func save(_ definition: CustomModelDefinition, replacing envFilePath: String?) async throws -> CustomModel {
+        CustomModel(envFilePath: envFilePath ?? Self.qwen.envFilePath, definition: definition)
     }
 
-    func install(apiKey: String) async throws -> DeepSeekSetup {
-        DeepSeekSetup(envFilePath: "/Users/preview/.claude/deepseek.env", apiKey: apiKey)
-    }
-
-    func remove() async throws -> DeepSeekSetup {
-        DeepSeekSetup(envFilePath: "/Users/preview/.claude/deepseek.env", apiKey: nil)
-    }
+    func delete(envFilePath: String) async throws {}
 }
 
 private struct PreviewProcessSampler: ProcessSampling {

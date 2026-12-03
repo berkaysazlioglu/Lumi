@@ -18,20 +18,20 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
     private let repo: RepoFeatureAssembly
     private let terminal: TerminalFeatureAssembly
     private let remote: RemoteFeatureAssembly
-    private let deepSeek: DeepSeekAssembly
+    private let customModels: CustomModelsAssembly
     private let usage: UsageFeatureAssembly
     private let tasks: TasksFeatureAssembly
     private var services: (any ServiceRegistry)!
     private var shared: SharedStores!
 
     init(repo: RepoFeatureAssembly, terminal: TerminalFeatureAssembly, remote: RemoteFeatureAssembly,
-         deepSeek: DeepSeekAssembly, usage: UsageFeatureAssembly, tasks: TasksFeatureAssembly) {
+         customModels: CustomModelsAssembly, usage: UsageFeatureAssembly, tasks: TasksFeatureAssembly) {
         self.usage = usage
         self.tasks = tasks
         self.repo = repo
         self.terminal = terminal
         self.remote = remote
-        self.deepSeek = deepSeek
+        self.customModels = customModels
     }
 
     func build(services: any ServiceRegistry, shared: SharedStores) {
@@ -66,7 +66,7 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
             screenText: { id in String(decoding: terminalService.serializeScrollback(id).data, as: UTF8.self) },
             promptQueue: terminal.promptQueue,
             trust: ClaudeWorkspaceTrust(),
-            deepSeekCommand: { [deepSeek] in deepSeek.deepSeek?.launchCommand }
+            customModels: { [customModels] in customModels.customModels?.models ?? [] }
         )
         let settings = LumiSettingsToolbox(
             settings: shared.settings,

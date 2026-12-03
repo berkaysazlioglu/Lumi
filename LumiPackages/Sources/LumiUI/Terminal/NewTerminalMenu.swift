@@ -20,13 +20,17 @@ enum NewTerminalMenu {
                     shell.spawnTerminal(in: scope, command: provider.launchCommand)
                 }
             }
-        items.append(NewTerminalMenuItem(label: "New DeepSeek", glyph: .deepSeek) {
-            // Kurulu değilse store toast atar ve terminal açılmaz.
-            guard let command = shell.deepSeek.launchCommandOrWarn() else { return }
-            shell.spawnTerminal(in: scope, command: command, task: "DeepSeek")
-        })
+        // Karar 160: Settings ▸ Agent ▸ Models kayıtları (DeepSeek dahil).
+        items += shell.customModels.models.map { model in
+            NewTerminalMenuItem(label: "New \(model.name)", glyph: model.isDeepSeek ? .deepSeek : .symbol("server.rack")) {
+                shell.spawnTerminal(in: scope, command: model.launchCommand, task: model.name)
+            }
+        }
         items.append(NewTerminalMenuItem(label: "New Bash", glyph: .symbol("terminal")) {
             shell.spawnTerminal(in: scope, command: nil, task: "Bash")
+        })
+        items.append(NewTerminalMenuItem(label: "Add Model…", glyph: .symbol("plus")) {
+            shell.dialogs.openSettings(tab: SettingsTab.agent.rawValue)
         })
         return items
     }

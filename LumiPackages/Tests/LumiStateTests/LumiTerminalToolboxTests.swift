@@ -14,7 +14,7 @@ final class LumiTerminalToolboxTests: XCTestCase {
     private var trust: FakeClaudeWorkspaceTrust!
     private var transcripts: FakeTerminalTranscripts!
     private var screens: [TerminalID: String] = [:]
-    private var deepSeek: String?
+    private var models: [CustomModel] = []
     private var toolbox: LumiTerminalToolbox!
 
     private let api = Repo(name: "api", path: "/p/api", isGitRepo: true, source: .standalone)
@@ -33,12 +33,12 @@ final class LumiTerminalToolboxTests: XCTestCase {
         trust = FakeClaudeWorkspaceTrust()
         transcripts = FakeTerminalTranscripts()
         screens = [:]
-        deepSeek = nil
+        models = []
         toolbox = LumiTerminalToolbox(
             terminals: terminals, workspaces: workspaces, repos: repos, transcripts: transcripts,
             screenText: { [unowned self] id in self.screens[id] ?? "" },
             promptQueue: promptQueue, trust: trust,
-            deepSeekCommand: { [unowned self] in self.deepSeek },
+            customModels: { [unowned self] in self.models },
             directoryExists: { $0 != "/nope" }
         )
     }
@@ -102,19 +102,28 @@ final class LumiTerminalToolboxTests: XCTestCase {
     // MARK: - start
 
     func testStartOpensEachKindWithItsCommand() async {
-        deepSeek = "source \"/h/deepseek.env\" && claude"
+        models = [
+            CustomModel(envFilePath: "/h/deepseek.env", definition: CustomModelDefinition(
+                name: "DeepSeek", baseURL: "https://api.deepseek.com/anthropic", apiKey: "sk-1", model: "deepseek-flash"
+            )),
+            CustomModel(envFilePath: "/h/lumi-models/qwen.env", definition: CustomModelDefinition(
+                name: "Qwen (local)", baseURL: "http://localhost:11434", model: "qwen3.6:35b"
+            )),
+        ]
         let claude = await run(LumiTerminalTools.startTerminal, ["path": "/p/api/", "model": "opus", "prompt": "it's time"])
         let codex = await run(LumiTerminalTools.startTerminal, ["path": "/p/api", "kind": "codex"])
         let seek = await run(LumiTerminalTools.startTerminal, ["path": "/p/api", "kind": "deepseek"])
+        let qwen = await run(LumiTerminalTools.startTerminal, ["path": "/p/api", "kind": "custom", "custom_model": "qwen (LOCAL)"])
         let shell = await run(LumiTerminalTools.startTerminal, ["path": "~", "kind": "shell"])
 
-        for result in [claude, codex, seek, shell] { XCTAssertFalse(result.isError, result.text) }
+        for result in [claude, codex, seek, qwen, shell] { XCTAssertFalse(result.isError, result.text) }
         XCTAssertEqual(service.spawnCalls.map(\.2), [
-            "claude --model opus " + shellQuoted("it's time"), "codex", "source \"/h/deepseek.env\" && claude", nil,
+            "claude --model opus " + shellQuoted("it's time"), "codex", "source \"/h/deepseek.env\" && claude",
+            "source \"/h/lumi-models/qwen.env\" && claude", nil,
         ])
-        XCTAssertEqual(service.spawnCalls.map(\.1), [nil, nil, "DeepSeek", "Bash"])
-        XCTAssertEqual(service.spawnCalls.map(\.0), ["/p/api", "/p/api", "/p/api", NSHomeDirectory()])
-        XCTAssertEqual(trust.trusted, ["/p/api", "/p/api"], "güven yalnız claude tabanlı terminalde işaretlenir")
+        XCTAssertEqual(service.spawnCalls.map(\.1), [nil, nil, "DeepSeek", "Qwen (local)", "Bash"])
+        XCTAssertEqual(service.spawnCalls.map(\.0), ["/p/api", "/p/api", "/p/api", "/p/api", NSHomeDirectory()])
+        XCTAssertEqual(trust.trusted, ["/p/api", "/p/api", "/p/api"], "güven yalnız claude tabanlı terminalde işaretlenir")
         XCTAssertTrue(claude.text.contains(service.spawnedMetas[0].id.description))
     }
 
@@ -126,6 +135,9 @@ final class LumiTerminalToolboxTests: XCTestCase {
             ["path": "/p/api", "model": "gpt"],
             ["path": "/p/api", "kind": "shell", "prompt": "ls"],
             ["path": "/p/api", "kind": "deepseek"],
+            ["path": "/p/api", "kind": "custom"],
+            ["path": "/p/api", "kind": "custom", "custom_model": "nope"],
+            ["path": "/p/api", "kind": "claude", "custom_model": "DeepSeek"],
             [:],
         ]
         for args in cases {

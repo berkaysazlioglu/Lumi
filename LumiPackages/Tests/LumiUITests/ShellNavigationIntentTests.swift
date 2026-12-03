@@ -141,7 +141,7 @@ final class ShellNavigationIntentTests: XCTestCase {
             toasts: context.toasts,
             onboarding: context.onboarding,
             usage: context.usage,
-            deepSeek: context.deepSeek,
+            customModels: context.customModels,
             deepSeekBalance: context.deepSeekBalance,
             claudeAccounts: context.claudeAccounts,
             codexAccounts: context.codexAccounts,

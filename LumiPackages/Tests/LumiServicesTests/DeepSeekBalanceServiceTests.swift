@@ -9,7 +9,7 @@ import XCTest
 /// HTTP durumları okunabilir mesaja çevrilir, ağ hatası yutulmaz.
 ///
 /// Host'a hiç çıkılmaz: HTTP `URLProtocol` stub'ıyla, anahtar
-/// `FakeDeepSeekEnvironmentService` ile ikame edilir.
+/// `FakeCustomModelService` kaydıyla ikame edilir.
 final class DeepSeekBalanceServiceTests: XCTestCase {
     private let validBody = Data("""
     {"is_available":true,"balance_infos":[{"currency":"USD",\
@@ -29,7 +29,11 @@ final class DeepSeekBalanceServiceTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
         return DeepSeekBalanceService(
-            environment: FakeDeepSeekEnvironmentService(apiKey: apiKey),
+            models: FakeCustomModelService(models: apiKey.map { key in
+                [CustomModel(envFilePath: "/tmp/deepseek.env", definition: CustomModelDefinition(
+                    name: "DeepSeek", baseURL: "https://api.deepseek.com/anthropic", apiKey: key, model: "deepseek-flash"
+                ))]
+            } ?? []),
             session: URLSession(configuration: configuration)
         )
     }
