@@ -82,6 +82,37 @@ final class LumiTerminalToolboxTests: XCTestCase {
         XCTAssertTrue(none.text.contains("No terminal matches"))
     }
 
+    /// Karar 179: `view` yalnız o Custom View'ın üyelerini view sırasıyla döner;
+    /// Claude satırları oturum kimliğini ve konuşmanın boş/başlamış olduğunu taşır.
+    func testListFiltersByCustomViewInViewOrderWithConversationState() async throws {
+        let fresh = terminal("fresh", sessionID: "s-fresh")
+        let busy = terminal("busy", sessionID: "s-busy")
+        terminal("outside", sessionID: "s-out")
+        let shell = terminal("zsh", provider: nil)
+        transcripts.stub(sessionID: "s-busy", cwd: "/p/api", messages: [
+            ChatMessage(id: "1", role: .user, blocks: [.text("go", presentation: nil)], timestampMs: nil, turnId: "1"),
+        ])
+        let view = try XCTUnwrap(terminals.createCustomView(with: busy.id))
+        terminals.addToCustomView(fresh.id, view)
+        terminals.addToCustomView(shell.id, view)
+        let name = try XCTUnwrap(terminals.customViews.view(view)?.name)
+
+        let listed = try rows(await run(LumiTerminalTools.listTerminals, ["view": name.uppercased()]))
+        XCTAssertEqual(listed.map { $0["title"] as? String }, ["busy", "fresh", "zsh"])
+        XCTAssertEqual(listed[0]["session_id"] as? String, "s-busy")
+        XCTAssertEqual(listed[0]["conversation"] as? String, "started")
+        XCTAssertEqual(listed[1]["conversation"] as? String, "empty")
+        XCTAssertNil(listed[2]["conversation"], "shell has no conversation")
+
+        let all = try rows(await run(LumiTerminalTools.listTerminals))
+        XCTAssertNil(all.first { $0["title"] as? String == "busy" }?["conversation"], "only with view")
+        XCTAssertEqual(all.first { $0["title"] as? String == "outside" }?["session_id"] as? String, "s-out")
+
+        let missing = await run(LumiTerminalTools.listTerminals, ["view": "No Such View"])
+        XCTAssertTrue(missing.isError)
+        XCTAssertTrue(missing.text.contains(name), missing.text)
+    }
+
     func testReadReturnsTranscriptForClaudeAndScreenOtherwise() async {
         let claude = terminal("login", sessionID: "s1")
         transcripts.stub(sessionID: "s1", cwd: "/p/api", messages: [

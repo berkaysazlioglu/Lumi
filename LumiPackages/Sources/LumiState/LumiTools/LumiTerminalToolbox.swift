@@ -46,7 +46,7 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         let args = LumiToolSupport.arguments(arguments)
         do {
             switch name {
-            case LumiTerminalTools.listTerminals: return listTerminals(args)
+            case LumiTerminalTools.listTerminals: return try await listTerminals(args)
             case LumiTerminalTools.readTerminal: return try await readTerminal(args)
             case LumiTerminalTools.startTerminal: return try startTerminal(args)
             case LumiTerminalTools.sendToTerminal: return try sendToTerminal(args)
@@ -63,12 +63,15 @@ public final class LumiTerminalToolbox: MCPToolHandling {
 
     // MARK: - list_terminals
 
-    private func listTerminals(_ args: [String: Any]) -> MCPToolResult {
+    private func listTerminals(_ args: [String: Any]) async throws -> MCPToolResult {
         let locations = terminalLocations()
         let filter = LumiToolSupport.string(args, "query")?.lowercased() ?? ""
         let date = now()
-        let rows: [[String: Any]] = terminals.terminals
-            .sorted { $0.lastActivityAt > $1.lastActivityAt }
+        // Karar 179: `view` verilirse yalnız o Custom View'ın üyeleri, view'daki sırayla.
+        let viewName = LumiToolSupport.string(args, "view")
+        let candidates = try viewName.map { try viewMembers(named: $0) }
+            ?? terminals.terminals.sorted { $0.lastActivityAt > $1.lastActivityAt }
+        var rows: [[String: Any]] = candidates
             .compactMap { meta in
                 let location = locations[meta.repoPath] ?? fallbackLocation(for: meta.repoPath)
                 let haystack = [meta.displayTitle, meta.repoPath, location.project, location.checkout ?? "", location.branch ?? ""]
@@ -82,12 +85,40 @@ public final class LumiTerminalToolbox: MCPToolHandling {
                 if location.isLoose { row["loose"] = true }
                 if terminals.isMinimized(meta.id) { row["minimized"] = true }
                 if terminals.activeTerminalID == meta.id { row["focused"] = true }
+                if let sessionID = meta.claudeSessionID { row["session_id"] = sessionID }
                 return row
             }
         guard !rows.isEmpty else {
+            if let viewName { return MCPToolResult(text: "No terminal in view \"\(viewName)\" matches.") }
             return MCPToolResult(text: filter.isEmpty ? "No terminals are open in Lumi." : "No terminal matches \"\(filter)\".")
         }
+        // Transkript okumak pahalı: yalnız view'ın (birkaç) terminali için.
+        if viewName != nil {
+            let metas = Dictionary(candidates.map { ($0.id.description, $0) }, uniquingKeysWith: { first, _ in first })
+            for index in rows.indices {
+                guard let id = rows[index]["id"] as? String, let meta = metas[id] else { continue }
+                if let state = await conversationState(of: meta) { rows[index]["conversation"] = state }
+            }
+        }
         return MCPToolResult(text: LumiToolFormat.json(["terminals": rows]))
+    }
+
+    private func viewMembers(named name: String) throws -> [TerminalMeta] {
+        let views = terminals.customViews.views
+        guard let view = views.first(where: { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }) else {
+            let names = views.map(\.name).joined(separator: ", ")
+            throw LumiToolFailure("No custom view named \(name)." + (names.isEmpty ? "" : " Views: \(names)."))
+        }
+        return terminals.customViews.members(of: view.id, among: terminals.terminals)
+    }
+
+    /// Claude terminalinin konuşması: `empty` (yeni ya da `/clear` sonrası — `/clear`
+    /// yeni oturum kimliği getirir, transkripti henüz mesajsızdır) ya da `started`.
+    /// Oturum kimliği bilinmeyen terminalde `nil`.
+    private func conversationState(of meta: TerminalMeta) async -> String? {
+        guard meta.provider == .claude, let sessionID = meta.claudeSessionID else { return nil }
+        let messages = await transcripts.recentClaudeMessages(sessionID: sessionID, cwd: meta.repoPath)
+        return messages.contains { $0.role == .user || $0.role == .assistant } ? "started" : "empty"
     }
 
     // MARK: - read_terminal

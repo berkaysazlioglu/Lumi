@@ -23,10 +23,13 @@ public enum LumiTerminalTools {
             List the terminals open in Lumi on this Mac: id, title, agent (claude / codex / shell), \
             project, checkout/branch, path, status and last activity. Status is one of: working, \
             needs-attention (finished a turn the user has not seen), waiting (finished, seen), \
-            awaiting-decision (blocked on a permission/question prompt), idle, error. Optionally filter \
-            by a case-insensitive substring of the title, project, checkout, branch or path.
+            awaiting-decision (blocked on a permission/question prompt), idle, error. Claude rows carry \
+            `session_id`. Optionally filter by a case-insensitive substring of the title, project, \
+            checkout, branch or path, and/or by a custom view's name (`view`; members in the view's \
+            order). With `view`, Claude rows also carry `conversation`: "empty" (new or /clear'ed) or \
+            "started".
             """,
-            inputSchema: #"{"type":"object","properties":{"query":{"type":"string","description":"Optional case-insensitive filter."}},"additionalProperties":false}"#
+            inputSchema: #"{"type":"object","properties":{"query":{"type":"string","description":"Optional case-insensitive filter."},"view":{"type":"string","description":"Optional custom view name (case-insensitive)."}},"additionalProperties":false}"#
         ),
         MCPToolSpec(
             name: readTerminal,

@@ -42,9 +42,13 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
     func start() async {
         guard let endpoint = try? await services.lumiTools.start(handler: makeRouter()) else { return }
         services.terminal.setLaunchEnvironment(endpoint.environment, for: .claude)
+        // Karar 179: Lumi dışındaki yerel istemci (Forge Automation dağıtıcısı)
+        // adresi buradan okur. Yazılamazsa terminaller yine çalışır.
+        try? LumiToolsEndpointFile.write(endpoint, to: services.paths.mcpEndpointFile)
     }
 
     func shutdown() async {
+        LumiToolsEndpointFile.remove(services.paths.mcpEndpointFile)
         await services.lumiTools.stop()
     }
 
