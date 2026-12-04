@@ -5,17 +5,20 @@ import SwiftUI
 /// Yeni bir sekme eklemek = `Tabs/` altında bir `SettingsTabContent` dosyası +
 /// buraya bir `case` + `descriptor`'da tek satır. Başlık, ikon ve gövde aynı
 /// kayıttan okunur; panel kabuğu (`SettingsShell`) ve navigasyon hiç değişmez.
+///
+/// Sıra navigasyondaki sıradır (karar 187): sekmeler gruplarının içinde bu
+/// sırayla dizilir.
 public enum SettingsTab: String, CaseIterable, Identifiable {
     case general
-    case agent
     case accounts
+    case remote
+    case agent
+    case session
+    case usage
     case terminal
     case appearance
     case notifications
-    case session
-    case usage
     case shortcuts
-    case remote
     /// Sürüm, sistem, linkler ve yeni sürüm kontrolü (karar 102). Hep en sonda.
     case about
 
@@ -24,22 +27,24 @@ public enum SettingsTab: String, CaseIterable, Identifiable {
     /// Sekmenin TEK kaydı. İkonlar v1 lucide ikonlarının SF Symbol karşılığı.
     var descriptor: SettingsTabDescriptor {
         switch self {
-        case .general: .init("General", icon: "folder", GeneralSettingsTab.self)
-        case .agent: .init("Agent", icon: "cpu", AgentSettingsTab.self)
-        case .accounts: .init("Accounts", icon: "person.crop.circle", AccountsSettingsTab.self)
-        case .terminal: .init("Terminal", icon: "terminal", TerminalSettingsTab.self)
-        case .appearance: .init("Appearance", icon: "paintpalette", AppearanceSettingsTab.self)
-        case .notifications: .init("Notifications", icon: "bell", NotificationsSettingsTab.self)
-        case .session: .init("Session", icon: "clock.arrow.circlepath", SessionSettingsTab.self)
-        case .usage: .init("Usage", icon: "gauge.with.dots.needle.bottom.50percent", UsageSettingsTab.self)
-        case .shortcuts: .init("Shortcuts", icon: "keyboard", ShortcutsSettingsTab.self)
-        case .remote: .init("Remote", icon: "iphone.and.arrow.forward", RemoteSettingsTab.self)
-        case .about: .init("About", icon: "info.circle", AboutSettingsTab.self)
+        case .general: .init("General", icon: "folder", group: .setUp, GeneralSettingsTab.self)
+        case .accounts: .init("Accounts", icon: "person.crop.circle", group: .setUp, AccountsSettingsTab.self)
+        case .remote: .init("Remote", icon: "iphone.and.arrow.forward", group: .setUp, RemoteSettingsTab.self)
+        case .agent: .init("Agent", icon: "cpu", group: .agents, AgentSettingsTab.self)
+        case .session: .init("Session", icon: "clock.arrow.circlepath", group: .agents, SessionSettingsTab.self)
+        case .usage:
+            .init("Usage", icon: "gauge.with.dots.needle.bottom.50percent", group: .agents, UsageSettingsTab.self)
+        case .terminal: .init("Terminal", icon: "terminal", group: .interface, TerminalSettingsTab.self)
+        case .appearance: .init("Appearance", icon: "paintpalette", group: .interface, AppearanceSettingsTab.self)
+        case .notifications: .init("Notifications", icon: "bell", group: .interface, NotificationsSettingsTab.self)
+        case .shortcuts: .init("Shortcuts", icon: "keyboard", group: .interface, ShortcutsSettingsTab.self)
+        case .about: .init("About", icon: "info.circle", group: .footer, AboutSettingsTab.self)
         }
     }
 
     var title: String { descriptor.title }
     var icon: String { descriptor.icon }
+    var group: SettingsTabGroup { descriptor.group }
 
     /// Sekmenin gövdesi. Her sekme kendi store'unu `@Shell`'den okur, bu yüzden
     /// burada parametre taşınmaz.
@@ -47,15 +52,40 @@ public enum SettingsTab: String, CaseIterable, Identifiable {
     var content: AnyView { descriptor.makeContent() }
 }
 
-/// Bir sekmenin navigasyon kimliği + gövde tipi.
+/// Navigasyonun başlıklı grupları (karar 187, Orca paritesi). Grupların
+/// sırası navigasyondaki sıradır; `footer` başlıksızdır ve navigasyonun
+/// dibine sabitlenir (About).
+enum SettingsTabGroup: CaseIterable {
+    case setUp
+    case agents
+    case interface
+    case footer
+
+    /// Navigasyonda büyük harfle çizilen başlık; `nil` → başlıksız grup.
+    var title: String? {
+        switch self {
+        case .setUp: "Set Up"
+        case .agents: "Agents"
+        case .interface: "Interface"
+        case .footer: nil
+        }
+    }
+
+    /// Grubun sekmeleri, `SettingsTab.allCases` sırasıyla.
+    var tabs: [SettingsTab] { SettingsTab.allCases.filter { $0.group == self } }
+}
+
+/// Bir sekmenin navigasyon kimliği + grubu + gövde tipi.
 struct SettingsTabDescriptor {
     let title: String
     let icon: String
+    let group: SettingsTabGroup
     let contentType: any SettingsTabContent.Type
 
-    init(_ title: String, icon: String, _ contentType: any SettingsTabContent.Type) {
+    init(_ title: String, icon: String, group: SettingsTabGroup, _ contentType: any SettingsTabContent.Type) {
         self.title = title
         self.icon = icon
+        self.group = group
         self.contentType = contentType
     }
 

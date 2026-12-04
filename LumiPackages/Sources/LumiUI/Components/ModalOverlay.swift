@@ -13,6 +13,10 @@ struct ModalOverlay<Content: View>: View {
     static var scrimOpacity: Double { 0.6 }
 
     let onDismiss: () -> Void
+    /// Karar 187: modal açıkken first responder'ı devral, Esc'i her odakta
+    /// yakala (`ModalKeyboardSink`). Kendi metin alanına odak veren modallar
+    /// (ör. `Go to Project` araması) bunu açmaz; onlarda odak zaten modaldadır.
+    var capturesKeyboard = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -21,6 +25,9 @@ struct ModalOverlay<Content: View>: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onDismiss)
                 .accessibilityHidden(true)
+                .background {
+                    if capturesKeyboard { ModalKeyboardSink(onEscape: onDismiss) }
+                }
             // VoiceOver gezinmesi dialogun içinde kalır; arkadaki kabuk
             // (terminaller, paneller) modal açıkken okunmaz.
             content()

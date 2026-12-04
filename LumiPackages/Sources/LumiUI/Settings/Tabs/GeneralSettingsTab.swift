@@ -11,24 +11,26 @@ struct GeneralSettingsTab: SettingsTabContent {
 
     var body: some View {
         SettingsPage(tab: Self.tab, description: "Where Lumi finds your projects and which CLI new terminals start.") {
-            LumiField(
-                title: "Project Paths",
-                hint: "root: subdirectories are scanned · repo: added on its own"
-            ) {
-                additionalPathsField
-            }
-            LumiField(
-                title: "AI Provider",
-                hint: "CLI used for new terminals and actions",
-                isLast: true
-            ) {
-                LumiSegmented(
-                    options: AgentProvider.allCases.map { .init(value: $0, label: $0.displayName) },
-                    selection: Binding(
-                        get: { shell.settings.current.aiProvider },
-                        set: { shell.settings.setProvider($0) }
+            SettingsSection {
+                LumiField(
+                    title: "Project Paths",
+                    hint: "root: subdirectories are scanned · repo: added on its own"
+                ) {
+                    additionalPathsField
+                }
+                LumiField(
+                    title: "AI Provider",
+                    hint: "CLI used for new terminals and actions",
+                    isLast: true
+                ) {
+                    LumiSegmented(
+                        options: AgentProvider.allCases.map { .init(value: $0, label: $0.displayName) },
+                        selection: Binding(
+                            get: { shell.settings.current.aiProvider },
+                            set: { shell.settings.setProvider($0) }
+                        )
                     )
-                )
+                }
             }
         }
     }

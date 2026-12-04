@@ -18,7 +18,9 @@ struct RemoteSettingsTab: SettingsTabContent {
             description: "Connect from your phone: scan the QR code with the Lumi mobile app. "
                 + "Mac-to-Mac sharing lives in Remote on the left; the server is shared by both."
         ) {
-            RemoteMobilePane(remote: shell.remote)
+            SettingsSection {
+                RemoteMobilePane(remote: shell.remote)
+            }
         }
     }
 }

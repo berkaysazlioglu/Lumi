@@ -27,46 +27,48 @@ struct SessionSettingsTab: SettingsTabContent {
                     + "It runs in the background and never touches your open terminals."
             )
             .padding(.bottom, Theme.Spacing.xxl)
-            SettingsToggleField(
-                "Daily Trigger",
-                hint: "Send the prompt automatically every day",
-                isOn: Binding(
-                    get: { trigger.enabled },
-                    set: { value in updateTrigger { $0.enabled = value } }
-                )
-            )
-            LumiField(title: "Time", hint: "Local time, 24-hour; fires at the next matching time each day") {
-                // Native `DatePicker` yerine Lumi'nin saat seçicisi (sistem
-                // mavisi segment vurgusu ve yerel AM/PM düzeni yok).
-                LumiTimePicker(
-                    hour: Binding(
-                        get: { trigger.hour },
-                        set: { value in updateTrigger { $0.hour = value } }
-                    ),
-                    minute: Binding(
-                        get: { trigger.minute },
-                        set: { value in updateTrigger { $0.minute = value } }
+            SettingsSection {
+                SettingsToggleField(
+                    "Daily Trigger",
+                    hint: "Send the prompt automatically every day",
+                    isOn: Binding(
+                        get: { trigger.enabled },
+                        set: { value in updateTrigger { $0.enabled = value } }
                     )
                 )
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Daily trigger time")
-            }
-            LumiField(
-                title: "Prompt",
-                hint: "Sent to start the session — \"\(SessionTrigger.defaultPrompt)\" is used when empty"
-            ) {
-                LumiTextInput(
-                    text: Binding(
-                        get: { trigger.prompt },
-                        set: { value in updateTrigger { $0.prompt = value } }
-                    ),
-                    placeholder: SessionTrigger.defaultPrompt,
-                    width: Self.inputWidth
-                )
-                .accessibilityLabel("Session trigger prompt")
-            }
-            LumiField(title: "Run Now", hint: "Send the prompt once without waiting for the scheduled time", isLast: true) {
-                runNowField
+                LumiField(title: "Time", hint: "Local time, 24-hour; fires at the next matching time each day") {
+                    // Native `DatePicker` yerine Lumi'nin saat seçicisi (sistem
+                    // mavisi segment vurgusu ve yerel AM/PM düzeni yok).
+                    LumiTimePicker(
+                        hour: Binding(
+                            get: { trigger.hour },
+                            set: { value in updateTrigger { $0.hour = value } }
+                        ),
+                        minute: Binding(
+                            get: { trigger.minute },
+                            set: { value in updateTrigger { $0.minute = value } }
+                        )
+                    )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Daily trigger time")
+                }
+                LumiField(
+                    title: "Prompt",
+                    hint: "Sent to start the session — \"\(SessionTrigger.defaultPrompt)\" is used when empty"
+                ) {
+                    LumiTextInput(
+                        text: Binding(
+                            get: { trigger.prompt },
+                            set: { value in updateTrigger { $0.prompt = value } }
+                        ),
+                        placeholder: SessionTrigger.defaultPrompt,
+                        width: Self.inputWidth
+                    )
+                    .accessibilityLabel("Session trigger prompt")
+                }
+                LumiField(title: "Run Now", hint: "Send the prompt once without waiting for the scheduled time", isLast: true) {
+                    runNowField
+                }
             }
         }
     }

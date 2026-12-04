@@ -1,28 +1,28 @@
 import SwiftUI
 
 /// Settings modal'ının kabuğu (Faz 7.3): karartma + panel + navigasyon +
-/// içerik anahtarı. 820 satırlık `SettingsView` burada ~100 satıra indi;
-/// sekmelerin gövdeleri `Settings/Tabs/` altında yaşar ve her biri
-/// ihtiyacı olan store'u `@Shell`'den okur.
+/// içerik anahtarı. Sekmelerin gövdeleri `Settings/Tabs/` altında yaşar ve
+/// her biri ihtiyacı olan store'u `@Shell`'den okur.
 ///
 /// Kaydetme modeli: macOS anlık uygulama (karar 3) — Save/Cancel footer'ı YOK.
 struct SettingsShell: View {
-    /// En uzun sekme adı ("Notifications") tek satıra sığmalı — 180'de son
-    /// harf alt satıra düşüyordu (karar 55 kullanıcı düzeltmesi).
-    private static var navigationWidth: CGFloat { Theme.scaled(200) }
+    /// Navigasyon zemini panelden bir ton koyu (Orca'nın ayrı sidebar zemini).
+    private static var navigationFill: Color { Theme.bgDeep.opacity(0.45) }
 
     @Shell private var shell
 
     @State private var selectedTab: SettingsTab = .general
 
     var body: some View {
-        // Karar 183: panel pencereden türer; ölçüm karartmanın dışında.
+        // Karar 183/187: yükseklik pencereden, genişlik içerikten; ölçüm karartmanın dışında.
         GeometryReader { proxy in
             let size = SettingsPanelGeometry.panelSize(
                 in: proxy.size,
-                inset: SettingsPanelGeometry.inset
+                inset: SettingsPanelGeometry.inset,
+                maxWidth: SettingsPanelGeometry.maxPanelWidth
             )
-            ModalOverlay(onDismiss: close) {
+            // Karar 187: Esc arkadaki terminale değil Settings'e gider.
+            ModalOverlay(onDismiss: close, capturesKeyboard: true) {
                 panel.frame(width: size.width, height: size.height)
             }
         }
@@ -56,7 +56,8 @@ struct SettingsShell: View {
                 divider
                 HStack(spacing: 0) {
                     SettingsNav(selection: $selectedTab, badgedTabs: badgedTabs)
-                        .frame(width: Self.navigationWidth)
+                        .frame(width: SettingsPanelGeometry.navigationWidth)
+                        .background(Self.navigationFill)
                     Rectangle()
                         .fill(Theme.border)
                         .frame(width: Theme.Stroke.hairline)
@@ -90,10 +91,10 @@ struct SettingsShell: View {
 
     private var content: some View {
         ScrollView {
-            // Karar 183: geniş panelde form satırları uzamaz; sütun ortalanır.
+            // Karar 183: form satırları uzamaz; sütun ortalanır.
             selectedTab.content
                 .frame(maxWidth: SettingsPanelGeometry.contentMaxWidth, alignment: .leading)
-                .padding(.horizontal, Theme.Spacing.xxxl)
+                .padding(.horizontal, SettingsPanelGeometry.contentPadding)
                 .padding(.vertical, Theme.Spacing.xxl)
                 .frame(maxWidth: .infinity)
         }

@@ -17,29 +17,33 @@ struct ShortcutsSettingsTab: SettingsTabContent {
             tab: Self.tab,
             description: "Keyboard shortcuts. Read-only except the index shortcuts below."
         ) {
-            LumiField(
-                title: "Index Shortcuts",
-                hint: "Which modifier switches projects (in Projects order) and which focuses "
-                    + "the active checkout's terminals (1–9)"
-            ) {
-                LumiSegmented(
-                    options: IndexShortcutStyle.allCases.map {
-                        .init(value: $0, label: $0.displayLabel)
-                    },
-                    selection: Binding(
-                        get: { style },
-                        set: { shell.settings.setIndexShortcutStyle($0) }
+            SettingsSection {
+                LumiField(
+                    title: "Index Shortcuts",
+                    hint: "Which modifier switches projects (in Projects order) and which focuses "
+                        + "the active checkout's terminals (1–9)",
+                    isLast: true
+                ) {
+                    LumiSegmented(
+                        options: IndexShortcutStyle.allCases.map {
+                            .init(value: $0, label: $0.displayLabel)
+                        },
+                        selection: Binding(
+                            get: { style },
+                            set: { shell.settings.setIndexShortcutStyle($0) }
+                        )
                     )
-                )
+                }
             }
-            VStack(spacing: Theme.Stroke.hairline) {
-                ForEach(ShortcutReference.list(style: style)) { reference in
+            // Karar 187: tablo da öteki alanlar gibi kartın içinde; satır
+            // araları alan ayracıyla aynı ince çizgi.
+            SettingsSection(title: "Reference", icon: "keyboard") {
+                let references = ShortcutReference.list(style: style)
+                ForEach(Array(references.enumerated()), id: \.element.id) { index, reference in
+                    if index > 0 { SettingsRowDivider() }
                     row(reference)
                 }
             }
-            // satır araları 1px çizgi (v1 .shortcuts-list)
-            .background(Theme.border)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
         }
     }
 
@@ -64,11 +68,8 @@ struct ShortcutsSettingsTab: SettingsTabContent {
                 }
             }
         }
-        .padding(.horizontal, Theme.Spacing.xl)
-        // 10pt: ölçek dışı ara değer (v1 paritesi korunuyor).
-        .padding(.vertical, Theme.scaled(10))
+        .padding(.vertical, Theme.Spacing.md)
         .frame(maxWidth: .infinity)
-        .background(Theme.bgDeep)
         // VoiceOver satırı tek öğe okur: eylem + tuşlar.
         .accessibilityElement(children: .combine)
     }

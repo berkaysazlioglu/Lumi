@@ -11,6 +11,9 @@ struct LumiField<Content: View>: View {
     var isLast = false
     @ViewBuilder let content: () -> Content
 
+    /// Alanın altı ile ayraç arasındaki (ve ayraçtan sonraki) boşluk.
+    @Environment(\.formFieldSpacing) private var spacing
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
@@ -28,11 +31,25 @@ struct LumiField<Content: View>: View {
                 Rectangle()
                     .fill(Theme.border.opacity(0.3))
                     .frame(height: Theme.Stroke.hairline)
-                    .padding(.top, Theme.Spacing.xxl)
+                    .padding(.top, spacing)
             }
         }
-        .padding(.bottom, isLast ? 0 : Theme.Spacing.xxl)
+        .padding(.bottom, isLast ? 0 : spacing)
     }
+}
+
+extension EnvironmentValues {
+    /// Form alanları arası boşluk: varsayılan `xxl`; Settings kartının içinde
+    /// alanlar daha sık dizilir (karar 187). Varsayılan okunduğu anda
+    /// çözülür — zoom (karar 61) değişince eski ölçekte donmaz.
+    var formFieldSpacing: CGFloat {
+        get { self[FormFieldSpacingKey.self] ?? Theme.Spacing.xxl }
+        set { self[FormFieldSpacingKey.self] = newValue }
+    }
+}
+
+private struct FormFieldSpacingKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
 }
 
 #if DEBUG
