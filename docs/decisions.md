@@ -2065,6 +2065,15 @@ Kullanıcı isteği: Qwen gibi modelleri indirebileceği bir arayüz; Lumi açı
 - **Kapsam dışı.** Var olan kaydı düzenleme aracı (sil + ekle), Ollama'yı kurma, Qwen dışı katalog.
 - Testler: `LumiModelToolboxTests`, `LumiOllamaToolboxTests`; `LumiToolsFeatureAssemblyTests` yeni araçların yürütücüsünü kilitler.
 
+### 183. Settings paneli pencereden türer (2026-12-04)
+
+- **Neden.** Kullanıcı Settings'i küçük buldu: sabit 860×720 modalda yeni ayar eklemek/çıkarmak istemedi; ya ayrı popup ya da Lumi'nin boyutuna göre büyüyen bir panel istedi ve Orca'yı örnek gösterdi. Orca'nın Settings'i modal değil, ana içeriğin yerini alan tam sayfadır (280px sidebar + ortalanmış `max-w-4xl` içerik sütunu). Sabit boyut ayrıca minimum pencerede (1000×600) taşıyordu: 720 yükseklik pencereye sığmıyor, panelin altı kesiliyordu.
+- **Karar.** Settings modal kalır (route ya da ayrı pencere değil — Settings üstündeki onaylar (karar 170), `Manage Accounts…` girişi, girdi engelleme ve geri/ileri geçmişi (karar 159) aynen çalışsın diye); boyutu pencereden türer. Panel pencerenin her kenarından `SettingsPanelGeometry.inset` (`Theme.scaled(48)`) içeride durur, pencere boyutlandıkça ve zoom (karar 61) değiştikçe canlı izler, hiçbir zaman pencereden büyük olmaz. Karar 55'in 860×720'si bu kararla kalktı.
+- **İçerik sütunu.** Form satırları geniş panelde uzamaz: sekme içeriği en fazla `SettingsPanelGeometry.contentMaxWidth` (`Theme.scaled(960)`, yatay dolgu hariç) genişliktedir ve sütun ortalanır (Orca `max-w-4xl mx-auto` paritesi). Artan alan yükseklik olarak işe yarar. Sol navigasyon 200px kalır.
+- **Sınırlar.** `SettingsPanelGeometry` (LumiUI/Settings, saf ölçü), `SettingsShell` (ölçüm `ModalOverlay`'in dışında `GeometryReader` — `CreateWorkspaceOverlay` kalıbı, dışarı tıklama karartmaya düşer). Sekmeler, `SettingsPage` düzeni, `ui-state`/`config` değişmedi.
+- **Kapsam dışı.** Orca'daki Settings araması, sekme başına geniş içerik sütunu.
+- Testler: `SettingsPanelGeometryTests` (her kenarda boşluk, minimum pencereye sığma, negatife düşmeme, ölçülerin zoom'u izlemesi).
+
 ### 184. Lumi Ollama'yı kurabilir; kurulu Ollama varsa onu kullanır (2026-12-04)
 
 - **Neden.** Kullanıcı Ollama'nın kurulumunu da Lumi'ye bırakmak istedi, ama kurulu bir Ollama varsa Lumi'nin onu kullanmasını şart koştu. Bu karar, karar 178'in ve 182'nin "Lumi Ollama'yı kurmaz" maddesini kaldırır.

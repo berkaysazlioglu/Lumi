@@ -7,9 +7,6 @@ import SwiftUI
 ///
 /// Kaydetme modeli: macOS anlık uygulama (karar 3) — Save/Cancel footer'ı YOK.
 struct SettingsShell: View {
-    /// Karar 55 (kullanıcı düzeltmesi): form satırları 700×600'de sıkışıyordu.
-    private static var panelWidth: CGFloat { Theme.scaled(860) }
-    private static var panelHeight: CGFloat { Theme.scaled(720) }
     /// En uzun sekme adı ("Notifications") tek satıra sığmalı — 180'de son
     /// harf alt satıra düşüyordu (karar 55 kullanıcı düzeltmesi).
     private static var navigationWidth: CGFloat { Theme.scaled(200) }
@@ -19,22 +16,15 @@ struct SettingsShell: View {
     @State private var selectedTab: SettingsTab = .general
 
     var body: some View {
-        ModalOverlay(onDismiss: close) {
-            Panel(variant: .modal) {
-                VStack(spacing: 0) {
-                    header
-                    divider
-                    HStack(spacing: 0) {
-                        SettingsNav(selection: $selectedTab, badgedTabs: badgedTabs)
-                            .frame(width: Self.navigationWidth)
-                        Rectangle()
-                            .fill(Theme.border)
-                            .frame(width: Theme.Stroke.hairline)
-                        content
-                    }
-                }
+        // Karar 183: panel pencereden türer; ölçüm karartmanın dışında.
+        GeometryReader { proxy in
+            let size = SettingsPanelGeometry.panelSize(
+                in: proxy.size,
+                inset: SettingsPanelGeometry.inset
+            )
+            ModalOverlay(onDismiss: close) {
+                panel.frame(width: size.width, height: size.height)
             }
-            .frame(width: Self.panelWidth, height: Self.panelHeight)
         }
         // Karar 56: popover'daki "Manage Accounts…" paneli doğrudan ilgili
         // sekmede açar; istek bir kez tüketilir.
@@ -56,6 +46,23 @@ struct SettingsShell: View {
         if let raw = shell.dialogs.consumeRequestedSettingsTab(),
            let tab = SettingsTab(rawValue: raw) {
             selectedTab = tab
+        }
+    }
+
+    private var panel: some View {
+        Panel(variant: .modal) {
+            VStack(spacing: 0) {
+                header
+                divider
+                HStack(spacing: 0) {
+                    SettingsNav(selection: $selectedTab, badgedTabs: badgedTabs)
+                        .frame(width: Self.navigationWidth)
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(width: Theme.Stroke.hairline)
+                    content
+                }
+            }
         }
     }
 
@@ -83,10 +90,12 @@ struct SettingsShell: View {
 
     private var content: some View {
         ScrollView {
+            // Karar 183: geniş panelde form satırları uzamaz; sütun ortalanır.
             selectedTab.content
+                .frame(maxWidth: SettingsPanelGeometry.contentMaxWidth, alignment: .leading)
                 .padding(.horizontal, Theme.Spacing.xxxl)
                 .padding(.vertical, Theme.Spacing.xxl)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
         }
         // Sekme başına ayrı kaydırma: uzun bir sekmenin dibinden kısa bir
         // sekmeye geçince içerik görünür alanın dışında kalıyordu.
