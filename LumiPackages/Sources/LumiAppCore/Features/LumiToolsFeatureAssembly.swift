@@ -5,7 +5,7 @@ import LumiState
 
 /// Lumi araç sunucusu (karar 155): her Lumi Claude terminalinin gömülü `lumi`
 /// modu üzerinden gördüğü tek loopback MCP sunucusu — projeler, terminaller,
-/// ayarlar, task'ler ve Mac'ten Mac'e remote.
+/// ayarlar, model kayıtları + yerel Ollama (karar 182), task'ler ve Mac'ten Mac'e remote.
 ///
 /// `.config` fazı: sunucu terminaller açılmadan (resume `.ui` fazındadır) önce
 /// kalkar ki adres + token ilk spawn'ların ortamına girsin. Toolbox'ların
@@ -80,6 +80,10 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
             (LumiSettingsTools.specs, settings),
             (RemoteMCPTools.specs, RemoteMCPToolbox(controller: remote.controller)),
         ]
+        if let store = customModels.customModels {
+            groups.append((LumiModelTools.specs, LumiModelToolbox(models: store)))
+            groups.append((LumiOllamaTools.specs, LumiOllamaToolbox(models: store)))
+        }
         if let store = tasks.tasks {
             let toolbox = LumiTaskToolbox(tasks: store, startAgent: { [tasks] key, payload in
                 await tasks.startTaskAgent(key, payload: payload)

@@ -12,7 +12,7 @@ public enum LumiTools {
 
     public static let specs: [MCPToolSpec] =
         LumiProjectTools.specs + LumiTerminalTools.specs + LumiSettingsTools.specs + LumiTaskTools.specs
-            + RemoteMCPTools.specs
+            + LumiModelTools.specs + LumiOllamaTools.specs + RemoteMCPTools.specs
 
     static let emptySchema = #"{"type":"object","properties":{},"additionalProperties":false}"#
     static let terminalArgument = #""terminal_id":{"type":"string","description":"Terminal id from list_terminals (a unique prefix of 6+ characters is enough)."}"#

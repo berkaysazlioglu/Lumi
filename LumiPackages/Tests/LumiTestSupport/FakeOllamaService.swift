@@ -20,9 +20,20 @@ public actor FakeOllamaService: OllamaServicing {
     public private(set) var deleted: [String] = []
     public private(set) var unloaded: [String] = []
     public private(set) var statusCount = 0
+    /// Kurulumda sırayla yayınlanacak ilerlemeler; `installFailure` varsa sonda
+    /// fırlatılır, yoksa durum `installedApp`'le durmuş olur.
+    public var installSteps: [OllamaInstallProgress] = [
+        .init(stage: .downloading, completedBytes: 5, totalBytes: 10),
+        .init(stage: .verifying),
+    ]
+    public var installFailure: Error?
+    /// `true` iken kurulum iptal edilene kadar asılı kalır.
+    public var installHangs = false
+    public private(set) var installCount = 0
+    public static let installedApp = OllamaInstallation.app("/Applications/Ollama.app")
 
     public init(
-        status: OllamaStatus = .stopped(isInstalled: true),
+        status: OllamaStatus = .stopped(installation: FakeOllamaService.installedApp),
         installed: [OllamaInstalledModel] = [],
         loaded: [OllamaLoadedModel] = []
     ) {
@@ -36,6 +47,8 @@ public actor FakeOllamaService: OllamaServicing {
     public func setPullFailure(_ value: Error?) { pullFailure = value }
     public func setPullHangs(_ value: Bool) { pullHangs = value }
     public func setLoaded(_ value: [OllamaLoadedModel]) { loaded = value }
+    public func setInstallFailure(_ value: Error?) { installFailure = value }
+    public func setInstallHangs(_ value: Bool) { installHangs = value }
 
     public func status() async -> OllamaStatus {
         statusCount += 1
@@ -86,7 +99,36 @@ public actor FakeOllamaService: OllamaServicing {
     public func start() async throws {
         startCount += 1
         if let failure { throw failure }
+        if currentStatus.isMissing {
+            throw LumiError.ollamaFailed(operation: "start Ollama", detail: "Ollama is not installed")
+        }
         currentStatus = .running(version: "0.40.0")
+    }
+
+    public nonisolated func install() -> AsyncThrowingStream<OllamaInstallProgress, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                let (steps, failure, hangs) = await self.beginInstall()
+                for step in steps { continuation.yield(step) }
+                if hangs {
+                    while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+                    continuation.finish(throwing: CancellationError())
+                    return
+                }
+                if let failure {
+                    continuation.finish(throwing: failure)
+                } else {
+                    await self.setStatus(.stopped(installation: Self.installedApp))
+                    continuation.finish()
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func beginInstall() -> ([OllamaInstallProgress], Error?, Bool) {
+        installCount += 1
+        return (installSteps, installFailure, installHangs)
     }
 
     private func beginPull(_ model: String) -> ([OllamaPullProgress], Error?, Bool) {

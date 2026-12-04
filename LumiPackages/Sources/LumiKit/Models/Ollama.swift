@@ -6,13 +6,26 @@ public enum OllamaStatus: Sendable, Equatable {
     /// Henüz sorulmadı.
     case unknown
     case running(version: String)
-    /// Sunucu cevap vermiyor; `isInstalled` = Ollama.app diskte var.
-    case stopped(isInstalled: Bool)
+    /// Sunucu cevap vermiyor; `installation` = bu Mac'te bulunan Ollama
+    /// (uygulama ya da CLI, karar 184), `nil` = kurulu değil.
+    case stopped(installation: OllamaInstallation?)
 
     public var isRunning: Bool {
         if case .running = self { return true }
         return false
     }
+
+    /// Durmuş sunucunun kurulumu; çalışırken ya da bilinmezken `nil`.
+    public var installation: OllamaInstallation? {
+        if case .stopped(let installation) = self { return installation }
+        return nil
+    }
+
+    /// Sunucu cevap vermiyor ve bu Mac'te Ollama bulunamadı.
+    public var isMissing: Bool { self == .stopped(installation: nil) }
+
+    /// Ollama'nın elle kurulum sayfası (Lumi'nin kendi kurulumu karar 184).
+    public static let downloadPageURL = URL(string: "https://ollama.com/download")!
 }
 
 /// Diskteki (indirilmiş) model — `GET /api/tags`.

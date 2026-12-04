@@ -4,13 +4,15 @@ import LumiKit
 /// Yerel Ollama sunucusunun HTTP API'si (karar 178) — `localhost:11434`.
 ///
 /// Lumi sunucuyu kendiliğinden başlatmaz; `start()` yalnız kullanıcı
-/// eyleminden (Start Ollama, Ollama kaydıyla terminal açma) gelir ve
-/// Ollama.app'i `open -a` ile açar. Bekleme `Task.sleep` ile ve sınırlıdır
-/// (karar 86: cooperative pool'da bloklayıcı bekleme yok).
+/// eyleminden (Start Ollama, Ollama kaydıyla terminal açma) gelir ve bulunan
+/// kurulumu açar: `Ollama.app`'i `open -a` ile, yalnız CLI varsa `ollama serve`'ü
+/// arka planda (karar 184). Bekleme `Task.sleep` ile ve sınırlıdır (karar 86:
+/// cooperative pool'da bloklayıcı bekleme yok).
 public actor OllamaService: OllamaServicing {
     static let requestTimeout: TimeInterval = 3
     static let startTimeout: Duration = .seconds(20)
     static let startPollInterval: Duration = .milliseconds(500)
+    static let launchTimeout: TimeInterval = 10
     /// Pull satırları arası sessizlik sınırı (büyük katmanın hash'i dahil).
     static let pullIdleTimeout: TimeInterval = 600
 
@@ -18,29 +20,49 @@ public actor OllamaService: OllamaServicing {
     private let transport: any HTTPTransporting
     private let session: URLSession
     private let runner: any ProcessRunning
-    private let appPaths: [String]
-    private let fileExists: @Sendable (String) -> Bool
+    private let locator: OllamaInstallationLocator
+    private let installer: OllamaAppInstaller
+    /// CLI kurulumunda `ollama serve`'ün çıktısı.
+    private let serveLogPath: String
 
+    /// `supportDirectory` (`~/.lumi`): kurulum sahnesi `ollama-install/`,
+    /// `ollama serve` günlüğü `logs/ollama-serve.log`.
     public init(
+        supportDirectory: URL,
         baseURL: URL = OllamaResponseParser.defaultBaseURL,
         transport: any HTTPTransporting = URLSessionTransport(),
         session: URLSession = .shared,
         runner: any ProcessRunning = SystemProcessRunner(),
-        appPaths: [String] = OllamaService.defaultAppPaths,
-        fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        binaryLocator: any BinaryLocating = SystemBinaryLocator()
+    ) {
+        self.init(
+            baseURL: baseURL, transport: transport, session: session, runner: runner,
+            locator: OllamaInstallationLocator(binaryLocator: binaryLocator),
+            installer: OllamaAppInstaller(
+                transport: transport, runner: runner,
+                stagingRoot: supportDirectory.appendingPathComponent("ollama-install")
+            ),
+            serveLogPath: supportDirectory.appendingPathComponent("logs/ollama-serve.log").path
+        )
+    }
+
+    init(
+        baseURL: URL = OllamaResponseParser.defaultBaseURL,
+        transport: any HTTPTransporting,
+        session: URLSession = .shared,
+        runner: any ProcessRunning,
+        locator: OllamaInstallationLocator,
+        installer: OllamaAppInstaller,
+        serveLogPath: String
     ) {
         self.baseURL = baseURL
         self.transport = transport
         self.session = session
         self.runner = runner
-        self.appPaths = appPaths
-        self.fileExists = fileExists
+        self.locator = locator
+        self.installer = installer
+        self.serveLogPath = serveLogPath
     }
-
-    public static let defaultAppPaths = [
-        "/Applications/Ollama.app",
-        NSHomeDirectory() + "/Applications/Ollama.app",
-    ]
 
     // MARK: - Okuma
 
@@ -49,7 +71,7 @@ public actor OllamaService: OllamaServicing {
            let version = OllamaResponseParser.version(response.body) {
             return .running(version: version)
         }
-        return .stopped(isInstalled: installedAppPath != nil)
+        return .stopped(installation: await locator.locate())
     }
 
     public func installedModels() async -> [OllamaInstalledModel] {
@@ -101,13 +123,13 @@ public actor OllamaService: OllamaServicing {
     }
 
     public func start() async throws {
-        if case .running = await status() { return }
-        guard let appPath = installedAppPath else {
-            throw LumiError.ollamaFailed(operation: "start Ollama", detail: "Ollama is not installed (ollama.com/download)")
+        guard case .stopped(let installation) = await status() else { return }
+        guard let installation else {
+            throw LumiError.ollamaFailed(operation: "start Ollama", detail: "Ollama is not installed")
         }
-        let output = await runner.run("/usr/bin/open", arguments: ["-a", appPath], timeout: 10)
+        let output = await launch(installation)
         guard output?.exitCode == 0 else {
-            throw LumiError.ollamaFailed(operation: "start Ollama", detail: output?.stderr ?? "open timed out")
+            throw LumiError.ollamaFailed(operation: "start Ollama", detail: output?.stderr ?? "the launch timed out")
         }
         let deadline = ContinuousClock.now + Self.startTimeout
         while ContinuousClock.now < deadline {
@@ -117,11 +139,36 @@ public actor OllamaService: OllamaServicing {
         throw LumiError.ollamaFailed(operation: "start Ollama", detail: "the server did not answer within 20 s")
     }
 
-    // MARK: - İstek
-
-    private var installedAppPath: String? {
-        appPaths.first(where: fileExists)
+    /// Uygulama `open -a` ile açılır; CLI'da `ollama serve` `nohup` ile Lumi'den
+    /// bağımsız koşar (Lumi kapanınca da sürer — uygulamanın davranışıyla aynı).
+    private func launch(_ installation: OllamaInstallation) async -> ProcessOutput? {
+        switch installation.kind {
+        case .app:
+            return await runner.run("/usr/bin/open", arguments: ["-a", installation.path], timeout: Self.launchTimeout)
+        case .cli:
+            let script = #"mkdir -p "$(dirname "$1")" && nohup "$0" serve </dev/null >>"$1" 2>&1 &"#
+            return await runner.run(
+                "/bin/sh", arguments: ["-c", script, installation.path, serveLogPath], timeout: Self.launchTimeout
+            )
+        }
     }
+
+    public nonisolated func install() -> AsyncThrowingStream<OllamaInstallProgress, Error> {
+        let installer = installer
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    _ = try await installer.install { continuation.yield($0) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: Self.mapped(error, operation: "install Ollama"))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: - İstek
 
     private func get(_ path: String) async throws -> HTTPResponse {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))

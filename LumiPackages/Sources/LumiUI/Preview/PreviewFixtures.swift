@@ -306,6 +306,9 @@ private struct PreviewOllamaService: OllamaServicing {
     func delete(_ model: String) async throws {}
     func unload(_ model: String) async throws {}
     func start() async throws {}
+    func install() -> AsyncThrowingStream<OllamaInstallProgress, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
 }
 
 private struct PreviewProcessSampler: ProcessSampling {
