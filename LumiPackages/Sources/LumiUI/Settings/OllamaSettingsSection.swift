@@ -3,8 +3,9 @@ import LumiState
 import SwiftUI
 
 /// Settings ▸ Agent ▸ Ollama (karar 178): yerel sunucunun durumu, Qwen
-/// modellerini indirme, RAM'deki modeli boşaltma. Durum yalnız bölüm
-/// görünürken sorulur; Lumi Ollama'yı kendiliğinden başlatmaz.
+/// modellerini indirme, RAM'deki modeli boşaltma ve — bu Mac'te yoksa —
+/// Ollama'nın kurulumu (karar 184). Durum yalnız bölüm görünürken sorulur;
+/// Lumi Ollama'yı kendiliğinden başlatmaz.
 struct OllamaSettingsSection: View {
     @Shell private var shell
 
@@ -16,52 +17,19 @@ struct OllamaSettingsSection: View {
             InfoCard(
                 "Download models to run on this Mac. A downloaded model gets its own \"New …\" row in "
                     + "the New Claude dropdown. It loads into memory on your first message and leaves on "
-                    + "its own after 5 idle minutes — Unload frees the memory right away."
+                    + "its own after 5 idle minutes — Unload frees the memory right away. Lumi uses the "
+                    + "Ollama already on this Mac (the app or the Homebrew CLI); if there is none, Install "
+                    + "Ollama gets the official app."
             )
             .padding(.bottom, Theme.Spacing.xxl)
-            statusRow.padding(.bottom, Theme.Spacing.lg)
+            OllamaStatusRow(store: store) { shell.actions.openURL(OllamaStatus.downloadPageURL) }
+                .padding(.bottom, Theme.Spacing.lg)
             if store.status.isRunning {
                 content
             }
         }
         .task { await store.watch() }
     }
-
-    // MARK: - Durum
-
-    @ViewBuilder private var statusRow: some View {
-        HStack(spacing: Theme.Spacing.md) {
-            switch store.status {
-            case .unknown:
-                LumiSpinner(size: .caption, label: "Checking Ollama")
-                Text("Checking Ollama…").font(Theme.Typography.labelMono).foregroundStyle(Theme.textMuted)
-            case .running(let version):
-                SettingsStatusLine(icon: "checkmark.circle", tint: Theme.success, text: "Ollama \(version) is running")
-            case .stopped(let isInstalled):
-                SettingsStatusLine(
-                    icon: "pause.circle",
-                    tint: Theme.textMuted,
-                    text: isInstalled ? "Ollama is not running" : "Ollama is not installed"
-                )
-                Spacer(minLength: 0)
-                if isInstalled {
-                    if store.isStarting {
-                        LumiSpinner(size: .caption, label: "Starting Ollama")
-                    }
-                    LumiBrowseButton(icon: "play.fill", label: "Start Ollama") {
-                        Task { await store.start() }
-                    }
-                    .settingsEnabled(!store.isStarting)
-                } else {
-                    LumiBrowseButton(icon: "arrow.up.right.square", label: "Get Ollama") {
-                        shell.actions.openURL(Self.downloadURL)
-                    }
-                }
-            }
-        }
-    }
-
-    private static let downloadURL = URL(string: "https://ollama.com/download")!
 
     // MARK: - İçerik
 
@@ -209,7 +177,7 @@ private struct OllamaDownloadRow: View {
                 }
             }
             if let progress = store.downloads[tag] {
-                OllamaProgressBar(progress: progress)
+                OllamaProgressBar(fraction: progress.fraction, caption: Self.caption(progress), label: "Download progress")
             }
         }
         .padding(.horizontal, Theme.Spacing.lg)
@@ -235,10 +203,20 @@ private struct OllamaDownloadRow: View {
     private var sizeLabel: String {
         downloadBytes.map { "Download · \(OllamaSettingsSection.bytes($0))" } ?? "Download"
     }
+
+    private static func caption(_ progress: OllamaPullProgress) -> String {
+        guard let fraction = progress.fraction else { return progress.status }
+        let done = OllamaSettingsSection.bytes(progress.completedBytes)
+        let total = OllamaSettingsSection.bytes(progress.totalBytes)
+        return "\(Int(fraction * 100))% · \(done) of \(total)"
+    }
 }
 
-private struct OllamaProgressBar: View {
-    let progress: OllamaPullProgress
+/// İndirme / kurulum ilerlemesi; oran bilinmiyorsa çubuk boş, başlık aşamayı söyler.
+struct OllamaProgressBar: View {
+    let fraction: Double?
+    let caption: String
+    let label: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
@@ -247,7 +225,7 @@ private struct OllamaProgressBar: View {
                     Capsule().fill(Theme.border)
                     Capsule()
                         .fill(Theme.accentPrimary)
-                        .frame(width: proxy.size.width * (progress.fraction ?? 0))
+                        .frame(width: proxy.size.width * (fraction ?? 0))
                 }
             }
             .frame(height: Theme.Spacing.xs)
@@ -257,15 +235,8 @@ private struct OllamaProgressBar: View {
                 .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Download progress")
+        .accessibilityLabel(label)
         .accessibilityValue(caption)
-    }
-
-    private var caption: String {
-        guard let fraction = progress.fraction else { return progress.status }
-        let done = OllamaSettingsSection.bytes(progress.completedBytes)
-        let total = OllamaSettingsSection.bytes(progress.totalBytes)
-        return "\(Int(fraction * 100))% · \(done) of \(total)"
     }
 }
 

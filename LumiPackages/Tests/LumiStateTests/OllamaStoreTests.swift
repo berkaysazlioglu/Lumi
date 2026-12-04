@@ -28,9 +28,9 @@ final class OllamaStoreTests: XCTestCase {
     }
 
     func testRefreshWhileStoppedClearsTheLists() async {
-        await ollama.setStatus(.stopped(isInstalled: true))
+        await ollama.setStatus(.stopped(installation: FakeOllamaService.installedApp))
         await store.refresh()
-        XCTAssertEqual(store.status, .stopped(isInstalled: true))
+        XCTAssertEqual(store.status, .stopped(installation: FakeOllamaService.installedApp))
         XCTAssertTrue(store.installed.isEmpty)
     }
 
@@ -47,7 +47,7 @@ final class OllamaStoreTests: XCTestCase {
     }
 
     func testDownloadStartsAStoppedServerFirst() async {
-        await ollama.setStatus(.stopped(isInstalled: true))
+        await ollama.setStatus(.stopped(installation: FakeOllamaService.installedApp))
         store.download("qwen3.8:27b")
         await waitUntil { !self.store.isDownloading("qwen3.8:27b") }
 
@@ -105,7 +105,7 @@ final class OllamaStoreTests: XCTestCase {
     }
 
     func testPrepareLaunchStartsOllamaOnlyForLocalRecords() async {
-        await ollama.setStatus(.stopped(isInstalled: true))
+        await ollama.setStatus(.stopped(installation: FakeOllamaService.installedApp))
         let remote = CustomModel(envFilePath: "/tmp/d.env", definition: CustomModelPreset.deepSeek.definition)
         await models.prepareLaunch(remote)
         var startCount = await ollama.startCount
@@ -115,6 +115,51 @@ final class OllamaStoreTests: XCTestCase {
         await models.prepareLaunch(local)
         startCount = await ollama.startCount
         XCTAssertEqual(startCount, 1)
+    }
+
+    // MARK: - Kurulum (karar 184)
+
+    func testInstallRunsOnlyWhenNoOllamaIsFound() async {
+        await ollama.setStatus(.stopped(installation: .cli("/opt/homebrew/bin/ollama")))
+        store.install()
+        await waitUntil { !self.store.isInstalling }
+        var count = await ollama.installCount
+        XCTAssertEqual(count, 0, "var olan CLI kurulumu kullanılır")
+        XCTAssertEqual(store.status.installation, .cli("/opt/homebrew/bin/ollama"))
+
+        await ollama.setStatus(.stopped(installation: nil))
+        store.install()
+        XCTAssertTrue(store.isInstalling)
+        await waitUntil { !self.store.isInstalling }
+        count = await ollama.installCount
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(store.status.installation, FakeOllamaService.installedApp)
+        XCTAssertEqual(toasts.toasts.last?.kind, .success)
+    }
+
+    func testFailedInstallIsKeptForTheAgent() async {
+        await ollama.setStatus(.stopped(installation: nil))
+        await ollama.setInstallFailure(LumiError.ollamaFailed(operation: "install Ollama", detail: "checksum mismatch"))
+
+        store.install()
+        await waitUntil { !self.store.isInstalling }
+
+        XCTAssertTrue(store.installFailure?.contains("checksum mismatch") == true, "\(String(describing: store.installFailure))")
+        XCTAssertTrue(store.status.isMissing)
+        XCTAssertEqual(toasts.toasts.last?.kind, .error)
+    }
+
+    func testCancelledInstallLeavesNothing() async {
+        await ollama.setStatus(.stopped(installation: nil))
+        await ollama.setInstallHangs(true)
+
+        store.install()
+        await waitUntil { self.store.installProgress?.stage == .verifying }
+        store.cancelInstall()
+        await waitUntil { !self.store.isInstalling }
+
+        XCTAssertTrue(store.status.isMissing)
+        XCTAssertNil(store.installFailure)
     }
 
     func testMemoryWarningThreshold() {

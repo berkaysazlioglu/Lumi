@@ -108,7 +108,7 @@ final class LiveServiceRegistry: ServiceRegistry {
         agentSessionTransfer = AgentSessionTransferService()
         let models = CustomModelService()
         customModels = models
-        ollama = OllamaService()
+        ollama = OllamaService(supportDirectory: paths.configDir)
         // Anahtar tek kaynaktan (DeepSeek kaydının env dosyası) okunur — servis onu saklamaz.
         deepSeekBalance = DeepSeekBalanceService(models: models)
         taskImages = TaskImageCache(

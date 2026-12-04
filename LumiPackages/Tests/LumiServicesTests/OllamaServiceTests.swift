@@ -5,17 +5,32 @@ import LumiTestSupport
 import XCTest
 
 /// Karar 178: Ollama HTTP servisi — durum, listeler, silme/boşaltma, başlatma.
+/// Karar 184: durum bulunan kurulumu taşır, CLI kurulumu `ollama serve` ile açılır.
 final class OllamaServiceTests: XCTestCase {
+    private static let serveLog = "/tmp/lumi-tests/logs/ollama-serve.log"
+
     private func makeService(
         transport: FakeHTTPTransport,
         runner: FakeProcessRunner = FakeProcessRunner(),
-        isInstalled: Bool = true
+        isInstalled: Bool = true,
+        cliPath: String? = nil
     ) -> OllamaService {
-        OllamaService(
+        let locator = OllamaInstallationLocator(
+            appPaths: ["/Applications/Ollama.app"],
+            registeredApps: { [] },
+            binaryLocator: FakeBinaryLocator(paths: cliPath.map { ["ollama": $0] } ?? [:]),
+            fileExists: { _ in isInstalled },
+            resolveSymlinks: { $0 }
+        )
+        return OllamaService(
             transport: transport,
             runner: runner,
-            appPaths: ["/Applications/Ollama.app"],
-            fileExists: { _ in isInstalled }
+            locator: locator,
+            installer: OllamaAppInstaller(
+                transport: transport, runner: runner,
+                stagingRoot: URL(fileURLWithPath: "/tmp/lumi-tests/ollama-install")
+            ),
+            serveLogPath: Self.serveLog
         )
     }
 
@@ -26,13 +41,15 @@ final class OllamaServiceTests: XCTestCase {
         XCTAssertEqual(status, .running(version: "0.40.0"))
     }
 
-    func testStoppedStatusTellsWhetherTheAppIsInstalled() async {
+    func testStoppedStatusCarriesTheInstallLumiFound() async {
         let transport = FakeHTTPTransport()
         transport.setNetworkError(URLError(.cannotConnectToHost))
-        let installed = await makeService(transport: transport).status()
+        let app = await makeService(transport: transport).status()
+        let cli = await makeService(transport: transport, isInstalled: false, cliPath: "/opt/homebrew/bin/ollama").status()
         let missing = await makeService(transport: transport, isInstalled: false).status()
-        XCTAssertEqual(installed, .stopped(isInstalled: true))
-        XCTAssertEqual(missing, .stopped(isInstalled: false))
+        XCTAssertEqual(app, .stopped(installation: .app("/Applications/Ollama.app")))
+        XCTAssertEqual(cli, .stopped(installation: .cli("/opt/homebrew/bin/ollama")))
+        XCTAssertEqual(missing, .stopped(installation: nil))
     }
 
     func testListsAreEmptyWhenTheServerIsDown() async {
@@ -77,8 +94,9 @@ final class OllamaServiceTests: XCTestCase {
         } catch {
             guard case .ollamaFailed = error as? LumiError else { return XCTFail("\(error)") }
         }
-        let count = await runner.invocationCount(executable: "/usr/bin/open")
-        XCTAssertEqual(count, 0)
+        let (open, shell) = (await runner.invocationCount(executable: "/usr/bin/open"),
+                             await runner.invocationCount(executable: "/bin/sh"))
+        XCTAssertEqual(open + shell, 0)
     }
 
     func testStartOpensTheAppAndWaitsForTheServer() async throws {
@@ -92,5 +110,23 @@ final class OllamaServiceTests: XCTestCase {
 
         let lines = await runner.commandLines
         XCTAssertEqual(lines, ["/usr/bin/open -a /Applications/Ollama.app"])
+    }
+
+    func testCLIOnlyInstallRunsServeInTheBackgroundAndWaits() async throws {
+        let transport = FakeHTTPTransport()
+        transport.respond("GET", "/api/version", status: 503)
+        transport.respond("GET", "/api/version", status: 503)
+        transport.respond("GET", "/api/version", status: 200, json: ["version": "0.40.0"])
+        let runner = FakeProcessRunner()
+
+        try await makeService(transport: transport, runner: runner, isInstalled: false, cliPath: "/opt/homebrew/bin/ollama").start()
+
+        let calls = await runner.invocations
+        let call = try XCTUnwrap(calls.first)
+        XCTAssertEqual(call.executable, "/bin/sh")
+        XCTAssertEqual(Array(call.arguments.dropFirst(2)), ["/opt/homebrew/bin/ollama", Self.serveLog],
+                       "yollar betiğe argüman olarak geçer, metne gömülmez")
+        XCTAssertTrue(call.arguments[1].contains(#"nohup "$0" serve"#), call.arguments[1])
+        XCTAssertEqual(calls.count, 1)
     }
 }

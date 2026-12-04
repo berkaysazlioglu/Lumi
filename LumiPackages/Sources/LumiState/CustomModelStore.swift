@@ -55,10 +55,16 @@ public final class CustomModelStore {
     /// Taslak neden kaydedilemiyor; `nil` = kaydedilebilir.
     public var editorProblem: String? {
         guard let editor else { return nil }
-        if let problem = CustomModelEnvironment.problem(with: editor.draft) { return problem }
-        let name = editor.draft.name.trimmingCharacters(in: .whitespaces)
+        return problem(with: editor.draft, replacing: editor.envFilePath)
+    }
+
+    /// Tanım neden kaydedilemiyor (biçim ya da ad çakışması); `nil` =
+    /// kaydedilebilir. Düzenleyici ve Lumi araçları (karar 182) aynı kural.
+    public func problem(with definition: CustomModelDefinition, replacing envFilePath: String?) -> String? {
+        if let problem = CustomModelEnvironment.problem(with: definition) { return problem }
+        let name = definition.name.trimmingCharacters(in: .whitespaces)
         let clash = models.contains { model in
-            model.envFilePath != editor.envFilePath
+            model.envFilePath != envFilePath
                 && model.name.compare(name, options: .caseInsensitive) == .orderedSame
         }
         return clash ? "Another model already uses this name" : nil
@@ -152,12 +158,25 @@ public final class CustomModelStore {
         guard !isBusy else { return }
         isBusy = true
         defer { isBusy = false }
-        let succeeded = await toasts.reporting { [service] in
-            try await service.delete(envFilePath: model.envFilePath)
-        }
+        let succeeded = await toasts.reporting { try await self.remove(model) }
         guard succeeded else { return }
+        toasts.show(.info, title: "\(model.name) removed", message: "Running terminals are not affected.")
+    }
+
+    // MARK: - Formsuz yazım (Lumi araçları, karar 182)
+
+    /// Yeni kayıt; hata toast yerine çağırana döner. Ad çakışmasını çağıran
+    /// `problem(with:replacing:)` ile önce sorar (biçimi servis de reddeder).
+    public func add(_ definition: CustomModelDefinition) async throws -> CustomModel {
+        let saved = try await service.save(definition, replacing: nil)
+        await load()
+        return saved
+    }
+
+    /// Kaydı siler; açık düzenleyicisi kapanır. Hata çağırana döner.
+    public func remove(_ model: CustomModel) async throws {
+        try await service.delete(envFilePath: model.envFilePath)
         if editor?.envFilePath == model.envFilePath { editor = nil }
         await load()
-        toasts.show(.info, title: "\(model.name) removed", message: "Running terminals are not affected.")
     }
 }
