@@ -74,6 +74,29 @@ final class WorkspaceSyncTests: XCTestCase {
         XCTAssertTrue(plan.additions.isEmpty)
     }
 
+    /// Karar 185: worktree detached olunca kaydın dalı boşalır, zaten
+    /// detached kayıt her turda yeniden yazılmaz.
+    func testDetachedWorktreeClearsTheRecordedBranchOnce() {
+        let known = record("review")
+        let detachedEntry = GitWorktreeEntry(path: known.path, branch: nil, isInsideManagedRoot: true)
+        let plan = WorktreeReconciler.plan(
+            records: [state(known, exists: true)],
+            listings: [known.projectPath: [detachedEntry]],
+            liveCheckoutPaths: []
+        )
+        XCTAssertEqual(plan.branchUpdates, [known.path: ""])
+
+        let detached = ProjectWorkspace(
+            projectPath: known.projectPath, path: known.path, name: known.name, branch: "", scm: .git
+        )
+        let settled = WorktreeReconciler.plan(
+            records: [state(detached, exists: true)],
+            listings: [known.projectPath: [detachedEntry]],
+            liveCheckoutPaths: []
+        )
+        XCTAssertFalse(settled.changesRecords)
+    }
+
     func testProtectedAndSidebarPathsAreLeftAlone() {
         let creating = record("creating")
         let plan = WorktreeReconciler.plan(

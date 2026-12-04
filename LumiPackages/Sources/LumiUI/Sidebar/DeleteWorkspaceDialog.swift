@@ -69,6 +69,8 @@ public struct DeleteWorkspaceDialogOverlay: View {
     private func message(_ dialog: DeleteWorkspaceDialogState) -> String {
         var parts: [String] = []
         switch dialog.workspace.scm {
+        case .git where dialog.workspace.isDetached:
+            parts.append("Removes “\(dialog.workspace.name)” from Git and deletes its folder.")
         case .git:
             parts.append("Removes “\(dialog.workspace.name)” from Git and deletes its folder. The branch \(dialog.workspace.branch) is kept.")
         case .plastic:

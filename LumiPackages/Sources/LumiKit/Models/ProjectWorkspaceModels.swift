@@ -31,6 +31,10 @@ public struct ProjectWorkspace: Sendable, Equatable, Identifiable {
     public var repo: Repo {
         Repo(name: name, path: path, isGitRepo: scm == .git, source: .standalone)
     }
+
+    /// Karar 185: dalı olmayan (detached HEAD) Git worktree'si — kayıtta boş
+    /// `branch` ile durur. Plastic workspace'inin her zaman dalı vardır.
+    public var isDetached: Bool { scm == .git && branch.isEmpty }
 }
 
 public struct WorkspaceSource: Sendable, Equatable {

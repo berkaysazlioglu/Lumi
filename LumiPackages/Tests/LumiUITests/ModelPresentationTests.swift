@@ -71,4 +71,17 @@ final class ModelPresentationTests: XCTestCase {
             CheckoutIdentity(title: "sidebar", branch: "feature/sidebar")
         )
     }
+
+    /// Karar 185: dalsız Git worktree'si boş etiket değil "detached HEAD" gösterir.
+    func testDetachedWorktreeShowsDetachedHead() {
+        let checkout = Checkout.workspace(ProjectWorkspace(
+            projectPath: "/projects/lumi",
+            path: "/elsewhere/verify",
+            name: "verify",
+            branch: "",
+            scm: .git
+        ))
+
+        XCTAssertEqual(checkout.identity(), CheckoutIdentity(title: "verify", branch: "detached HEAD"))
+    }
 }

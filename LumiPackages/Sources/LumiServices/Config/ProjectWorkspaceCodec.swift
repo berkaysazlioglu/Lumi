@@ -16,7 +16,10 @@ enum ProjectWorkspaceCodec {
                   let scmRaw = raw["scm"] as? String,
                   let scm = WorkspaceSCM(rawValue: scmRaw), scm != .none,
                   projectPath.hasPrefix("/"), path.hasPrefix("/"), projectPath != path,
-                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !branch.isEmpty else { return nil }
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  // Karar 185: Git'te boş dal detached HEAD'dir; yazılıp
+                  // okunurken düşerse `Show` kaydı her okumada kaybolur.
+                  !branch.isEmpty || scm == .git else { return nil }
             guard seen.insert(path).inserted else { return nil }
             return ProjectWorkspace(projectPath: projectPath, path: path, name: name, branch: branch, scm: scm)
         }

@@ -61,7 +61,10 @@ public enum WorktreeReconciler {
         for projectPath in listings.keys.sorted() {
             for entry in listings[projectPath] ?? [] where entry.isListable {
                 if let state = byCanonical[entry.path] {
-                    if state.exists, state.record.scm == .git, let branch = entry.branch, branch != state.record.branch {
+                    // Karar 185: detached worktree'nin dalı boşalır (kayıt
+                    // artık boş dalı taşıyabilir; eskiden eski dal kalıyordu).
+                    let branch = entry.branch ?? ""
+                    if state.exists, state.record.scm == .git, branch != state.record.branch {
                         plan.branchUpdates[state.record.path] = branch
                     }
                     continue

@@ -38,9 +38,12 @@ enum Checkout: Identifiable {
         case .original:
             CheckoutIdentity(title: originalTitle ?? title, branch: originalBranch)
         case .workspace(let workspace):
-            CheckoutIdentity(title: title, branch: workspace.branch)
+            CheckoutIdentity(title: title, branch: workspace.isDetached ? Self.detachedLabel : workspace.branch)
         }
     }
+
+    /// Karar 185: dalsız Git worktree'sinin satır etiketi.
+    static let detachedLabel = "detached HEAD"
 }
 
 struct CheckoutIdentity: Equatable {
