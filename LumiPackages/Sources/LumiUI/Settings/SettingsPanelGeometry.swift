@@ -18,8 +18,8 @@ enum SettingsPanelGeometry {
     /// ("Notifications") tek satıra sığar.
     static var navigationWidth: CGFloat { Theme.scaled(220) }
     /// İçerik sütununun (yatay dolgu hariç) en geniş hâli — kartlar bu
-    /// genişlikte durur (Orca `max-w-4xl`).
-    static var contentMaxWidth: CGFloat { Theme.scaled(800) }
+    /// genişlikte durur.
+    static var contentMaxWidth: CGFloat { Theme.scaled(1000) }
     /// İçerik sütununun yatay dolgusu (her yanda).
     static var contentPadding: CGFloat { Theme.Spacing.xxxl }
 
