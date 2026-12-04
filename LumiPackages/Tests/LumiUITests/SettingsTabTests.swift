@@ -24,11 +24,38 @@ final class SettingsTabTests: XCTestCase {
         XCTAssertEqual(Set(icons).count, icons.count)
     }
 
+    /// Karar 187: kayıt sırası navigasyon sırasıdır (gruplar art arda).
     func testTabOrderIsTheDeclaredOne() {
         XCTAssertEqual(
             SettingsTab.allCases,
-            [.general, .agent, .accounts, .terminal, .appearance, .notifications, .session, .usage, .shortcuts, .remote, .about]
+            [.general, .accounts, .remote, .agent, .session, .usage, .terminal, .appearance, .notifications, .shortcuts, .about]
         )
+    }
+
+    // MARK: - Navigasyon grupları (karar 187)
+
+    func testGroupsListTheirTabsInNavigationOrder() {
+        XCTAssertEqual(SettingsTabGroup.setUp.tabs, [.general, .accounts, .remote])
+        XCTAssertEqual(SettingsTabGroup.agents.tabs, [.agent, .session, .usage])
+        XCTAssertEqual(SettingsTabGroup.interface.tabs, [.terminal, .appearance, .notifications, .shortcuts])
+        XCTAssertEqual(SettingsTabGroup.footer.tabs, [.about])
+    }
+
+    /// Gruplar art arda okununca kayıt sırası çıkar: her sekme tam bir
+    /// grupta ve gruplar kayıtta karışmaz.
+    func testGroupsCoverEveryTabExactlyOnceInOrder() {
+        let flattened = SettingsTabGroup.allCases.flatMap(\.tabs)
+        XCTAssertEqual(flattened, SettingsTab.allCases)
+    }
+
+    /// Başlıklı gruplar üstte, başlıksız `footer` (About) en sonda ve dipte.
+    func testOnlyTheFooterIsUntitledAndItComesLast() {
+        XCTAssertEqual(SettingsTabGroup.allCases.last, .footer)
+        XCTAssertNil(SettingsTabGroup.footer.title)
+        for group in SettingsTabGroup.allCases where group != .footer {
+            XCTAssertFalse(group.title?.isEmpty ?? true, "\(group) başlıksız")
+        }
+        XCTAssertEqual(SettingsTab.allCases.last, .about)
     }
 
     /// Her sekmenin gövdesi kendi `SettingsTabContent` birimidir ve hangi

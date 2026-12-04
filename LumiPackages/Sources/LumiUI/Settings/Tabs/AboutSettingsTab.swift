@@ -22,28 +22,34 @@ struct AboutSettingsTab: SettingsTabContent {
         VStack(alignment: .leading, spacing: 0) {
             identity
                 .padding(.bottom, Theme.Spacing.xxl)
-            LumiField(title: "Updates", hint: "Checked against GitHub Releases at launch and every 4 hours") {
-                AboutUpdateStatus(
-                    store: updates,
-                    openRelease: shell.actions.openURL,
-                    requestInstall: shell.requestInstallUpdate
-                )
-            }
-            LumiField(title: "System", hint: nil) {
-                AboutValue(text: about.system)
-            }
-            LumiField(title: "Links", hint: "Source code and downloadable builds", isLast: true) {
-                HStack(spacing: Theme.Spacing.md) {
-                    LumiBrowseButton(
-                        icon: "chevron.left.forwardslash.chevron.right",
-                        label: "GitHub Repository"
-                    ) {
-                        shell.actions.openURL(AppAboutInfo.repositoryURL)
-                    }
-                    LumiBrowseButton(icon: "arrow.down.circle", label: "Releases") {
-                        shell.actions.openURL(AppAboutInfo.releasesURL)
-                    }
+            SettingsSection {
+                LumiField(title: "Updates", hint: "Checked against GitHub Releases at launch and every 4 hours") {
+                    AboutUpdateStatus(
+                        store: updates,
+                        openRelease: shell.actions.openURL,
+                        requestInstall: shell.requestInstallUpdate
+                    )
                 }
+                LumiField(title: "System", hint: nil) {
+                    AboutValue(text: about.system)
+                }
+                LumiField(title: "Links", hint: "Source code and downloadable builds", isLast: true) {
+                    links
+                }
+            }
+        }
+    }
+
+    private var links: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            LumiBrowseButton(
+                icon: "chevron.left.forwardslash.chevron.right",
+                label: "GitHub Repository"
+            ) {
+                shell.actions.openURL(AppAboutInfo.repositoryURL)
+            }
+            LumiBrowseButton(icon: "arrow.down.circle", label: "Releases") {
+                shell.actions.openURL(AppAboutInfo.releasesURL)
             }
         }
     }

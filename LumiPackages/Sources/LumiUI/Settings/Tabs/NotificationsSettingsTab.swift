@@ -19,22 +19,24 @@ struct NotificationsSettingsTab: SettingsTabContent {
                     + "Nothing is shown for the terminal you are looking at, and idle chats never repeat."
             )
             .padding(.bottom, Theme.Spacing.xxl)
-            toggle(
-                "Agent Finished",
-                hint: "When an agent finishes its turn or stops with an error",
-                \.agentFinished
-            )
-            toggle(
-                "Needs Input",
-                hint: "When an agent waits for your permission or answer",
-                \.needsInput
-            )
-            toggle(
-                "Sound",
-                hint: "Play the system sound with notifications",
-                \.sound,
-                isLast: true
-            )
+            SettingsSection {
+                toggle(
+                    "Agent Finished",
+                    hint: "When an agent finishes its turn or stops with an error",
+                    \.agentFinished
+                )
+                toggle(
+                    "Needs Input",
+                    hint: "When an agent waits for your permission or answer",
+                    \.needsInput
+                )
+                toggle(
+                    "Sound",
+                    hint: "Play the system sound with notifications",
+                    \.sound,
+                    isLast: true
+                )
+            }
         }
     }
 
