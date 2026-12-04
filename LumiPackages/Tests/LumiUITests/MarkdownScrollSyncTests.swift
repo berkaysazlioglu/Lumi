@@ -66,7 +66,7 @@ final class MarkdownScrollSyncTests: XCTestCase {
         window.contentView = host
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
-        try await Task.sleep(for: .milliseconds(400))
+        await Self.waitUntil { !sync.blockOffsets.isEmpty && Self.scrollViews(in: host).contains { !($0.documentView is NSTextView) && ($0.documentView?.frame.height ?? 0) > 1000 } }
 
         let scrollViews = Self.scrollViews(in: host).filter { $0.hasVerticalScroller || $0.documentView != nil }
         let editor = try XCTUnwrap(scrollViews.first { $0.documentView is NSTextView })
@@ -78,14 +78,23 @@ final class MarkdownScrollSyncTests: XCTestCase {
         let lineHeight = try XCTUnwrap(textView.layoutManager).defaultLineHeight(for: textView.font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular))
         editor.contentView.scroll(to: NSPoint(x: 0, y: lineHeight * 120))
         editor.reflectScrolledClipView(editor.contentView)
-        try await Task.sleep(for: .milliseconds(100))
-        let previewTop = preview.contentView.bounds.minY
         // Editörün tepesindeki satırın bölümü önizlemenin tepesinde olmalı
-        // (bölüm başına 6 satır, bölüm başına iki blok).
-        let topLine = try XCTUnwrap(sync.editorTopLine())
-        let section = Int((topLine - 1) / 6)
-        let sectionTop = try XCTUnwrap(sync.blockOffsets[section * 2])
-        let nextSectionTop = try XCTUnwrap(sync.blockOffsets[section * 2 + 2])
+        // (bölüm başına 6 satır, bölüm başına iki blok). Yavaş runner'da
+        // önizleme düzeni oturana kadar yoklanır.
+        func sectionBounds() -> (top: CGFloat, next: CGFloat, section: Int)? {
+            guard let topLine = sync.editorTopLine() else { return nil }
+            let section = Int((topLine - 1) / 6)
+            guard let top = sync.blockOffsets[section * 2], let next = sync.blockOffsets[section * 2 + 2] else { return nil }
+            return (top, next, section)
+        }
+        await Self.waitUntil {
+            guard let bounds = sectionBounds() else { return false }
+            let previewTop = preview.contentView.bounds.minY
+            return previewTop >= bounds.top - 1 && previewTop <= bounds.next + 1
+        }
+        let previewTop = preview.contentView.bounds.minY
+        let bounds = try XCTUnwrap(sectionBounds())
+        let (sectionTop, nextSectionTop, section) = (bounds.top, bounds.next, bounds.section)
         XCTAssertGreaterThan(section, 5, "gerçekten aşağı kaydırıldı")
         XCTAssertGreaterThanOrEqual(previewTop, sectionTop - 1)
         XCTAssertLessThanOrEqual(previewTop, nextSectionTop + 1)
@@ -93,8 +102,17 @@ final class MarkdownScrollSyncTests: XCTestCase {
         // Önizlemeyi başa al → editör de başa döner.
         preview.contentView.scroll(to: .zero)
         preview.reflectScrolledClipView(preview.contentView)
-        try await Task.sleep(for: .milliseconds(100))
+        await Self.waitUntil { editor.contentView.bounds.minY < lineHeight }
         XCTAssertLessThan(editor.contentView.bounds.minY, lineHeight)
+    }
+
+    /// Koşul sağlanana kadar (en fazla 5 sn) yoklar; sabit bekleme yavaş
+    /// CI runner'ında düzen oturmadan ölçüyordu.
+    private static func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     private static func scrollViews(in view: NSView) -> [NSScrollView] {
