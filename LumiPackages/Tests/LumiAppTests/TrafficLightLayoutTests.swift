@@ -18,8 +18,8 @@ final class TrafficLightLayoutTests: XCTestCase {
     }
 
     func testMetricsMatchTopBar() {
-        XCTAssertEqual(TrafficLightLayout.leadingInset, TopBarMetrics.trafficLightLeading)
-        XCTAssertEqual(TrafficLightLayout.buttonStride, 20)
+        XCTAssertEqual(TrafficLightLayout.leadingInset, TopBarMetrics.nativeTrafficLightLeading)
+        XCTAssertEqual(TrafficLightLayout.buttonStride, TopBarMetrics.nativeTrafficLightStride)
         XCTAssertEqual(
             TrafficLightLayout.buttonTypes,
             [.closeButton, .miniaturizeButton, .zoomButton]

@@ -1,4 +1,5 @@
 import LumiKit
+import LumiState
 import XCTest
 
 @testable import LumiUI
@@ -9,6 +10,31 @@ final class TopBarRegionWidthTests: XCTestCase {
     func testLeadingRegionEndsAtTheLeftPanelEdge() {
         let width = TopBarMetrics.leadingRegionWidth(leftPanelWidth: 280)
         XCTAssertEqual(width, 280 - TopBarMetrics.contentLeading, "traffic light payı bölgeden düşer")
+    }
+
+    /// Karar 186: traffic light'lar zoom'la ölçeklenmez; içerik payı her zoom
+    /// kademesinde kümenin sağ kenarından ölçeklenen boşluk kadar sonra başlar.
+    /// Pay eskiden bütünüyle ölçekleniyordu ve %90'da logo butonlara dayanıyordu.
+    @MainActor
+    func testContentStartsAGapAfterTheTrafficLightsAtEveryZoom() {
+        let original = Theme.uiScale
+        defer { Theme.uiScale = original }
+
+        XCTAssertEqual(TopBarMetrics.trafficLightTrailing, 70, "16 + 2×20 + 14")
+        for scale in LayoutStore.uiScaleSteps {
+            Theme.uiScale = scale
+            XCTAssertEqual(
+                TopBarMetrics.contentLeading - TopBarMetrics.trafficLightTrailing,
+                Theme.scaled(16),
+                accuracy: 0.01,
+                "zoom \(scale)"
+            )
+            XCTAssertGreaterThanOrEqual(
+                TopBarMetrics.contentLeading - TopBarMetrics.trafficLightTrailing,
+                12,
+                "zoom \(scale): logo traffic light'lara dayanmamalı"
+            )
+        }
     }
 
     func testTrailingRegionEndsAtTheRightPanelEdge() {

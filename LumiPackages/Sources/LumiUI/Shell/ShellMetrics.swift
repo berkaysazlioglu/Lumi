@@ -8,10 +8,27 @@ import CoreGraphics
 public enum TopBarMetrics {
     /// İnce bar (karar 30).
     public static var height: CGFloat { Theme.scaled(36) }
-    /// Traffic light ilk butonunun sol kenarı (Orca `TRAFFIC_LIGHT_X`).
-    public static var trafficLightLeading: CGFloat { Theme.scaled(16) }
-    /// İçeriğin başladığı x: 3 buton (16 + 2×20 + 12 = 68) + nefes payı.
-    public static var contentLeading: CGFloat { Theme.scaled(80) }
+    /// Traffic light kümesi AppKit'in yerel butonlarıdır ve arayüz zoom'uyla
+    /// (karar 61) ölçeklenmez; yerleşim ölçüleri de bu yüzden ölçeklenmez
+    /// (`native` öneki `DesignTokenLintTests`'in bilinçli istisnasıdır).
+    /// Ölçekleniyor olsalardı %90 zoom'da içerik payı (72) butonların sağ
+    /// kenarına (70) dayanırdı — karar 186.
+    ///
+    /// İlk butonun sol kenarı (Orca `TRAFFIC_LIGHT_X`).
+    public static let nativeTrafficLightLeading: CGFloat = 16
+    /// Butonlar arası adım (karar 30).
+    public static let nativeTrafficLightStride: CGFloat = 20
+    /// Standart pencere butonunun genişliği (macOS 14–26).
+    public static let nativeTrafficLightWidth: CGFloat = 14
+    /// Kümenin sağ kenarı: 16 + 2×20 + 14 = 70.
+    public static var trafficLightTrailing: CGFloat {
+        nativeTrafficLightLeading + 2 * nativeTrafficLightStride + nativeTrafficLightWidth
+    }
+    /// Son traffic light ile logo arasındaki boşluk — Lumi'nin kendi ölçüsü,
+    /// zoom'la ölçeklenir (karar 186).
+    public static var trafficLightContentGap: CGFloat { Theme.scaled(16) }
+    /// İçeriğin başladığı x: kümenin sağ kenarı + boşluk.
+    public static var contentLeading: CGFloat { trafficLightTrailing + trafficLightContentGap }
     /// Bar içi kontrol yüksekliği (ikon buton, chip, usage, grid).
     public static var controlHeight: CGFloat { Theme.scaled(26) }
     /// Bar'ın sağ kenar payı.

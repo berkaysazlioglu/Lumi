@@ -11,12 +11,16 @@ import LumiUI
 /// header yüksekliğine büyütülür, butonlar onun içinde ortalanır. AppKit
 /// resize / fullscreen / yeniden gösterimde layout'u sıfırladığından bu
 /// noktalardan yeniden uygulanır.
+///
+/// Butonlar hover dışında tek renktir (karar 186): kümenin üstüne
+/// `TrafficLightHoverView` sensörü kurulur ve her uygulamada butonlara oturur.
 @MainActor
 enum TrafficLightLayout {
     static let buttonTypes: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-    /// İlk butonun sol kenarı ve butonlar arası adım (AppKit standardı 12px buton + 8px boşluk).
-    static let leadingInset: CGFloat = TopBarMetrics.trafficLightLeading
-    static let buttonStride: CGFloat = 20
+    /// İlk butonun sol kenarı ve butonlar arası adım. Yerel butonlar zoom'la
+    /// ölçeklenmediği için ölçüler de ölçeklenmez (karar 186).
+    static let leadingInset: CGFloat = TopBarMetrics.nativeTrafficLightLeading
+    static let buttonStride: CGFloat = TopBarMetrics.nativeTrafficLightStride
 
     static func apply(to window: NSWindow, headerHeight: CGFloat = TopBarMetrics.height) {
         let buttons = buttonTypes.compactMap { window.standardWindowButton($0) }
@@ -38,11 +42,15 @@ enum TrafficLightLayout {
             let y = (headerHeight - button.frame.height) / 2
             button.setFrameOrigin(NSPoint(x: x, y: y))
         }
+        TrafficLightHoverView.install(over: buttons, in: titlebarView)
     }
 
     static func setHidden(_ hidden: Bool, in window: NSWindow) {
         for type in buttonTypes {
             window.standardWindowButton(type)?.isHidden = hidden
+        }
+        if let titlebarView = window.standardWindowButton(.closeButton)?.superview {
+            TrafficLightHoverView.existing(in: titlebarView)?.isHidden = hidden
         }
         if !hidden { apply(to: window) } // tekrar gösterirken hizayı koru
     }

@@ -28,7 +28,7 @@ Bu beş tip **gerçekten ayrı dosyalardır** (Faz 3.6): tasarımın ilk hâlind
 
 ## 2. Pencere, menü, quit
 
-**Pencere:** `NSWindow(styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])`, `titlebarAppearsTransparent = true`, `titleVisibility = .hidden`; default 1400×900, min 1000×600; traffic light'lar titlebar-layout kancasında (`TrafficLightLayout`) `standardWindowButton(_:)` frame'leriyle doğal macOS konumuna (ilk buton x:16, 36px barın dikey ortası, 20pt adım — karar 30) yerleşir; `acceptFirstMouse` davranış paritesi.
+**Pencere:** `NSWindow(styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])`, `titlebarAppearsTransparent = true`, `titleVisibility = .hidden`; default 1400×900, min 1000×600; traffic light'lar titlebar-layout kancasında (`TrafficLightLayout`) `standardWindowButton(_:)` frame'leriyle doğal macOS konumuna (ilk buton x:16, 36px barın dikey ortası, 20pt adım — karar 30) yerleşir; bu ölçüler zoom'la ölçeklenmez, top bar içeriği kümenin sağ kenarından ölçeklenen 16pt sonra başlar. Butonlar hover dışında tek renktir (Core Image filtresi + `TrafficLightHoverView` sensörü — karar 186); `acceptFirstMouse` davranış paritesi.
 
 **Bounds persistence (karar 9):** `windowDidMove/windowDidResize` → 500ms debounce → `config.updateUIState { $0.windowBounds = ... }`; maximize anında. Restore'da tüm `NSScreen` workArea'larına karşı overlap doğrulaması; geçersizse default boyut. Maximize state show'dan önce uygulanır (flash önleme).
 

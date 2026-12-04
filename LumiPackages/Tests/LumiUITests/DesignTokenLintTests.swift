@@ -98,13 +98,15 @@ final class DesignTokenLintTests: XCTestCase {
     ///
     /// Kapsam dışı: sıfır (ölçeklense de sıfırdır), `#if DEBUG` preview
     /// blokları, `…Ratio`/`…Scale` adlı oranlar (pencereye göre kesir
-    /// verirler, punto/mesafe değildirler) ve `PreferenceKey.defaultValue`.
+    /// verirler, punto/mesafe değildirler), `PreferenceKey.defaultValue` ve
+    /// `native…` adlı ölçüler: AppKit'in çizdiği, zoom'la ölçeklenmeyen yerel
+    /// kontrollerin (traffic light'lar — karar 186) geometrisi.
     private static let unscaledMetric = try! NSRegularExpression(
         pattern: [
             #"\bspacing:\s*[1-9]"#,
             #"\.padding\(\s*(?:\.\w+\s*,\s*)?[1-9]"#,
             #"\b(?:width|height|minWidth|maxWidth|minHeight|maxHeight|idealWidth|idealHeight):\s*[1-9]"#,
-            #"static\s+let\s+(?!\w*(?:Ratio|Scale)\b|defaultValue\b)\w+\s*:\s*CGFloat\s*=\s*[1-9]"#,
+            #"static\s+let\s+(?!\w*(?:Ratio|Scale)\b|defaultValue\b|native[A-Z]\w*\b)\w+\s*:\s*CGFloat\s*=\s*[1-9]"#,
         ].joined(separator: "|")
     )
 
