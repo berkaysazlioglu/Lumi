@@ -1,14 +1,13 @@
 import Foundation
 import LumiKit
 
-/// Claude Code'un okuduğu "aktif yüzey": Keychain kaydı + `.credentials.json`
-/// + `.claude.json` içindeki `oauthAccount` (karar 56).
-///
-/// Hesap değiştirmek = seçilen hesabın kimlik bilgisini BU yüzeye yazmak.
-/// Üç kanal birden yazılır çünkü CLI sürümüne ve kuruluma göre hangisinin
-/// okunacağı değişir (2.1+ kapsanmış keychain servisi, eskiler düz servis,
-/// keychain'e yazamayan kurulumlar dosya).
-struct ClaudeAuthSurface: Sendable {
+/// **Yalnız tek seferlik geçiş (karar 190).** Karar 56'nın "aktif yüzeyi":
+/// kullanıcının kendi Keychain kaydı + `.credentials.json` + `.claude.json`
+/// ▸ `oauthAccount`. Karar 56 hesap değiştirirken yönetilen hesabın kimlik
+/// bilgisini bu üç kanala yazıyordu; geçiş, yönetilen bir hesap yüzeyde
+/// kalmışsa kullanıcının kendi oturumunu AYNI kanallara geri koymak için
+/// bu tipi kullanır. Yeni modelde Lumi bu yüzeye yazmaz.
+struct ClaudeLegacyAuthSurface: Sendable {
     /// Yüzeyin o anki hâli — sistem varsayılanını geri yükleyebilmek için
     /// bire bir saklanır.
     struct Snapshot: Sendable, Equatable {
@@ -89,14 +88,7 @@ struct ClaudeAuthSurface: Sendable {
 
     // MARK: - Yazma
 
-    func write(_ snapshot: Snapshot) async throws {
-        if let credentials = snapshot.credentialsJSON {
-            try await writeCredentials(credentials)
-        } else {
-            try await clearCredentials()
-        }
-        try writeOauthAccount(snapshot.oauthAccountJSON)
-    }
+    // Yazım kanalları: karar 56'nın yazdığı üç kanalı BİREBİR geri almak için.
 
     func writeCredentials(_ credentialsJSON: String) async throws {
         try writeCredentialsFile(credentialsJSON)
@@ -184,16 +176,7 @@ struct ClaudeAuthSurface: Sendable {
         return object
     }
 
-    /// JSON değerini metne çevirir. Tek başına bir değer (dict/array) olduğu
-    /// için `fragmentsAllowed` gerekir.
-    static func encode(_ value: Any) -> String? {
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys]
-        ) else { return nil }
-        return String(decoding: data, as: UTF8.self)
-    }
+    static func encode(_ value: Any) -> String? { ClaudeJSON.encode(value) }
 
-    static func decode(_ json: String) -> Any? {
-        try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed])
-    }
+    static func decode(_ json: String) -> Any? { ClaudeJSON.decode(json) }
 }
