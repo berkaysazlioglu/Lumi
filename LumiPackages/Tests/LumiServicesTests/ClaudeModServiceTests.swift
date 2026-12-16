@@ -157,4 +157,17 @@ final class ClaudeModServiceTests: XCTestCase {
             XCTAssertTrue(mod.files["hooks/hooks.json"] != nil || mod.files[".mcp.json"] != nil, mod.id)
         }
     }
+
+    /// `image-preview` 1.1: yapıştırılan görsel (`UserMessage`) korunur, `Read`
+    /// önizlemesi hem tek satırda (`ToolUse`) hem katlanmış grupta (`ToolGroup`)
+    /// çizilir ve görsel dosyadan gelir — karar 149'un tıkla-aç yolu buna bağlı.
+    func testImagePreviewHooksPromptAndReadRows() throws {
+        let module = try XCTUnwrap(BundledClaudeMods.imagePreview.files["hooks/register.tsx"])
+        XCTAssertTrue(module.contains("component: 'UserMessage'"))
+        XCTAssertTrue(module.contains("component: 'ToolUse', props: { tool: 'Read' }"))
+        XCTAssertTrue(module.contains("component: 'ToolGroup'"))
+        XCTAssertTrue(module.contains("source={{ file: p.path, format: 'png' }}"))
+        XCTAssertEqual(BundledClaudeMods.imagePreview.legacyVersions, ["1.0.0"],
+                       "1.0.1 ve sonrası işaretli kurulur; legacy yalnız işaret öncesi içindir")
+    }
 }

@@ -55,19 +55,22 @@ enum BundledClaudeMods {
     )
 
     /// Prompt'taki `[Image #N]` satırının altına yapıştırılan görselin küçük
-    /// önizlemesi. Görsel Claude Code'un kitty grafikleriyle çizilir
-    /// (`CLAUDE_CODE_FORCE_TERMINAL_IMAGES`, `TerminalEnvironment`); yol kuralı
+    /// önizlemesi (1.0) ve Claude'un `Read` ile okuduğu PNG'nin araç satırının
+    /// altında en-boy oranlı önizlemesi (1.1 — `ToolUse` satırı ve katlanmış
+    /// `ToolGroup`). Görsel Claude Code'un kitty grafikleriyle dosyadan çizilir
+    /// (`CLAUDE_CODE_FORCE_TERMINAL_IMAGES`, `TerminalEnvironment`) — tıklayınca
+    /// Lumi viewer'ında açılır (karar 149); yapıştırılan görselin yol kuralı
     /// `ClaudePastedImages` ile aynıdır.
     static let imagePreview = BundledClaudeMod(
         id: "image-preview",
-        version: "1.0.1",
+        version: "1.1.0",
         legacyVersions: ["1.0.0"],
         files: [
             ".claude-plugin/plugin.json": #"""
             {
               "name": "image-preview",
-              "version": "1.0.1",
-              "description": "Shows a small preview of each pasted image under the [Image #N] line of your prompt."
+              "version": "1.1.0",
+              "description": "Shows a preview of each pasted image under the [Image #N] line of your prompt, and of each PNG Claude reads under its Read row."
             }
 
             """#,
@@ -76,7 +79,7 @@ enum BundledClaudeMods {
 
             """#,
             "hooks/register.tsx": #"""
-            import type { Register } from 'claude-code'
+            import type { EngineInterface, Register, RenderInput, RenderNode } from 'claude-code'
 
             // Lumi'nin yazdığı mod (karar 142) — ~/.lumi/mods'ta elle yapılan değişiklik
             // Lumi güncellemesinde üzerine yazılır.
@@ -91,6 +94,106 @@ enum BundledClaudeMods {
             const isOwnPrompt = (props: { origin: { kind: string }, from?: unknown, task?: unknown }) =>
               props.origin.kind === 'composer' || props.origin.kind === 'bridge'
                 || (props.origin.kind === 'unclassified' && !props.from && !props.task)
+
+            // Claude'un Read ile okuduğu görsel, araç satırının altında. Image'ın dosya
+            // kaynağı yalnız bütün bir PNG okur: jpg / gif / webp çizilmez.
+            const READ_MAX_COLUMNS = 40
+            const READ_MAX_ROWS = 14
+            const READ_MIN_COLUMNS = 4
+            const READ_INDENT = 2
+            // Bir hücre yaklaşık iki kat uzun: en-boy oranı korunurken sütun = satır × oran × 2.
+            const CELL_ASPECT = 2
+            // Küçük görsel (ikon) kutuyu doldurmak için büyütülmez: sütun başına ~8 piksel.
+            const PIXELS_PER_COLUMN = 8
+            // Render sık çağrılır: dosya başlığı yol başına bu süre önbellekte kalır.
+            const PROBE_TTL_MS = 30_000
+            const PROBE_LIMIT = 256
+            const PNG_HEADER_BYTES = 24
+            const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+            type Size = { width: number, height: number }
+            type ReadCall = { tool: string, input: unknown, isRunning: boolean, isErrored: boolean, isInterrupted: boolean, output?: unknown }
+            type Preview = { path: string, columns: number, rows: number }
+
+            const probes = new Map<string, { at: number, size: Promise<Size | undefined> }>()
+
+            // Sonucu taşıyan yüzeyde metin / PDF okuması baştan elenir; sonuç yoksa dosya karar verir.
+            const isImageResult = (output: unknown) =>
+              output === undefined || (typeof output === 'object' && output !== null && (output as { type?: unknown }).type === 'image')
+
+            const readImagePath = (call: ReadCall): string | undefined => {
+              if (call.tool !== 'Read' || call.isRunning || call.isErrored || call.isInterrupted || !isImageResult(call.output)) return undefined
+              const path = (call.input as { file_path?: unknown } | null)?.file_path
+              return typeof path === 'string' && path.startsWith('/') && /\.png$/i.test(path) ? path : undefined
+            }
+
+            // PNG imzası + IHDR boyutu. Dosya yoksa, okunamıyorsa ya da PNG değilse
+            // önizleme yoktur — beklenen durum, hata değil.
+            const readPNGSize = async ($: EngineInterface, path: string): Promise<Size | undefined> => {
+              let bytes: Uint8Array
+              try {
+                const { base64 } = await $.fs.read(path, { as: 'bytes', offset: 0, length: PNG_HEADER_BYTES })
+                bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+              } catch {
+                return undefined
+              }
+              if (bytes.length < PNG_HEADER_BYTES || PNG_SIGNATURE.some((v, i) => bytes[i] !== v)) return undefined
+              const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+              const width = view.getUint32(16)
+              const height = view.getUint32(20)
+              return width > 0 && height > 0 ? { width, height } : undefined
+            }
+
+            const probe = ($: EngineInterface, path: string) => {
+              const now = Date.now()
+              const hit = probes.get(path)
+              if (hit && now - hit.at < PROBE_TTL_MS) return hit.size
+              probes.delete(path)
+              const oldest = probes.keys().next()
+              if (probes.size >= PROBE_LIMIT && !oldest.done) probes.delete(oldest.value)
+              const size = readPNGSize($, path)
+              probes.set(path, { at: now, size })
+              return size
+            }
+
+            // En-boy oranını koruyarak READ_MAX_COLUMNS × READ_MAX_ROWS kutusuna ve terminal genişliğine sığdırır.
+            const fit = (size: Size, viewportColumns: number | undefined) => {
+              const widthLimit = Math.min(READ_MAX_COLUMNS, (viewportColumns ?? Infinity) - READ_INDENT)
+              if (widthLimit < READ_MIN_COLUMNS) return undefined
+              const ratio = size.width / size.height * CELL_ASPECT
+              let columns = Math.min(widthLimit, Math.max(READ_MIN_COLUMNS, Math.ceil(size.width / PIXELS_PER_COLUMN)))
+              let rows = Math.round(columns / ratio)
+              if (rows > READ_MAX_ROWS) {
+                rows = READ_MAX_ROWS
+                columns = Math.round(rows * ratio)
+              }
+              return { columns: Math.max(1, columns), rows: Math.max(1, rows) }
+            }
+
+            const readPreviews = async ($: EngineInterface, calls: readonly ReadCall[], viewportColumns: number | undefined) => {
+              const previews: Preview[] = []
+              for (const call of calls) {
+                const path = readImagePath(call)
+                const size = path === undefined ? undefined : await probe($, path)
+                const box = size === undefined ? undefined : fit(size, viewportColumns)
+                if (path !== undefined && box !== undefined) previews.push({ path, ...box })
+              }
+              return previews
+            }
+
+            const withPreviews = ($: EngineInterface, e: RenderInput<'ToolUse' | 'ToolGroup', 'terminal'>, row: RenderNode, previews: Preview[]) => {
+              const { Box, Image } = $.ui.resolve(e)
+              return (
+                <Box flexDirection="column">
+                  {row}
+                  {previews.map(p => (
+                    <Box marginLeft={READ_INDENT}>
+                      <Image source={{ file: p.path, format: 'png' }} columns={p.columns} rows={p.rows} alt={`[${p.path.split('/').pop()}]`} />
+                    </Box>
+                  ))}
+                </Box>
+              )
+            }
 
             export const register: Register = on => {
               on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
@@ -117,6 +220,22 @@ enum BundledClaudeMods {
                     </Box>
                   </Box>
                 )
+              })
+
+              // Tek başına çizilen Read satırı (ctrl+o, --verbose, açılmış grup).
+              on('ui.render', { component: 'ToolUse', props: { tool: 'Read' } }, async ($, e, next) => {
+                if (e.surface !== 'terminal') return next(e)
+                const previews = await readPreviews($, [e.props], e.viewport?.columns)
+                if (previews.length === 0) return next(e)
+                return withPreviews($, e, await next(e), previews)
+              })
+
+              // Katlanmış grup (`Read 2 files`): açılmışsa her çağrı kendi ToolUse satırıdır.
+              on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+                if (e.surface !== 'terminal' || e.props.isExpanded) return next(e)
+                const previews = await readPreviews($, e.props.calls, e.viewport?.columns)
+                if (previews.length === 0) return next(e)
+                return withPreviews($, e, await next(e), previews)
               })
             }
 
