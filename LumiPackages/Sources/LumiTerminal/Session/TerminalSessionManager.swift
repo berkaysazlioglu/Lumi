@@ -38,6 +38,8 @@ public final class TerminalSessionManager: TerminalServicing {
     /// Karar 142: açık Claude modlarının klasörleri; sonraki spawn'ların
     /// `CLAUDE_CODE_PLUGIN_DIRS`'ine yazılır (çalışan claude etkilenmez).
     private var claudePluginDirectories: [String] = []
+    /// Karar 190: sonraki spawn'ların Claude hesabı (`nil` = System default).
+    private var claudeConfigDirectory: String?
     /// Terminal alt sisteminin tek uygulama-seviyesi NSEvent monitörü (refactor 4.7):
     /// klavye eşlemesi, kart odağı, tekerlek/hover. Enjekte edilir ki testler gerçek
     /// bir global monitör kurmadan (ya da kurulumu doğrulayarak) koşabilsin.
@@ -114,6 +116,12 @@ public final class TerminalSessionManager: TerminalServicing {
         let provider = AgentProvider.detect(launchCommand: prepared.command)
         var effectiveEnvironment = provider.flatMap { launchEnvironments[$0] } ?? [:]
         effectiveEnvironment.merge(environment) { _, override in override }
+        // Karar 190: hesap spawn anında sabitlenir; spawn başına değer (resume)
+        // seçimi ezer, boş dize System default'tur.
+        let claudeDirectory = Self.resolvedClaudeConfigDirectory(
+            override: effectiveEnvironment.removeValue(forKey: ClaudeConfigDirectoryEnvironment.variable),
+            selected: claudeConfigDirectory
+        )
         let codexSessionID = provider == .codex
             ? CodexSessionCommand.resumedSessionID(from: prepared.command) : nil
         let session = try TerminalSession(
@@ -124,6 +132,7 @@ public final class TerminalSessionManager: TerminalServicing {
             adoptsClaudeSession: ClaudeSessionCommand.allowsAdoptingSession(launchCommand: prepared.command),
             codexSessionID: codexSessionID,
             codexHome: provider == .codex ? effectiveEnvironment["CODEX_HOME"] : nil,
+            claudeConfigDirectory: claudeDirectory,
             provider: provider,
             environment: effectiveEnvironment,
             hookEndpoint: hookEndpoint,
@@ -192,6 +201,17 @@ public final class TerminalSessionManager: TerminalServicing {
 
     public func setLaunchEnvironment(_ environment: [String: String], for provider: AgentProvider) {
         launchEnvironments[provider] = environment
+    }
+
+    public func setClaudeConfigDirectory(_ path: String?) {
+        Self.logger.log("claude account \(path == nil ? "system default" : "managed", privacy: .public)")
+        claudeConfigDirectory = path
+    }
+
+    /// Spawn başına değer seçimi ezer; boş dize System default demektir.
+    nonisolated static func resolvedClaudeConfigDirectory(override: String?, selected: String?) -> String? {
+        guard let override else { return selected }
+        return override.isEmpty ? nil : override
     }
 
     public func setClaudePluginDirectories(_ paths: [String]) {

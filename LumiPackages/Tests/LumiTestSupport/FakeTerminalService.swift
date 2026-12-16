@@ -90,7 +90,8 @@ public final class FakeTerminalService: TerminalServicing {
             repoPath: repoPath,
             createdAt: Date(),
             task: task,
-            claudeSessionID: UUID().uuidString
+            claudeSessionID: UUID().uuidString,
+            claudeConfigDir: Self.resolvedClaudeConfigDir(override: environment, selected: claudeConfigDirectory)
         )
         spawnedMetas.append(meta)
         spawnCalls.append((repoPath, task, command, environment))
@@ -131,6 +132,21 @@ public final class FakeTerminalService: TerminalServicing {
 
     public func setClaudePluginDirectories(_ paths: [String]) {
         claudePluginDirectories.append(paths)
+    }
+
+    /// Karar 190: son `setClaudeConfigDirectory` değeri ve çağrı geçmişi.
+    public private(set) var claudeConfigDirectory: String?
+    public private(set) var claudeConfigDirectoryCalls: [String?] = []
+
+    public func setClaudeConfigDirectory(_ path: String?) {
+        claudeConfigDirectory = path
+        claudeConfigDirectoryCalls.append(path)
+    }
+
+    /// Gerçek manager'ın kuralı: spawn başına değer seçimi ezer, boş dize System default.
+    static func resolvedClaudeConfigDir(override: [String: String], selected: String?) -> String? {
+        guard let value = override[ClaudeConfigDirectoryEnvironment.variable] else { return selected }
+        return value.isEmpty ? nil : value
     }
 
     public func applyAgentHookEvent(_ event: AgentHookEvent) {

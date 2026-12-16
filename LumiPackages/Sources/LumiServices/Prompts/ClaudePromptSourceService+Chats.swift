@@ -80,11 +80,15 @@ extension ClaudePromptSourceService: PromptChatManaging {
         return summary
     }
 
-    /// `~/.claude/sessions/<pid>.json`: çalışan Claude süreçleri ve oturumları.
-    /// Süreç ölmüşse dosya bayattır, sayılmaz.
+    /// `<home>/sessions/<pid>.json`: çalışan Claude süreçleri ve oturumları —
+    /// kullanıcının kendi home'u + her hesabın profil home'u (karar 190:
+    /// `sessions` home'lar arasında paylaşılmaz). Süreç ölmüşse dosya bayattır.
     private func runningSessions() -> [String: Int32] {
-        let directory = claudeRoot.appendingPathComponent(Self.sessionsDirectory)
-        let files = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let homes = [claudeRoot] + profileHomes()
+        let files = homes.flatMap { home in
+            let directory = home.appendingPathComponent(Self.sessionsDirectory)
+            return (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        }
         var running: [String: Int32] = [:]
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),

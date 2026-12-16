@@ -41,6 +41,7 @@ final class AgentHooksAssembly: FeatureAssembly {
             } else {
                 await self.disable(uninstall: true)
             }
+            await self.syncClaudeProfiles()
         }
     }
 
@@ -71,6 +72,9 @@ final class AgentHooksAssembly: FeatureAssembly {
         // homes, so installation must finish before bootstrap advances.
         report(await services.agentHookInstaller.install())
         await services.codexAccounts.syncManagedHooks(enabled: true)
+        // Karar 190: Claude profilleri hook girdilerini settings senkronuyla
+        // alır; açılıştaki ilk tazeleme hesap assembly'sindedir, burada yalnız
+        // anahtar değişiminde (aşağıda) tazelenir.
     }
 
     private func disable(uninstall: Bool) async {
@@ -86,6 +90,12 @@ final class AgentHooksAssembly: FeatureAssembly {
             report(results)
             await services.codexAccounts.syncManagedHooks(enabled: false)
         }
+    }
+
+    /// Karar 190: `agentHooksEnabled` değişince bütün Claude profilleri aynı
+    /// anda kurulur ya da temizlenir (karar 80'in Codex kuralı).
+    private func syncClaudeProfiles() async {
+        await services.claudeAccounts.refreshProfiles(accountIDs: nil)
     }
 
     private func startIngest() {

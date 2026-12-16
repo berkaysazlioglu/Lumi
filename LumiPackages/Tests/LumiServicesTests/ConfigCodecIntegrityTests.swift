@@ -384,10 +384,15 @@ extension ConfigCodecIntegrityTests {
             repoPath: "/r/alpha", sessionID: "s-1", provider: .codex, codexHome: "/codex-home"
         )
         // Karar 141: `arguments` yalnız doluyken yazılır (eski kayıtlar bayt bayt aynı).
-        assertOverlayMatchesFields(value, overlay: ResumeSessionCodec.overlay(value), exempt: ["arguments"])
+        // Karar 190: `claudeConfigDir` yalnız Claude kaydında ve doluyken yazılır.
+        assertOverlayMatchesFields(
+            value, overlay: ResumeSessionCodec.overlay(value), exempt: ["arguments", "claudeConfigDir"]
+        )
         XCTAssertEqual(ResumeSessionCodec.decode(ResumeSessionCodec.overlay(value)), value)
 
-        let claude = ResumeSession(repoPath: "/r/alpha", sessionID: "s-2", arguments: ["--model", "opus"])
+        let claude = ResumeSession(
+            repoPath: "/r/alpha", sessionID: "s-2", arguments: ["--model", "opus"], claudeConfigDir: "/p/home"
+        )
         assertOverlayMatchesFields(claude, overlay: ResumeSessionCodec.overlay(claude), exempt: ["codexHome"])
         XCTAssertEqual(ResumeSessionCodec.decode(ResumeSessionCodec.overlay(claude)), claude)
     }

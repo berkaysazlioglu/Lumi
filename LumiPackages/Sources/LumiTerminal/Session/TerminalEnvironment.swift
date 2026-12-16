@@ -21,7 +21,8 @@ enum TerminalEnvironment {
         overrides: [String: String] = [:],
         hookEndpoint: AgentHookEndpoint? = nil,
         terminalID: TerminalID? = nil,
-        claudePluginDirectories: [String] = []
+        claudePluginDirectories: [String] = [],
+        claudeConfigDirectory: String? = nil
     ) -> [String: String] {
         var environment = base
         // Bu Lumi'ye özgü değerler miras geçmez (karar 143): config dizini geçersiz
@@ -47,8 +48,7 @@ enum TerminalEnvironment {
         // içinden başlatılırsa (open env taşır) child claude kendini alt-oturum
         // sanıp (CLAUDECODE=1 + CLAUDE_CODE_SESSION_ID) transcript'i enjekte
         // edilen --session-id yoluna hiç yazmıyor → telefon chat aynası sonsuza
-        // dek boş kalıyordu (2026-09-17 teşhisi). CLAUDE_CONFIG_DIR bilinçli
-        // korunur (kullanıcının meşru global ayarı olabilir).
+        // dek boş kalıyordu (2026-09-17 teşhisi).
         environment["CLAUDECODE"] = nil
         environment["CLAUDE_EFFORT"] = nil
         for key in environment.keys where key.hasPrefix("CLAUDE_CODE_") {
@@ -63,6 +63,9 @@ enum TerminalEnvironment {
         if !claudePluginDirectories.isEmpty {
             environment[ClaudeMods.pluginDirsVariable] = claudePluginDirectories.joined(separator: ":")
         }
+        // Karar 190: terminalin Claude hesabı. Yönetilen hesap → profil home'u;
+        // `nil` (System default) → kullanıcının kendi değeri korunur/geri konur.
+        environment = ClaudeConfigDirectoryEnvironment.applying(claudeConfigDirectory, to: environment)
         environment[AgentHookEndpoint.EnvironmentKey.terminalID] = nil
         environment[AgentHookEndpoint.EnvironmentKey.port] = nil
         environment[AgentHookEndpoint.EnvironmentKey.token] = nil

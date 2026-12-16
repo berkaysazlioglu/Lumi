@@ -41,7 +41,7 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
             repos: services.repo,
             hubSecrets: RemoteHubSecrets(keychain: services.remoteKeychain),
             chatSource: TranscriptChatSource(),
-            trust: ClaudeWorkspaceTrust(),
+            trust: ClaudeWorkspaceTrust.live(paths: services.paths),
             hookEvents: { services.agentHooks.events() },
             transcriptLocator: TranscriptLocator(),
             chatSessions: services.chatSessions,

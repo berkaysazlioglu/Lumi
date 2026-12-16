@@ -26,7 +26,8 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var deepSeekBalance: any DeepSeekBalanceServicing = FakeDeepSeekBalanceService()
     public var appReleases: any AppReleaseChecking = FakeAppReleaseService()
     public var appUpdateInstaller: any AppUpdateInstalling = FakeAppUpdateInstaller()
-    public var claudeAccounts: any ClaudeAccountServicing = FakeClaudeAccountService()
+    public let fakeClaudeAccounts = FakeClaudeAccountService()
+    public lazy var claudeAccounts: any ClaudeAccountServicing = fakeClaudeAccounts
     public var codexAccounts: any CodexAccountServicing = FakeCodexAccountService()
     public var claudeMods: any ClaudeModServicing = FakeClaudeModService()
     public var taskProviders: any TaskProviderMaking = FakeTaskProviderFactory()

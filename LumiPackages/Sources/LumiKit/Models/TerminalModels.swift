@@ -88,6 +88,11 @@ public struct TerminalMeta: Sendable, Identifiable, Equatable {
     /// CODEX_HOME used to launch this thread. Resume must stay on this home so
     /// account switching cannot point the thread lookup at another account.
     public let codexHome: String?
+    /// Karar 190: terminalin doğduğu Claude hesabının config dizini — spawn
+    /// anında ortama giren `CLAUDE_CONFIG_DIR`. `nil` = System default
+    /// (kullanıcının kendi `~/.claude`'u). Terminal ömrü boyunca değişmez:
+    /// hesap seçimi yalnız sonraki terminalleri etkiler.
+    public let claudeConfigDir: String?
     /// Terminalde şu an hangi ajan koşuyor (karar 45): launch komutu, OSC/çıktı
     /// çıkarımı ve hook olaylarından türetilir; ajan çıkınca (`SessionEnd`)
     /// `nil`e döner = düz shell. Kart header'ındaki kimlik ikonunun kaynağı.
@@ -109,6 +114,7 @@ public struct TerminalMeta: Sendable, Identifiable, Equatable {
         claudeLaunchArguments: [String]? = nil,
         codexSessionID: String? = nil,
         codexHome: String? = nil,
+        claudeConfigDir: String? = nil,
         provider: AgentProvider? = nil,
         statusChangedAt: Date? = nil
     ) {
@@ -124,6 +130,7 @@ public struct TerminalMeta: Sendable, Identifiable, Equatable {
         self.claudeLaunchArguments = claudeLaunchArguments
         self.codexSessionID = codexSessionID
         self.codexHome = codexHome
+        self.claudeConfigDir = claudeConfigDir
         self.provider = provider
         self.statusChangedAt = statusChangedAt
     }
