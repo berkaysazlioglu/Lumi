@@ -65,7 +65,7 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
             transcripts: services.terminalTranscripts,
             screenText: { id in String(decoding: terminalService.serializeScrollback(id).data, as: UTF8.self) },
             promptQueue: terminal.promptQueue,
-            trust: ClaudeWorkspaceTrust(),
+            trust: ClaudeWorkspaceTrust.live(paths: services.paths),
             customModels: { [customModels] in customModels.customModels?.models ?? [] }
         )
         let settings = LumiSettingsToolbox(

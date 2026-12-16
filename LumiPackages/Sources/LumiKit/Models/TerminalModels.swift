@@ -88,6 +88,16 @@ public struct TerminalMeta: Sendable, Identifiable, Equatable {
     /// CODEX_HOME used to launch this thread. Resume must stay on this home so
     /// account switching cannot point the thread lookup at another account.
     public let codexHome: String?
+    /// Karar 190: terminalin Claude hesabının config dizini — spawn anında
+    /// ortama giren `CLAUDE_CONFIG_DIR`. `nil` = System default (kullanıcının
+    /// kendi `~/.claude`'u). Global seçim çalışan terminali etkilemez; karar 191
+    /// ile yalnız o terminalin kart header'ından değiştirilir (Claude aynı
+    /// konuşmayla yeni hesapta yeniden başlar).
+    public var claudeConfigDir: String?
+    /// Karar 191: terminal Lumi tarafından doğrudan `claude …` komutuyla açıldı
+    /// (model kısayolları, resume, task ajanı dahil). Sarmalanmış launch'lar
+    /// (özel model kayıtları `source … && claude`), düz shell ve Codex hayır.
+    public let launchedClaudeDirectly: Bool
     /// Terminalde şu an hangi ajan koşuyor (karar 45): launch komutu, OSC/çıktı
     /// çıkarımı ve hook olaylarından türetilir; ajan çıkınca (`SessionEnd`)
     /// `nil`e döner = düz shell. Kart header'ındaki kimlik ikonunun kaynağı.
@@ -109,6 +119,8 @@ public struct TerminalMeta: Sendable, Identifiable, Equatable {
         claudeLaunchArguments: [String]? = nil,
         codexSessionID: String? = nil,
         codexHome: String? = nil,
+        claudeConfigDir: String? = nil,
+        launchedClaudeDirectly: Bool = false,
         provider: AgentProvider? = nil,
         statusChangedAt: Date? = nil
     ) {
@@ -124,8 +136,17 @@ public struct TerminalMeta: Sendable, Identifiable, Equatable {
         self.claudeLaunchArguments = claudeLaunchArguments
         self.codexSessionID = codexSessionID
         self.codexHome = codexHome
+        self.claudeConfigDir = claudeConfigDir
+        self.launchedClaudeDirectly = launchedClaudeDirectly
         self.provider = provider
         self.statusChangedAt = statusChangedAt
+    }
+
+    /// Karar 191: kart header'ından Claude hesabı değiştirilebilir mi? Yalnız
+    /// Lumi'nin doğrudan açtığı ve şu an koşan claude. Elle başlatılmış
+    /// (sahiplenilmiş, karar 140) claude'da shell'in ortamı Lumi'nin değildir.
+    public var canSwitchClaudeAccount: Bool {
+        provider == .claude && launchedClaudeDirectly && !isClaudeSessionAdopted
     }
 
     /// Sidebar'daki göreli zaman kaynağı: son durum değişimi, yoksa doğum anı.
@@ -159,6 +180,9 @@ public enum TerminalEvent: Sendable, Equatable {
     /// Karar 141: koşan claude'un bayrakları okundu/değişti — resume
     /// checkpoint'i bunu görünce `ui-state.json`'ı yeniler.
     case claudeLaunchArgumentsChanged(TerminalID)
+    /// Karar 191: terminalin Claude'u başka bir hesapla yeniden başlatıldı
+    /// (`nil` = System default). Resume checkpoint'i ve store meta'sı günceller.
+    case claudeAccountChanged(TerminalID, String?)
     /// "Karar bekliyor" (izin promptu) sinyali — status'ten ayrı.
     /// Prompt kuyruğu bunu görünce duraklar; renk/durum değişmez.
     case awaitingDecisionChanged(TerminalID, Bool)

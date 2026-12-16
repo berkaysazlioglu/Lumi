@@ -11,15 +11,22 @@ import LumiKit
 /// andan itibaren `hookReducer.isBound` açılır ve OSC başlığı durumu SÜRMEZ —
 /// yalnız başlık metnini günceller. Hook yoksa Claude başlık sezgisiyle sürülür.
 ///
-/// Codex'in durumu YALNIZ hook'lardan gelir (karar 176, Orca paritesi): çıktı
-/// sessizliği / Enter / başlık sezgisi yoktur. Codex `SessionStart`'ı ilk
-/// turn'e kadar ertelediği için boş bir Codex chat'i hook almaz; sezgi orada
-/// her yeniden çizimi "çalıştı → bitti" sayıp durmadan bildirim doğuruyordu.
+/// Codex'in durumu hook'lardan ve Codex'in kendi yazdığı OSC 7501 Program
+/// Status raporundan gelir (karar 176 + 189, Orca paritesi): çıktı sessizliği /
+/// Enter / başlık sezgisi yoktur. İkisi `ProgramStatusArbiter`'da birleşir —
+/// hook'lar kazanır, 7501 hook'ların sustuğu yeri (hook'lar kapalı, kurulamamış,
+/// ilk turn'den önce, 2 dk sessizlik) doldurur. Codex klavye kesmesi
+/// çıkarılmaz: Esc görünüm de kapatır, Ctrl+C yan sohbetten çıkar — hüküm
+/// `Interrupt` hook'unundur.
 final class TerminalPipeline: @unchecked Sendable {
     let flow: FlowController
     let statusMachine = StatusStateMachine()
     let decisionTracker = DecisionTracker()
     let hookReducer = AgentHookStatusReducer()
+    /// Karar 189: hook ↔ OSC 7501 hakemi ve Codex geçici-thread süzgeci.
+    let programStatusArbiter: ProgramStatusArbiter
+    private let programStatus = ProgramStatusChannel()
+    private var codexThreads = CodexThreadFilter()
 
     private var decoder = UTF8StreamDecoder()
     private let oscParser = OSCStreamParser()
@@ -52,7 +59,8 @@ final class TerminalPipeline: @unchecked Sendable {
     /// Feed akışı durdu / düzeldi (Ek A §A.2-10). UI "stalled" rozeti gösterir.
     var onStallChange: (@Sendable (Bool) -> Void)?
     /// Karar 104: kesme çıkarımı GERÇEKTEN etki üretti (lider turn kesildi).
-    /// Aynı adımın status etkilerinden SONRA çağrılır.
+    /// Aynı adımın status etkilerinden SONRA çağrılır. Codex'te kaynak
+    /// çıkarım değil `Interrupt` hook'udur (karar 189) — sözleşme aynı.
     var onInterruptInferred: (@Sendable () -> Void)?
     /// Karar 149: terminale dosyadan okunan bir kitty görseli aktarıldı.
     var onKittyImageFile: (@Sendable (KittyImageFile) -> Void)?
@@ -65,6 +73,7 @@ final class TerminalPipeline: @unchecked Sendable {
         flow: FlowController = FlowController(),
         coalescerScheduler: OneShotScheduling? = nil,
         interruptScheduler: OneShotScheduling? = nil,
+        programStatusRecheckScheduler: OneShotScheduling? = nil,
         semantics: [any OSCSemantics] = OSCSemanticsDefaults.all,
         watchdogHeartbeat: (any HeartbeatScheduling)? = nil,
         clock: any MonotonicClock = SystemMonotonicClock(),
@@ -79,6 +88,10 @@ final class TerminalPipeline: @unchecked Sendable {
         self.coalescer = coalescer
         self.interruptTimer = InterruptSettleTimer(
             scheduler: interruptScheduler ?? DispatchOneShotScheduler(queue: queue)
+        )
+        self.programStatusArbiter = ProgramStatusArbiter(
+            clock: clock,
+            recheckScheduler: programStatusRecheckScheduler ?? DispatchOneShotScheduler(queue: queue)
         )
         self.watchdog = FeedWatchdog(
             clock: clock,
@@ -95,6 +108,9 @@ final class TerminalPipeline: @unchecked Sendable {
         }
         interruptTimer.onSettle = { [weak self] in
             self?.settleInterrupt()
+        }
+        programStatusArbiter.onRecheckEffects = { [weak self] effects in
+            self?.apply(effects)
         }
         statusMachine.onChange = { [weak self] status in
             self?.onStatusChange?(status)
@@ -125,8 +141,11 @@ final class TerminalPipeline: @unchecked Sendable {
                     handle(event)
                 }
             }
-            reportProviderIfChanged()
         }
+        for projection in programStatus.feed(data) {
+            handleProgramStatus(projection)
+        }
+        reportProviderIfChanged()
         coalescer.ingest(data)
         return directive == .suspend ? .suspend : .proceed
     }
@@ -160,14 +179,38 @@ final class TerminalPipeline: @unchecked Sendable {
         }
     }
 
+    /// Karar 189: Codex'in kendi raporu. `app=codex` kimlik kanıtıdır; durumu
+    /// yalnız hakem kabul ederse sürer.
+    private func handleProgramStatus(_ projection: ProgramStatusProjection) {
+        if projection.app == ProgramStatusArbiter.codexApp {
+            inferencer.applyOSCHint(.codex)
+        }
+        if let effects = programStatusArbiter.offer(projection) {
+            apply(effects)
+        }
+    }
+
     // MARK: - Hook yolu (karar 45)
 
     /// Ajan hook olayı: reducer etkilerini durum makinesine uygular. Bekleyen
-    /// kesme çıkarımı iptal olur — gerçek sinyal geldi.
-    func processHookEvent(_ event: AgentHookEvent) {
+    /// kesme çıkarımı iptal olur — gerçek sinyal geldi. Dönüş: olay kabul
+    /// edildi mi — Codex'in geçici thread'lerinin (`/side`, gizli başlık
+    /// thread'i) olayları düşer ve resume kimliğini de değiştirmez (karar 189).
+    @discardableResult
+    func processHookEvent(_ event: AgentHookEvent) -> Bool {
+        let verdict = codexThreads.route(event)
+        guard verdict != .drop else { return false }
         interruptTimer.cancel()
-        let effects = hookReducer.reduce(event)
+        // Karar 104 sözleşmesi: Codex'te kesmenin hükmü `Interrupt` hook'udur.
+        let interruptsTurn = event.provider == .codex && event.kind == .interrupt
+            && event.isLead && hookReducer.isLeadRunning
+        let effects = verdict == .startNewThread
+            ? hookReducer.reduceCodexNewThreadPrompt(event)
+            : hookReducer.reduce(event)
+        codexThreads.noteAccepted(event)
         apply(effects)
+        noteHookRow()
+        if interruptsTurn { onInterruptInferred?() }
         if case .sessionEnd = event.kind {
             // Ajan çıktı: geride düz shell var; eski çıkarım hint'i de düşer.
             inferencer.reset()
@@ -175,6 +218,19 @@ final class TerminalPipeline: @unchecked Sendable {
             inferencer.applyOSCHint(AgentHint(rawValue: event.provider.rawValue))
         }
         reportProviderIfChanged()
+        return true
+    }
+
+    /// Hook satırının hakemdeki hâli (Orca dili): çalışıyor / karar bekliyor / bitti.
+    private func noteHookRow() {
+        guard hookReducer.isBound else {
+            programStatusArbiter.noteHook(state: nil, agent: nil)
+            return
+        }
+        let state: AgentRowState = hookReducer.isRunning
+            ? (decisionTracker.isAwaitingDecision ? .waiting : .working)
+            : .done
+        programStatusArbiter.noteHook(state: state, agent: hookReducer.provider?.rawValue)
     }
 
     private func apply(_ effects: [AgentHookEffect]) {
@@ -184,6 +240,8 @@ final class TerminalPipeline: @unchecked Sendable {
                 statusMachine.onTitleChange(isWorking: true)
             case .turnEnded:
                 statusMachine.onTitleChange(isWorking: false)
+            case .turnFailed:
+                statusMachine.onTurnFailed()
             case .sessionIdle, .sessionEnded:
                 statusMachine.reset()
                 decisionTracker.reset()
@@ -224,12 +282,24 @@ final class TerminalPipeline: @unchecked Sendable {
         guard !filtered.isEmpty else { return filtered }
         let text = String(decoding: filtered, as: UTF8.self)
         inferencer.observeInput(text)
-        if hookReducer.isBound, statusMachine.status == .working,
-           InterruptSettleTimer.isInterruptKeystroke(filtered) {
+        if hookReducer.isBound, hookReducer.provider == .codex {
+            skipCodexQuestionIfRequested(filtered)
+        } else if hookReducer.isBound, statusMachine.status == .working,
+                  InterruptSettleTimer.isInterruptKeystroke(filtered) {
             interruptTimer.touch()
         }
         reportProviderIfChanged()
         return filtered
+    }
+
+    /// Ctrl+] Codex'in odaktaki açık sorusunu atlar; hook gelmez (Orca
+    /// `isCodexSkipQuestionInput`).
+    private func skipCodexQuestionIfRequested(_ data: Data) {
+        guard CodexHookFields.isSkipQuestionInput(data) else { return }
+        let effects = hookReducer.skipCodexAsyncQuestion()
+        guard !effects.isEmpty else { return }
+        apply(effects)
+        noteHookRow()
     }
 
     // MARK: - Odak / yüzey / yaşam döngüsü
@@ -265,6 +335,7 @@ final class TerminalPipeline: @unchecked Sendable {
     func prepareForExit() {
         watchdog.stop()
         interruptTimer.cancel()
+        programStatusArbiter.reset()
         decisionTracker.reset()
         coalescer.flushNow()
     }
@@ -278,6 +349,9 @@ final class TerminalPipeline: @unchecked Sendable {
         interruptTimer.cancel()
         oscParser.reset()
         kittyFiles.reset()
+        programStatus.reset()
+        programStatusArbiter.reset()
+        codexThreads.reset()
         hookReducer.reset()
         statusMachine.onExit(code: code)
     }

@@ -90,7 +90,11 @@ public final class FakeTerminalService: TerminalServicing {
             repoPath: repoPath,
             createdAt: Date(),
             task: task,
-            claudeSessionID: UUID().uuidString
+            claudeSessionID: UUID().uuidString,
+            claudeConfigDir: Self.resolvedClaudeConfigDir(override: environment, selected: claudeConfigDirectory),
+            // Karar 191: gerçek manager'ın kuralı — yalnız `claude …` ile başlayan komut.
+            launchedClaudeDirectly: command?.split(separator: " ").first == "claude",
+            provider: AgentProvider.detect(launchCommand: command)
         )
         spawnedMetas.append(meta)
         spawnCalls.append((repoPath, task, command, environment))
@@ -131,6 +135,41 @@ public final class FakeTerminalService: TerminalServicing {
 
     public func setClaudePluginDirectories(_ paths: [String]) {
         claudePluginDirectories.append(paths)
+    }
+
+    /// Karar 190: son `setClaudeConfigDirectory` değeri ve çağrı geçmişi.
+    public private(set) var claudeConfigDirectory: String?
+    public private(set) var claudeConfigDirectoryCalls: [String?] = []
+
+    public func setClaudeConfigDirectory(_ path: String?) {
+        claudeConfigDirectory = path
+        claudeConfigDirectoryCalls.append(path)
+    }
+
+    /// Karar 191: hesap değiştirme çağrıları; `failClaudeRestarts` açıkken
+    /// claude "çıkmadı" sayılır ve terminal eski hesabıyla kalır.
+    public var failClaudeRestarts = false
+    public private(set) var claudeRestarts: [(id: TerminalID, configDirectory: String?, continuesSession: Bool)] = []
+
+    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?, continuesSession: Bool) async throws {
+        claudeRestarts.append((id, claudeConfigDirectory, continuesSession))
+        if failClaudeRestarts {
+            throw LumiError.claudeAccountFailed(operation: "switch", detail: "fake: claude did not exit")
+        }
+        guard let index = spawnedMetas.firstIndex(where: { $0.id == id }) else { throw LumiError.terminalNotFound(id) }
+        spawnedMetas[index].claudeConfigDir = claudeConfigDirectory
+        if !continuesSession || spawnedMetas[index].claudeSessionID == nil {
+            let fresh = UUID().uuidString.lowercased()
+            spawnedMetas[index].claudeSessionID = fresh
+            broadcaster.send(.claudeSessionIDChanged(id, fresh))
+        }
+        broadcaster.send(.claudeAccountChanged(id, claudeConfigDirectory))
+    }
+
+    /// Gerçek manager'ın kuralı: spawn başına değer seçimi ezer, boş dize System default.
+    static func resolvedClaudeConfigDir(override: [String: String], selected: String?) -> String? {
+        guard let value = override[ClaudeConfigDirectoryEnvironment.variable] else { return selected }
+        return value.isEmpty ? nil : value
     }
 
     public func applyAgentHookEvent(_ event: AgentHookEvent) {

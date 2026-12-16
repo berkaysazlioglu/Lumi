@@ -106,14 +106,10 @@ public struct AgentHookInstaller: AgentHookInstalling {
             if applied.changed { try writeJSONObject(applied.root, to: codexHooksFile) }
 
             let hooksPath = codexDirectory.resolvingSymlinksInPath().appendingPathComponent("hooks.json").path
-            let entries = CodexHookSettings.events.compactMap { event -> CodexHookTrust.Entry? in
-                guard let label = CodexHookTrust.eventLabels[event], let group = applied.groupIndex[event] else { return nil }
-                return CodexHookTrust.Entry(
-                    key: CodexHookTrust.key(hooksPath: hooksPath, label: label, group: group),
-                    hash: CodexHookTrust.trustedHash(label: label, command: command, timeoutSeconds: CodexHookSettings.timeoutSeconds)
-                )
-            }
-            let trustChanged = try applyTrust(desired: entries, ownedHashes: Set(entries.map(\.hash)))
+            let entries = CodexHookSettings.trustEntries(
+                hooksPath: hooksPath, command: command, groupIndex: applied.groupIndex
+            )
+            let trustChanged = try applyTrust(desired: entries, ownedHashes: CodexHookSettings.ownedHashes(command: command))
             let changed = applied.changed || trustChanged || scriptChanged
             return AgentHookInstallResult(provider: .codex, outcome: changed ? .installed : .unchanged)
         } catch {
@@ -131,10 +127,7 @@ public struct AgentHookInstaller: AgentHookInstalling {
             let (next, changed) = CodexHookSettings.removeManaged(from: root)
             if changed { try writeJSONObject(next, to: codexHooksFile) }
             // Güven kayıtları: bizim hash'lerimizi taşıyan tüm bölümler düşer.
-            let owned = Set(CodexHookTrust.eventLabels.values.map {
-                CodexHookTrust.trustedHash(label: $0, command: command, timeoutSeconds: CodexHookSettings.timeoutSeconds)
-            })
-            let trustChanged = try applyTrust(desired: [], ownedHashes: owned)
+            let trustChanged = try applyTrust(desired: [], ownedHashes: CodexHookSettings.ownedHashes(command: command))
             return AgentHookInstallResult(provider: .codex, outcome: changed || trustChanged ? .removed : .unchanged)
         } catch {
             return AgentHookInstallResult(provider: .codex, outcome: .failed(detail: error.localizedDescription))

@@ -1,29 +1,39 @@
 import Foundation
 import LumiKit
 
-/// Claude hesaplarının tek yetkili sahibi (karar 56).
+/// Claude hesaplarının tek yetkili sahibi (karar 190).
 ///
-/// Sıralı erişim şart olduğu için `actor`: iki hesap değişimi iç içe girerse
-/// yüzeye yarım kimlik bilgisi yazılır. Hesap listesi `config.json`'da,
-/// token'lar `ClaudeManagedAuthStore`'da (Keychain) yaşar; bu tip ikisini
-/// tutarlı tutar.
+/// Her yönetilen hesap kendi profil home'unda yaşar (`ClaudeProfileLocations`)
+/// ve kimlik bilgisi o home'un kapsanmış Keychain kaydında / dosyasında KALIR.
+/// Seçim yalnız yeni süreçlerin `CLAUDE_CONFIG_DIR`'ini belirler; kullanıcının
+/// kendi `~/.claude` yüzeyine Lumi hiçbir şey yazmaz (tek istisna, karar 56
+/// verisinin tek seferlik geçişindeki geri yükleme — `ClaudeLegacyMigration`).
 ///
-/// **Bilinçli kapsam dışı (Orca'da var):** proaktif OAuth token yenileme.
-/// Orca, tek kullanımlık refresh token'ı kendi döndürüp saklıyor; Lumi
-/// yenilemeyi CLI'a bırakır ve döndürülen token'ı "geri okuma" ile yönetilen
-/// depoya yazar. Sonuç: süresi dolmuş bir hesapta kullanım göstergesi, o hesap
-/// altında bir terminal açılana kadar hata verebilir.
+/// **Bilinçli kapsam dışı:** proaktif OAuth token yenileme. Tek kullanımlık
+/// refresh token'ı Lumi döndürmez; o hesapla çalışan CLI tazeler ve aynı
+/// home'a yazar. Uzun süre kullanılmayan bir hesapta kullanım göstergesi, o
+/// hesapla bir terminal açılana kadar hata verebilir.
 public actor ClaudeAccountService: ClaudeAccountServicing {
-    private let config: any ConfigServicing
-    private let store: ClaudeManagedAuthStore
-    private let surface: ClaudeAuthSurface
-    private let login: ClaudeLoginSession
-    private let now: @Sendable () -> Date
-    private var pendingLogin: Task<ClaudeLoginSession.Result, Error>?
-    /// Yüzeye EN SON Lumi'nin yazdığı kimlik bilgisi. Sahiplik kanıtı:
-    /// yüzeydeki değer bundan farklıysa araya dışarıdan bir login girmiştir ve
-    /// üzerine yazmak kullanıcının taze oturumunu silmek olur.
-    private var lastWrittenCredentialsJSON: String?
+    static let logger = LumiLog.logger("claudeAccounts")
+
+    let config: any ConfigServicing
+    let locations: ClaudeProfileLocations
+    let credentials: ClaudeHomeCredentials
+    let login: ClaudeLoginSession
+    let setup: ClaudeProfileSetupRunner
+    let migration: ClaudeLegacyMigration
+    let runner: any EnvironmentProcessRunning
+    let locator: any BinaryLocating
+    let now: @Sendable () -> Date
+    var pendingLogin: Task<ClaudeLoginSession.Result, Error>?
+    /// Geçiş turu bitti mi (bitmeden kurulmamış hesap "kuruluyor" görünür).
+    var hasPreparedAtLaunch = false
+    /// Hesap id'si → kimlik bilgisi var mı (Keychain'i her listede yoklamamak için).
+    var credentialCache: [String: Bool] = [:]
+    /// Kurulumu süren hesaplar.
+    var settingUp: Set<String> = []
+    /// Kurulu CLI'ın hesap ayrımını desteklemediğini söyleyen metin (önbellek).
+    var cliIssue: String??
 
     public init(
         config: any ConfigServicing,
@@ -31,340 +41,186 @@ public actor ClaudeAccountService: ClaudeAccountServicing {
         keychain: any KeychainAccessing = SecurityKeychain(),
         runner: any EnvironmentProcessRunning = SystemProcessRunner(),
         locator: any BinaryLocating = SystemBinaryLocator(),
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        userHome: URL = FileManager.default.homeDirectoryForCurrentUser,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
-        self.init(
-            config: config,
-            store: ClaudeManagedAuthStore(keychain: keychain, root: paths.claudeAccountsDir),
-            surface: ClaudeAuthSurface(keychain: keychain),
-            login: ClaudeLoginSession(runner: runner, locator: locator, keychain: keychain),
-            now: now
-        )
-    }
-
-    init(
-        config: any ConfigServicing,
-        store: ClaudeManagedAuthStore,
-        surface: ClaudeAuthSurface,
-        login: ClaudeLoginSession,
-        now: @escaping @Sendable () -> Date = { Date() }
-    ) {
+        let locations = ClaudeProfileLocations(paths: paths, userHome: userHome, environment: environment)
+        let user = ClaudeAuthLocations.keychainUser(environment: environment)
+        let credentials = ClaudeHomeCredentials(keychain: keychain, user: user)
+        let setup = ClaudeProfileSetupRunner(locations: locations)
         self.config = config
-        self.store = store
-        self.surface = surface
-        self.login = login
+        self.locations = locations
+        self.credentials = credentials
+        self.login = ClaudeLoginSession(runner: runner, locator: locator, keychain: keychain, user: user)
+        self.setup = setup
+        self.migration = ClaudeLegacyMigration(
+            store: ClaudeLegacyAuthStore(keychain: keychain, root: paths.claudeAccountsDir),
+            surface: ClaudeLegacyAuthSurface(
+                keychain: keychain,
+                paths: ClaudeAuthLocations.runtime(homeDirectory: userHome.path, environment: environment),
+                user: user
+            ),
+            credentials: credentials,
+            locations: locations,
+            setup: setup
+        )
+        self.runner = runner
+        self.locator = locator
         self.now = now
     }
 
     // MARK: - Okuma
 
     public func accounts() async -> ClaudeAccountsSnapshot {
-        let config = await config.config()
+        let value = await config.config()
+        let accounts = value.claudeAccounts.sorted { $0.createdAt < $1.createdAt }
+        var statuses: [String: ClaudeAccountStatus] = [:]
+        var directories: [String: String] = [:]
+        for account in accounts {
+            statuses[account.id] = await status(of: account.id)
+            // Yalnız güvenilir home'lar terminale verilebilir.
+            if locations.isTrusted(account.id) { directories[account.id] = locations.configDirectory(account.id) }
+        }
         return ClaudeAccountsSnapshot(
-            accounts: config.claudeAccounts.sorted { $0.createdAt < $1.createdAt },
-            selection: config.claudeAccountSelection,
-            systemDefaultEmail: systemDefaultEmail(for: config.claudeAccountSelection)
+            accounts: accounts,
+            selection: value.claudeAccountSelection,
+            systemDefaultEmail: systemDefaultEmail(),
+            statuses: statuses,
+            configDirectories: directories,
+            cliIssue: cliIssue ?? nil
         )
     }
 
-    /// Sistem login'inin kimliği token'sız kaynaklardan okunur: varsayılan
-    /// seçiliyken yüzeyin kendisi (`.claude.json` ▸ `oauthAccount`), yönetilen
-    /// bir hesaptayken yakalanmış snapshot'ın marker'ı. Keychain'e dokunulmaz.
-    private func systemDefaultEmail(for selection: ClaudeAccountSelection) -> String? {
-        let oauthAccountJSON = selection == .systemDefault
-            ? surface.readOauthAccount()
-            : store.systemDefaultOauthAccountJSON()
-        return ClaudeIdentity.resolve(
-            statusJSON: nil, oauthAccountJSON: oauthAccountJSON, credentialsJSON: nil
-        ).email
+    /// Kullanıcının kendi login'i: CLI'ın gerçekten okuduğu durum dosyası
+    /// (`~/.claude.json` ya da `<CLAUDE_CONFIG_DIR>/.claude.json`). Keychain'e dokunulmaz.
+    func systemDefaultEmail() -> String? {
+        let oauth = ClaudeProfileState.oauthAccount(in: locations.defaultStateFile).flatMap(ClaudeJSON.encode)
+        return ClaudeIdentity.resolve(statusJSON: nil, oauthAccountJSON: oauth, credentialsJSON: nil).email
     }
 
-    /// Uygulama açılışında çağrılır.
-    ///
-    /// **Önce geri okuma, sonra gerekiyorsa materialize.** Lumi kapalıyken CLI
-    /// token'ı yenilemiş olabilir; refresh token tek kullanımlıktır ve dönerek
-    /// yenilenir, yani depodaki eski blob'u körlemesine yüzeye yazmak o hesabı
-    /// `invalid_grant` ile oturumdan düşürürdü. Yüzey zaten doğru kopyayı
-    /// taşıyorsa hiçbir dosyaya dokunulmaz.
-    public func syncActiveSelection() async {
-        let snapshot = await accounts()
-        guard let account = snapshot.activeAccount else { return }
-        do {
-            await readBackRefreshedCredentials(for: account)
-            let managed = try await store.readSnapshot(accountID: account.id)
-            if case let .available(live) = await surface.read(),
-               live.credentialsJSON == managed.credentialsJSON {
-                lastWrittenCredentialsJSON = managed.credentialsJSON
-                return
-            }
-            try await materialize(account)
-        } catch {
-            // Sessiz: kullanıcı hesabı Settings'ten yeniden seçerse hata görünür.
+    func status(of accountID: String) async -> ClaudeAccountStatus {
+        if settingUp.contains(accountID) { return .settingUp }
+        guard locations.isTrusted(accountID), locations.isPrepared(accountID) else {
+            return hasPreparedAtLaunch ? .needsReauthentication : .settingUp
         }
+        return await hasCredentials(accountID) ? .ready : .needsReauthentication
     }
 
-    // MARK: - Ekleme / yeniden doğrulama
-
-    public func addAccount() async throws -> ClaudeAccountsSnapshot {
-        let result = try await runLogin()
-        let email = result.identity.email ?? ""
-        let existing = await config.config().claudeAccounts
-        guard !existing.contains(where: {
-            $0.isSameIdentity(email: email, organizationUUID: result.identity.organizationUUID)
-        }) else {
-            throw LumiError.claudeAccountFailed(
-                operation: "add", detail: "\(email) is already added."
-            )
+    /// Okunamayan (kilitli) Keychain "var" sayılır: belirsizlikte kullanıcıyı
+    /// yeniden doğrulamaya zorlamayız; CLI kendi hatasını verir.
+    func hasCredentials(_ accountID: String) async -> Bool {
+        if let cached = credentialCache[accountID] { return cached }
+        guard let configDir = locations.configDirectory(accountID) else { return false }
+        let result = await credentials.read(configDir: configDir)
+        let value: Bool = switch result {
+        case let .found(json): ClaudeIdentity.isValidCredentials(json)
+        case .missing: false
+        case .failed: true
         }
-        let timestamp = now()
-        let account = ClaudeAccount(
-            id: UUID().uuidString,
-            email: email,
-            organizationUUID: result.identity.organizationUUID,
-            organizationName: result.identity.organizationName,
-            createdAt: timestamp,
-            updatedAt: timestamp,
-            lastAuthenticatedAt: timestamp
-        )
-        try await store.write(result.snapshot, accountID: account.id)
-        try await config.updateConfig { $0.claudeAccounts.append(account) }
-        return await accounts()
+        credentialCache[accountID] = value
+        return value
     }
 
-    public func reauthenticate(accountID: String) async throws -> ClaudeAccountsSnapshot {
-        let snapshot = await accounts()
-        guard let account = snapshot.accounts.first(where: { $0.id == accountID }) else {
-            throw LumiError.claudeAccountFailed(operation: "re-authenticate", detail: "account no longer exists")
-        }
-        let result = try await runLogin()
-        let email = result.identity.email ?? account.email
-        guard account.isSameIdentity(email: email, organizationUUID: result.identity.organizationUUID)
-            || result.identity.organizationUUID == nil else {
-            throw LumiError.claudeAccountFailed(
-                operation: "re-authenticate",
-                detail: "signed in as \(email), but this row belongs to \(account.email)"
-            )
-        }
-        // Yazmadan önceki kopya: config güncellemesi patlarsa depo eski
-        // hâline döner, yoksa kimlik kartı ile token'lar ayrışırdı.
-        let previous = try? await store.readSnapshot(accountID: accountID)
-        try await store.write(result.snapshot, accountID: accountID)
-        let timestamp = now()
-        do {
-            try await config.updateConfig { config in
-                guard let index = config.claudeAccounts.firstIndex(where: { $0.id == accountID })
-                else { return }
-                config.claudeAccounts[index].email = email
-                config.claudeAccounts[index].organizationUUID = result.identity.organizationUUID
-                config.claudeAccounts[index].organizationName = result.identity.organizationName
-                config.claudeAccounts[index].updatedAt = timestamp
-                config.claudeAccounts[index].lastAuthenticatedAt = timestamp
-            }
-        } catch {
-            if let previous { try? await store.write(previous, accountID: accountID) }
-            throw error
-        }
-        // Aktif hesap yeniden doğrulandıysa taze token hemen yüzeye iner.
-        if snapshot.selection == .account(accountID) {
-            try await surface.write(result.snapshot)
-            lastWrittenCredentialsJSON = result.snapshot.credentialsJSON
-        }
-        return await accounts()
-    }
-
-    public func cancelPendingLogin() async {
-        pendingLogin?.cancel()
-    }
-
-    // MARK: - Silme / seçim
-
-    public func removeAccount(accountID: String) async throws -> ClaudeAccountsSnapshot {
-        let snapshot = await accounts()
-        guard snapshot.accounts.contains(where: { $0.id == accountID }) else { return snapshot }
-        // Aktif hesabı silmek önce yüzeyi sistem varsayılanına döndürür;
-        // aksi halde silinmiş bir hesabın token'ı yüzeyde kalırdı.
-        if snapshot.selection == .account(accountID) {
-            try await restoreSystemDefault()
-            try await config.updateConfig { $0.claudeAccountSelection = .systemDefault }
-        }
-        try await store.remove(accountID: accountID)
-        try await config.updateConfig { config in
-            config.claudeAccounts.removeAll { $0.id == accountID }
-        }
-        return await accounts()
-    }
+    // MARK: - Seçim
 
     public func select(_ selection: ClaudeAccountSelection) async throws -> ClaudeAccountsSnapshot {
-        let snapshot = await accounts()
-        // Aynı seçime tekrar basmak normalde no-op'tur; AMA yüzey o seçimle
-        // uyuşmuyorsa (önceki geçiş yarıda kalmıştı) yeniden uygulanır —
-        // aksi halde kullanıcı hiçbir butonun işe yaramadığı bir durumda
-        // sıkışırdı.
-        if selection == snapshot.selection, await isSurfaceConsistent(with: selection, in: snapshot) {
-            return snapshot
-        }
-        // Ayrılmadan önce CLI'ın tazelediği token'ları hesabın kendi deposuna
-        // geri yaz — yoksa bir sonraki geçişte bayat token materialize edilirdi.
-        if let outgoing = snapshot.activeAccount {
-            await readBackRefreshedCredentials(for: outgoing)
-        }
-        do {
-            switch selection {
-            case let .account(id):
-                guard let account = snapshot.accounts.first(where: { $0.id == id }) else {
-                    throw LumiError.claudeAccountFailed(
-                        operation: "switch", detail: "account no longer exists"
-                    )
-                }
-                try await materialize(account)
-            case .systemDefault:
-                try await restoreSystemDefault()
+        if case let .account(id) = selection {
+            let snapshot = await accounts()
+            guard let account = snapshot.accounts.first(where: { $0.id == id }) else {
+                throw LumiError.claudeAccountFailed(operation: "switch", detail: "account no longer exists")
             }
-        } catch {
-            // Yüzey yarıda kalmış olabilir: eski seçimi yeniden uygula, böylece
-            // kullanıcı ne UI'da ne de CLI'da tutarsız bir hâlde kalmaz.
-            await rollbackSurface(to: snapshot)
-            throw error
+            if let issue = await currentCLIIssue() {
+                throw LumiError.claudeAccountFailed(operation: "switch", detail: issue)
+            }
+            switch snapshot.status(of: id) {
+            case .ready: break
+            case .settingUp:
+                throw LumiError.claudeAccountFailed(operation: "switch", detail: "\(account.email) is still being set up")
+            case .needsReauthentication:
+                throw LumiError.claudeAccountFailed(
+                    operation: "switch", detail: "\(account.email) needs to sign in again — use Re-authenticate"
+                )
+            }
         }
         try await config.updateConfig { $0.claudeAccountSelection = selection }
         return await accounts()
     }
 
-    /// Yüzeydeki kimlik bilgisi verilen seçimin beklediği kopya mı?
-    /// Okunamıyorsa "tutarlı" sayılır: kilitli bir keychain yüzünden
-    /// kendiliğinden yazma başlatmayalım.
-    private func isSurfaceConsistent(
-        with selection: ClaudeAccountSelection, in snapshot: ClaudeAccountsSnapshot
-    ) async -> Bool {
-        guard case let .account(id) = selection,
-              let account = snapshot.accounts.first(where: { $0.id == id }),
-              let managed = try? await store.readSnapshot(accountID: account.id),
-              case let .available(live) = await surface.read() else { return true }
-        return live.credentialsJSON == managed.credentialsJSON
+    /// Seçili hesabın home'u — hesap "hazır" olmasa da (kimlik bilgisi düşmüş):
+    /// o terminalde Claude oturum açmayı ister ve açılan oturum yine o hesabın
+    /// dizinine yazılır. System default'a sessizce düşmek, şirket hesabı
+    /// seçiliyken kişisel hesapla çalışmak olurdu. Yalnız güvenilmeyen
+    /// (symlink'li, varsayılan home'la çakışan) home verilmez.
+    public func selectedConfigDirectory() async -> String? {
+        let value = await config.config()
+        guard let id = value.claudeAccountSelection.accountID,
+              value.claudeAccounts.contains(where: { $0.id == id }),
+              locations.isTrusted(id) else { return nil }
+        return locations.configDirectory(id)
     }
 
-    /// Hata sonrası yüzeyi ESKİ seçime döndürme denemesi (en iyi çaba —
-    /// buradaki ikinci bir hata, asıl hatayı gölgelememeli).
-    private func rollbackSurface(to snapshot: ClaudeAccountsSnapshot) async {
+    public func resolvedResumeConfigDirectory(_ persisted: String?) async -> String? {
+        guard let persisted else { return await selectedConfigDirectory() }
+        if persisted == ClaudeConfigDirectoryEnvironment.systemDefaultOverride { return nil }
+        let ids = await config.config().claudeAccounts.map(\.id)
+        // Konuşma doğduğu hesapta kalır (hazır olmasa da — aynı gerekçe).
+        if let id = locations.accountID(forConfigDirectory: persisted, among: ids), locations.isTrusted(id),
+           let home = locations.home(id), ClaudeProfileFiles.isDirectory(home) {
+            return locations.configDirectory(id)
+        }
+        return await selectedConfigDirectory()
+    }
+
+    // MARK: - Açılış + tazeleme
+
+    public func prepareAtLaunch() async {
+        let value = await config.config()
+        let outcomes = await migration.run(accounts: value.claudeAccounts, selection: value.claudeAccountSelection)
+        for (id, outcome) in outcomes where outcome != .migrated {
+            Self.logger.log("migration \(String(id.prefix(8)), privacy: .public): \(String(describing: outcome), privacy: .public)")
+        }
+        credentialCache = [:]
+        hasPreparedAtLaunch = true
+        // CLI sürümü arka planda yoklanır — açılışı `claude --version` bekletmesin.
+        Task { _ = await self.currentCLIIssue() }
+    }
+
+    public func refreshProfiles(accountIDs: [String]?) async {
+        let configured = await config.config().claudeAccounts.map(\.id)
+        let targets = accountIDs.map { ids in configured.filter(ids.contains) } ?? configured
+        for id in targets where locations.isTrusted(id) && locations.isPrepared(id) {
+            await runSetup(accountID: id)
+        }
+    }
+
+    /// Kurulum/tazeleme; uyarılar ve hata loglanır (kurulum hatası hesabı
+    /// silmez, terminal açılışını engellemez).
+    @discardableResult
+    func runSetup(accountID: String) async -> Bool {
         do {
-            if let account = snapshot.activeAccount {
-                try await materialize(account)
-            } else {
-                try await restoreSystemDefault()
+            let report = try await setup.run(accountID: accountID)
+            for warning in report.warnings {
+                Self.logger.log("profile \(String(accountID.prefix(8)), privacy: .public): \(warning, privacy: .public)")
             }
+            return true
         } catch {
-            // Yutulur: asıl hata çağırana gider, kullanıcı tekrar deneyebilir.
+            Self.logger.error("profile \(String(accountID.prefix(8)), privacy: .public) refused: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
-    // MARK: - Yüzey işlemleri
-
-    private func materialize(_ account: ClaudeAccount) async throws {
-        let managed = try await store.readSnapshot(accountID: account.id)
-        guard ClaudeIdentity.isValidCredentials(managed.credentialsJSON) else {
-            throw LumiError.claudeAccountFailed(
-                operation: "switch",
-                detail: "\(account.email) has no stored credentials — re-authenticate it."
-            )
+    /// Kurulu CLI hesap ayrımını destekliyor mu (bir kez yoklanır; login sonrası tazelenir).
+    func currentCLIIssue() async -> String? {
+        if let cliIssue { return cliIssue }
+        var issue: String?
+        if let binary = await locator.locate(ClaudeLoginSession.binaryName),
+           let version = await ClaudeCLIVersion.probe(
+               binary: binary, runner: runner, environment: AgentChildEnvironment.cleaned()
+           ), !version.supportsScopedCredentials {
+            issue = ClaudeCLIVersion.unsupportedDetail(version)
         }
-        guard case let .available(live) = await surface.read() else {
-            throw LumiError.claudeAccountFailed(
-                operation: "switch",
-                detail: "the macOS Keychain could not be read — unlock it and try again"
-            )
-        }
-        // Kullanıcının KENDİ oturumu saklanır. Yüzeydeki değer ne bizim son
-        // yazdığımız ne de materialize edilecek kopya ise, araya dışarıdan bir
-        // login girmiştir: snapshot tazelenir, yoksa `System default` çok eski
-        // bir oturumu geri getirirdi.
-        let isForeign = live.credentialsJSON != nil
-            && live.credentialsJSON != lastWrittenCredentialsJSON
-            && live.credentialsJSON != managed.credentialsJSON
-        try await store.captureSystemDefault(live, force: isForeign)
-        try await surface.write(managed)
-        lastWrittenCredentialsJSON = managed.credentialsJSON
-    }
-
-    /// Sistem varsayılanına dönüş.
-    ///
-    /// İki kapı: (1) yakalanmış bir varsayılan yoksa yüzeye DOKUNULMAZ —
-    /// boşaltmak kullanıcıyı hiç istemediği bir oturum kapatmaya sürüklerdi;
-    /// (2) yüzeydeki kimlik bilgisi bizim son yazdığımız değilse araya
-    /// dışarıdan bir login girmiştir, o oturum yeni varsayılan sayılır ve
-    /// snapshot yalnız temizlenir.
-    private func restoreSystemDefault() async throws {
-        guard let snapshot = try await store.systemDefaultSnapshot() else { return }
-        guard case let .available(live) = await surface.read() else {
-            throw LumiError.claudeAccountFailed(
-                operation: "switch",
-                detail: "the macOS Keychain could not be read — unlock it and try again"
-            )
-        }
-        let isForeign = live.credentialsJSON != nil
-            && lastWrittenCredentialsJSON != nil
-            && live.credentialsJSON != lastWrittenCredentialsJSON
-        if !isForeign {
-            try await surface.write(snapshot)
-        }
-        try await store.clearSystemDefaultSnapshot()
-        lastWrittenCredentialsJSON = nil
-    }
-
-    /// Yüzeydeki kimlik bilgisi yönetilen kopyadan farklıysa CLI onu
-    /// tazelemiştir ve hesabın deposuna geri yazılır.
-    ///
-    /// Kimlik kanıtı sırası: (1) blob'un kendi içindeki e-posta/organizasyon,
-    /// (2) yoksa `oauthAccount` karşılaştırması. İkisi de kanıt vermiyorsa
-    /// yazılmaz — kullanıcı terminalde elle başka bir hesaba geçmiş olabilir.
-    /// Ayrıca ESKİ bir blob yeninin üstüne yazılmaz (`expiresAt`).
-    private func readBackRefreshedCredentials(for account: ClaudeAccount) async {
-        guard let managed = try? await store.readSnapshot(accountID: account.id),
-              case let .available(live) = await surface.read(),
-              let credentials = live.credentialsJSON,
-              credentials != managed.credentialsJSON,
-              ClaudeIdentity.isValidCredentials(credentials) else { return }
-        guard Self.credentialsBelong(to: account, credentials: credentials, managed: managed, live: live)
-        else { return }
-        let managedExpiry = ClaudeIdentity.expiresAt(managed.credentialsJSON)
-        let liveExpiry = ClaudeIdentity.expiresAt(credentials)
-        if let managedExpiry, let liveExpiry, liveExpiry < managedExpiry { return }
-        try? await store.write(
-            ClaudeAuthSurface.Snapshot(
-                credentialsJSON: credentials,
-                oauthAccountJSON: live.oauthAccountJSON ?? managed.oauthAccountJSON
-            ),
-            accountID: account.id
-        )
-    }
-
-    /// Geri okuma kimlik kapısı (saf — test edilebilir).
-    static func credentialsBelong(
-        to account: ClaudeAccount,
-        credentials: String,
-        managed: ClaudeAuthSurface.Snapshot,
-        live: ClaudeAuthSurface.Snapshot
-    ) -> Bool {
-        let identity = ClaudeIdentity.credentialIdentity(credentials)
-        if let email = identity.email {
-            guard email.caseInsensitiveCompare(account.email) == .orderedSame else { return false }
-            guard let accountOrganization = account.organizationUUID else { return true }
-            return identity.organizationUUID == nil
-                || identity.organizationUUID == accountOrganization
-        }
-        // Blob kimlik taşımıyor → `oauthAccount` kanıtı. Yönetilen tarafta da
-        // kanıt yoksa doğrulanamaz sayılır ve yazılmaz.
-        guard let managedOauth = managed.oauthAccountJSON else { return false }
-        return managedOauth == live.oauthAccountJSON
-    }
-
-    private func runLogin() async throws -> ClaudeLoginSession.Result {
-        if pendingLogin != nil {
-            throw LumiError.claudeAccountFailed(operation: "login", detail: "a sign-in is already running")
-        }
-        let session = login
-        let task = Task { try await session.run() }
-        pendingLogin = task
-        defer { pendingLogin = nil }
-        return try await task.value
+        cliIssue = .some(issue)
+        return issue
     }
 }

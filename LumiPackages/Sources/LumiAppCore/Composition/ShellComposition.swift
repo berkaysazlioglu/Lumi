@@ -194,10 +194,18 @@ struct ShellComposition {
         ))
         registries.overlays.register(OverlayDescriptor(
             id: .toasts,
-            alignment: .bottomTrailing,
-            // Karar 118: güncelleme kartı toast yığınının en altında yaşar.
-            isPresented: { !$0.toasts.toasts.isEmpty || $0.appUpdate.isCardVisible },
+            // Karar 188: toast'lar sağ üstte; top bar payını taşıyıcı verir.
+            alignment: .topTrailing,
+            isPresented: { !$0.toasts.toasts.isEmpty },
             makeView: { AnyView(ToastOverlayHost()) }
+        ))
+        registries.overlays.register(OverlayDescriptor(
+            id: .appUpdateCard,
+            // Karar 118/188: güncelleme kartı bildirim değil — sağ altta kalır.
+            alignment: .bottomTrailing,
+            // Modal açıkken kart scrim'in üstünde kalmasın (onay dialogu dahil).
+            isPresented: { $0.appUpdate.isCardVisible && !$0.dialogs.isInputBlockingOverlayOpen },
+            makeView: { AnyView(AppUpdateCardOverlay()) }
         ))
         registries.overlays.register(OverlayDescriptor(
             id: .closeTabDialog,

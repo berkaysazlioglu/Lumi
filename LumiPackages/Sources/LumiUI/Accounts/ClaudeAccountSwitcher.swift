@@ -24,7 +24,7 @@ struct ClaudeAccountSwitcher: View {
             header
             if isExpanded {
                 list
-                Text(ClaudeAccountText.restartNotice)
+                Text(ClaudeAccountText.selectionNotice)
                     .font(Theme.Typography.captionMono)
                     .foregroundStyle(Theme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -44,7 +44,7 @@ struct ClaudeAccountSwitcher: View {
             isExpanded.toggle()
         } label: {
             HStack(spacing: Theme.Spacing.sm) {
-                Text("Account")
+                Text("New terminals")
                     .font(Theme.Typography.labelMono)
                     .foregroundStyle(Theme.textMuted)
                 Text(store.activeLabel)
@@ -64,7 +64,7 @@ struct ClaudeAccountSwitcher: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Claude account: \(store.activeLabel)")
+        .accessibilityLabel("Claude account for new terminals: \(store.activeLabel)")
     }
 
     private var list: some View {
@@ -79,7 +79,8 @@ struct ClaudeAccountSwitcher: View {
                     row(
                         .account(account.id),
                         title: account.email,
-                        subtitle: account.organizationName
+                        subtitle: account.organizationName,
+                        status: store.status(of: account)
                     )
                 }
             }
@@ -88,14 +89,17 @@ struct ClaudeAccountSwitcher: View {
     }
 
     private func row(
-        _ selection: ClaudeAccountSelection, title: String, subtitle: String?
+        _ selection: ClaudeAccountSelection, title: String, subtitle: String?,
+        status: ClaudeAccountStatus = .ready
     ) -> some View {
         ClaudeAccountRow(
             title: title,
             subtitle: subtitle,
             isActive: store.isActive(selection),
             isWorking: store.activity == .switching(to: selection),
-            isDisabled: store.isBusy
+            isDisabled: store.isBusy,
+            statusText: ClaudeAccountText.statusText(status),
+            isSelectable: status == .ready
         ) {
             Task {
                 await store.select(selection)

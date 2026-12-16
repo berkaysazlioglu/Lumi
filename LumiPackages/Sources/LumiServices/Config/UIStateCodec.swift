@@ -397,7 +397,9 @@ enum ResumeSessionCodec {
             provider: provider,
             codexHome: dict["codexHome"] as? String,
             // Karar 141: additive anahtar; String olmayan girdi düşer.
-            arguments: provider == .claude ? ((dict["arguments"] as? [Any])?.compactMap { $0 as? String } ?? []) : []
+            arguments: provider == .claude ? ((dict["arguments"] as? [Any])?.compactMap { $0 as? String } ?? []) : [],
+            // Karar 190: additive; String olmayan değer anahtar yokmuş gibi okunur.
+            claudeConfigDir: provider == .claude ? dict["claudeConfigDir"] as? String : nil
         )
     }
 
@@ -409,6 +411,7 @@ enum ResumeSessionCodec {
         ]
         result["codexHome"] = session.codexHome
         if !session.arguments.isEmpty { result["arguments"] = session.arguments }
+        if session.provider == .claude, let directory = session.claudeConfigDir { result["claudeConfigDir"] = directory }
         return result
     }
 

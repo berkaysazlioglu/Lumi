@@ -140,7 +140,7 @@ public final class PromptQueueStore: StoreLifecycle {
             injectFailures[id] = nil
             cancelSettle(id)
         case .spawned, .titleChanged, .providerChanged, .codexSessionIDChanged, .claudeSessionIDChanged,
-             .claudeLaunchArgumentsChanged, .bell, .writeFailed,
+             .claudeLaunchArgumentsChanged, .claudeAccountChanged, .bell, .writeFailed,
              .viewFocused, .stalled, .linkActivated, .interruptInferred:
             break
         }

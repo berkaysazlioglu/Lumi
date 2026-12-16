@@ -150,4 +150,24 @@ final class TerminalEnvironmentTests: XCTestCase {
         let claude = TerminalEnvironment.childEnvironment(base: base, overrides: ["LUMI_MCP_URL": "http://new"])
         XCTAssertEqual(claude["LUMI_MCP_URL"], "http://new")
     }
+
+    // MARK: - Karar 190
+
+    func testClaudeAccountIsInjectedIntoEveryTerminal() {
+        let env = TerminalEnvironment.childEnvironment(base: ["CLAUDE_CONFIG_DIR": "/mine"], claudeConfigDirectory: "/p/home")
+        XCTAssertEqual(env["CLAUDE_CONFIG_DIR"], "/p/home")
+        XCTAssertEqual(env[ClaudeConfigDirectoryEnvironment.userValueMarker], "/mine")
+    }
+
+    func testSystemDefaultTerminalRestoresTheUsersValueOverAnInheritedInjection() {
+        let inherited = ClaudeConfigDirectoryEnvironment.applying("/p/home", to: [:])
+        let env = TerminalEnvironment.childEnvironment(base: inherited, claudeConfigDirectory: nil)
+        XCTAssertNil(env["CLAUDE_CONFIG_DIR"], "yönetilen hesabın home'u System default terminale sızmaz")
+    }
+
+    func testSpawnOverrideWinsAndAnEmptyOverrideMeansSystemDefault() {
+        XCTAssertEqual(TerminalSessionManager.resolvedClaudeConfigDirectory(override: nil, selected: "/a"), "/a")
+        XCTAssertEqual(TerminalSessionManager.resolvedClaudeConfigDirectory(override: "/b", selected: "/a"), "/b")
+        XCTAssertNil(TerminalSessionManager.resolvedClaudeConfigDirectory(override: "", selected: "/a"))
+    }
 }

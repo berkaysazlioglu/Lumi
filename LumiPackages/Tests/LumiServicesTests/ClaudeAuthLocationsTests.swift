@@ -47,9 +47,54 @@ final class ClaudeAuthLocationsTests: XCTestCase {
         XCTAssertEqual(paths.configFile, "/tmp/isolated/.claude.json")
     }
 
-    func testKeychainUserFallsBackWhenTheEnvironmentIsEmpty() {
+    /// Claude Code 2.1+ geçersiz kullanıcı adında (SSO e-postası) sabit ada düşer.
+    func testKeychainUserFollowsClaudeCodesNaming() {
         XCTAssertEqual(ClaudeAuthLocations.keychainUser(environment: ["USER": "dev"]), "dev")
-        XCTAssertEqual(ClaudeAuthLocations.keychainUser(environment: [:]), "user")
+        XCTAssertEqual(ClaudeAuthLocations.keychainUser(environment: ["USER": "me@corp.com"]), "claude-code-user")
+        XCTAssertFalse(ClaudeAuthLocations.keychainUser(environment: [:]).isEmpty)
+    }
+
+    // MARK: - Karar 190
+
+    /// `CLAUDE_CONFIG_DIR` yokken CLI düz servisi kullanır; özel dizin ASLA
+    /// düz servise düşmez (o kullanıcının kendi oturumudur).
+    func testSystemDefaultUsesThePlainServiceAndProfilesUseTheirScopedOne() {
+        XCTAssertEqual(ClaudeAuthLocations.keychainService(configDir: nil), "Claude Code-credentials")
+        let scoped = ClaudeAuthLocations.keychainService(configDir: "/Users/dev/.lumi/claude-accounts/x/home")
+        XCTAssertNotEqual(scoped, "Claude Code-credentials")
+        XCTAssertTrue(scoped.hasPrefix("Claude Code-credentials-"))
+    }
+
+    /// Özet dizinin LİTERAL yazımından alınır: sondaki `/` başka bir kayıt
+    /// demektir — login ve launch aynı dizeyi vermek zorunda.
+    func testScopedServiceDependsOnTheLiteralSpellingButNotOnUnicodeNormalization() {
+        XCTAssertNotEqual(
+            ClaudeAuthLocations.scopedKeychainService(configDir: "/a/home"),
+            ClaudeAuthLocations.scopedKeychainService(configDir: "/a/home/")
+        )
+        let decomposed = "/Users/Gu\u{0308}l/.claude"
+        let composed = "/Users/G\u{00FC}l/.claude"
+        XCTAssertEqual(
+            ClaudeAuthLocations.scopedKeychainService(configDir: decomposed),
+            ClaudeAuthLocations.scopedKeychainService(configDir: composed),
+            "Claude Code özeti NFC yazımdan alır"
+        )
+    }
+
+    func testCredentialsFileFollowsTheConfigDirectory() {
+        let home = URL(fileURLWithPath: "/Users/dev")
+        XCTAssertEqual(ClaudeAuthLocations.credentialsFile(configDir: nil, userHome: home).path,
+                       "/Users/dev/.claude/.credentials.json")
+        XCTAssertEqual(ClaudeAuthLocations.credentialsFile(configDir: "/p/home", userHome: home).path,
+                       "/p/home/.credentials.json")
+    }
+
+    func testCliVersionGateRequiresScopedKeychainSupport() {
+        XCTAssertEqual(ClaudeCLIVersion.parse("2.1.348 (Claude Code)"), ClaudeCLIVersion(major: 2, minor: 1, patch: 348))
+        XCTAssertTrue(ClaudeCLIVersion.parse("2.1.0")!.supportsScopedCredentials)
+        XCTAssertTrue(ClaudeCLIVersion.parse("3.0.1")!.supportsScopedCredentials)
+        XCTAssertFalse(ClaudeCLIVersion.parse("2.0.77 (Claude Code)")!.supportsScopedCredentials)
+        XCTAssertNil(ClaudeCLIVersion.parse("claude"))
     }
 }
 

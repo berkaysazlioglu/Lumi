@@ -31,7 +31,7 @@ struct ShellContextFixture {
 
     /// Terminal event stream'i tüketen store başlatılır: fixture gerçek
     /// `spawn` yolundan terminal üretebilsin diye (`apply` LumiState-internal).
-    static func make(repo: FakeRepoService = FakeRepoService(), git: FakeGitService = FakeGitService(), workspaces: FakeWorkspaceService = FakeWorkspaceService()) async -> ShellContextFixture {
+    static func make(repo: FakeRepoService = FakeRepoService(), git: FakeGitService = FakeGitService(), workspaces: FakeWorkspaceService = FakeWorkspaceService(), claudeAccounts: FakeClaudeAccountService = FakeClaudeAccountService()) async -> ShellContextFixture {
         let config = FakeConfigService()
         let recorder = ShellActionRecorder()
         let terminalService = FakeTerminalService()
@@ -75,7 +75,7 @@ struct ShellContextFixture {
             usage: [:],
             customModels: CustomModelStore(service: FakeCustomModelService(), ollama: ollama, toasts: toasts),
             deepSeekBalance: DeepSeekBalanceStore(service: FakeDeepSeekBalanceService()),
-            claudeAccounts: ClaudeAccountStore(service: FakeClaudeAccountService(), toasts: toasts),
+            claudeAccounts: ClaudeAccountStore(service: claudeAccounts, toasts: toasts),
             codexAccounts: CodexAccountStore(service: FakeCodexAccountService(), toasts: toasts),
             terminalLinks: TerminalLinkActionStore(
                 terminals: shared.terminals, repos: repos, workspaces: ProjectWorkspaceStore(service: workspaces, config: config, repos: repos, toasts: toasts)

@@ -57,6 +57,21 @@ public protocol TerminalSessionControlling: AnyObject, Sendable {
     /// Karar 142: açık Claude modlarının klasörleri; sonraki spawn'ların
     /// `CLAUDE_CODE_PLUGIN_DIRS`'ine yazılır. Boş = değişken yazılmaz.
     func setClaudePluginDirectories(_ paths: [String])
+    /// Karar 190: sonraki spawn'ların Claude hesabı — `CLAUDE_CONFIG_DIR`
+    /// olarak her terminale (Claude, Codex, düz shell) yazılır. `nil` =
+    /// System default. Spawn başına ortamdaki `CLAUDE_CONFIG_DIR` bunu ezer
+    /// (boş dize = System default, bkz. `ClaudeConfigDirectoryEnvironment`).
+    /// Çalışan terminaller etkilenmez.
+    func setClaudeConfigDirectory(_ path: String?)
+    /// Karar 191: terminaldeki claude'u durdurur (shell ön plana dönene kadar
+    /// Ctrl+C) ve verilen hesabın ortamıyla yeniden başlatır: `continuesSession`
+    /// → aynı konuşma (`--resume <id>`), değilse yeni bir oturum (Lumi'nin
+    /// ürettiği `--session-id`, `.claudeSessionIDChanged`). Korunan bayraklar
+    /// iki yolda da geçer. Başarıda terminalin hesabı `claudeConfigDirectory`
+    /// olur (`.claudeAccountChanged`, `nil` = System default). Terminal
+    /// değiştirilebilir değilse ya da claude süresinde çıkmazsa fırlatır;
+    /// hesap ve oturum kimliği değişmez.
+    func restartClaude(id: TerminalID, claudeConfigDirectory: String?, continuesSession: Bool) async throws
     /// Karar 45: sunucudan gelen hook olayını ilgili oturumun durum
     /// makinesine iletir. Tanınmayan terminal kimliği sessizce düşer (kapanmış
     /// terminalin geç gelen hook'u).

@@ -103,4 +103,24 @@ final class ResumeSessionPersistenceTests: XCTestCase {
         let reloaded = await makeService().uiState()
         XCTAssertTrue(reloaded.resumeSessions.isEmpty)
     }
+
+    // MARK: - Karar 190
+
+    /// Konuşmanın hesabı additive anahtarla taşınır: boş dize System default,
+    /// yol yönetilen hesap, anahtarın yokluğu eski kayıt.
+    func testClaudeAccountDirectoryRoundTripsAndLegacyRecordsHaveNone() async throws {
+        let service = makeService()
+        let entries = [
+            ResumeSession(repoPath: "/repo/a", sessionID: "s-1", claudeConfigDir: ""),
+            ResumeSession(repoPath: "/repo/b", sessionID: "s-2", claudeConfigDir: "/Users/dev/.lumi/claude-accounts/x/home"),
+            ResumeSession(repoPath: "/repo/c", sessionID: "s-3"),
+        ]
+        await service.updateUIState { $0.resumeSessions = entries }
+        await service.flushPendingWrites()
+
+        let reloaded = await makeService().uiState()
+        XCTAssertEqual(reloaded.resumeSessions, entries)
+        let raw = try readJSONDict(paths.uiStateFile)["resumeSessions"] as? [[String: Any]]
+        XCTAssertNil(raw?[2]["claudeConfigDir"], "alan yokken anahtar yazılmaz (eski kayıt bayt bayt aynı)")
+    }
 }

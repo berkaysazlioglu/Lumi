@@ -71,16 +71,50 @@ public struct DeleteAgentSessionDialogState: Equatable, Sendable {
     }
 }
 
-/// Claude hesabı silme onayının sunum verisi (karar 56).
+/// Claude hesabı silme onayının sunum verisi (karar 56, karar 190).
 public struct RemoveClaudeAccountDialogState: Equatable, Sendable {
     public let account: ClaudeAccount
-    /// Silinecek hesap o an aktif mi (yüzey sistem varsayılanına döner).
+    /// Silinecek hesap yeni terminallerin hesabı mı (seçim System default'a döner).
     public let isActive: Bool
+    /// Bu hesapla şu an çalışan terminal sayısı — onay bunu söyler.
+    public let runningTerminalCount: Int
 
-    public init(account: ClaudeAccount, isActive: Bool) {
+    public init(account: ClaudeAccount, isActive: Bool, runningTerminalCount: Int = 0) {
         self.account = account
         self.isActive = isActive
+        self.runningTerminalCount = runningTerminalCount
     }
+}
+
+/// Karar 191 (+ eki): terminalin Claude hesabını değiştirme dialogu — her
+/// geçişte sorulur: aynı konuşmaya devam mı, yeni oturum mu.
+public struct SwitchTerminalAccountDialogState: Equatable, Sendable {
+    public let terminalID: TerminalID
+    public let terminalTitle: String
+    public let target: ClaudeAccountSelection
+    public let targetLabel: String
+    /// Devam edilecek konuşma var mı (oturum kimliği biliniyor).
+    public let canContinue: Bool
+    /// Task'e bağlı terminal — yeni oturum task bağlamını koparacağı için sunulmaz.
+    public let isTaskBound: Bool
+    /// Turn sürüyor ya da karar bekliyor — geçiş onu durdurur.
+    public let isBusy: Bool
+
+    public init(
+        terminalID: TerminalID, terminalTitle: String, target: ClaudeAccountSelection, targetLabel: String,
+        canContinue: Bool = true, isTaskBound: Bool = false, isBusy: Bool = false
+    ) {
+        self.terminalID = terminalID
+        self.terminalTitle = terminalTitle
+        self.target = target
+        self.targetLabel = targetLabel
+        self.canContinue = canContinue
+        self.isTaskBound = isTaskBound
+        self.isBusy = isBusy
+    }
+
+    /// `New Session` sunulur mu (task'e bağlı ve devam edilebilir terminalde hayır).
+    public var offersNewSession: Bool { !(isTaskBound && canContinue) }
 }
 
 public struct RemoveCodexAccountDialogState: Equatable, Sendable {
@@ -193,6 +227,7 @@ public enum ActiveDialog: Equatable, Sendable {
     case closeProjectSessions(CloseProjectSessionsDialogState)
     case deleteAgentSession(DeleteAgentSessionDialogState)
     case removeClaudeAccount(RemoveClaudeAccountDialogState)
+    case switchTerminalAccount(SwitchTerminalAccountDialogState)
     case removeCodexAccount(RemoveCodexAccountDialogState)
     case quit(terminalCount: Int)
     /// Karar 118: `Restart to Update` onayı.
@@ -227,7 +262,7 @@ public enum ActiveDialog: Equatable, Sendable {
         case .repoSelector, .sidebarProjectSelector, .createWorkspace, .quickCommands, .favoriteFiles, .projectAppearance, .settings,
              .onboarding, .closeTab,
              .deleteWorkspace, .closeProjectSessions, .deleteAgentSession, .removeClaudeAccount, .removeCodexAccount,
-             .quit, .installUpdate, .removeProjectPath, .regenerateMobileToken: true
+             .switchTerminalAccount, .quit, .installUpdate, .removeProjectPath, .regenerateMobileToken: true
         }
     }
 }
@@ -276,6 +311,11 @@ public final class DialogRouter {
 
     public var deleteAgentSessionDialog: DeleteAgentSessionDialogState? {
         guard case .deleteAgentSession(let state) = active else { return nil }
+        return state
+    }
+
+    public var switchTerminalAccountDialog: SwitchTerminalAccountDialogState? {
+        guard case .switchTerminalAccount(let state) = active else { return nil }
         return state
     }
 

@@ -15,7 +15,10 @@ public extension OverlayID {
     static let focusModeBar = OverlayID("focusModeBar")
     static let fileViewer = OverlayID("fileViewer")
     static let settings = OverlayID("settings")
+    /// Karar 188: uygulama içi toast'lar sağ üstte, top bar'ın altında.
     static let toasts = OverlayID("toasts")
+    /// Karar 118/188: `Update Ready` kartı sağ altta, toast'lardan ayrı.
+    static let appUpdateCard = OverlayID("appUpdateCard")
     static let closeTabDialog = OverlayID("closeTabDialog")
     static let quitDialog = OverlayID("quitDialog")
     /// Karar 55: repo tab şeridi kalkınca repo seçici popover olmaktan çıkıp
@@ -40,6 +43,8 @@ public extension OverlayID {
     /// Karar 56: Claude hesabı silme onayı (geri alınamaz).
     static let removeClaudeAccountDialog = OverlayID("removeClaudeAccountDialog")
     static let removeCodexAccountDialog = OverlayID("removeCodexAccountDialog")
+    /// Karar 191: çalışan terminalin Claude hesabını değiştirme onayı.
+    static let switchTerminalAccountDialog = OverlayID("switchTerminalAccountDialog")
     /// Karar 57: terminalde tıklanan link/path için eylem popover'ı.
     static let terminalLinkActions = OverlayID("terminalLinkActions")
     /// Karar 118: `Restart to Update` onayı (Cancel / Install on Quit / Restart Now).

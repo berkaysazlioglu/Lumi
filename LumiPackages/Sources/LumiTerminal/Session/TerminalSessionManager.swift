@@ -38,6 +38,8 @@ public final class TerminalSessionManager: TerminalServicing {
     /// Karar 142: açık Claude modlarının klasörleri; sonraki spawn'ların
     /// `CLAUDE_CODE_PLUGIN_DIRS`'ine yazılır (çalışan claude etkilenmez).
     private var claudePluginDirectories: [String] = []
+    /// Karar 190: sonraki spawn'ların Claude hesabı (`nil` = System default).
+    private var claudeConfigDirectory: String?
     /// Terminal alt sisteminin tek uygulama-seviyesi NSEvent monitörü (refactor 4.7):
     /// klavye eşlemesi, kart odağı, tekerlek/hover. Enjekte edilir ki testler gerçek
     /// bir global monitör kurmadan (ya da kurulumu doğrulayarak) koşabilsin.
@@ -114,6 +116,12 @@ public final class TerminalSessionManager: TerminalServicing {
         let provider = AgentProvider.detect(launchCommand: prepared.command)
         var effectiveEnvironment = provider.flatMap { launchEnvironments[$0] } ?? [:]
         effectiveEnvironment.merge(environment) { _, override in override }
+        // Karar 190: hesap spawn anında sabitlenir; spawn başına değer (resume)
+        // seçimi ezer, boş dize System default'tur.
+        let claudeDirectory = Self.resolvedClaudeConfigDirectory(
+            override: effectiveEnvironment.removeValue(forKey: ClaudeConfigDirectoryEnvironment.variable),
+            selected: claudeConfigDirectory
+        )
         let codexSessionID = provider == .codex
             ? CodexSessionCommand.resumedSessionID(from: prepared.command) : nil
         let session = try TerminalSession(
@@ -124,6 +132,8 @@ public final class TerminalSessionManager: TerminalServicing {
             adoptsClaudeSession: ClaudeSessionCommand.allowsAdoptingSession(launchCommand: prepared.command),
             codexSessionID: codexSessionID,
             codexHome: provider == .codex ? effectiveEnvironment["CODEX_HOME"] : nil,
+            claudeConfigDirectory: claudeDirectory,
+            launchedClaudeDirectly: Self.launchesClaudeDirectly(prepared.command),
             provider: provider,
             environment: effectiveEnvironment,
             hookEndpoint: hookEndpoint,
@@ -192,6 +202,57 @@ public final class TerminalSessionManager: TerminalServicing {
 
     public func setLaunchEnvironment(_ environment: [String: String], for provider: AgentProvider) {
         launchEnvironments[provider] = environment
+    }
+
+    public func setClaudeConfigDirectory(_ path: String?) {
+        Self.logger.log("claude account \(path == nil ? "system default" : "managed", privacy: .public)")
+        claudeConfigDirectory = path
+    }
+
+    /// Karar 191: kartın hesabı değiştirilebilsin diye — yalnız `claude …` ile
+    /// başlayan komut (sarmalanmış `source … && claude` özel model launch'ı değil).
+    nonisolated static func launchesClaudeDirectly(_ command: String?) -> Bool {
+        command?.split(whereSeparator: \.isWhitespace).first.map(String.init) == AgentProvider.claude.launchCommand
+    }
+
+    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?, continuesSession: Bool) async throws {
+        guard let session = session(for: id) else { throw LumiError.terminalNotFound(id) }
+        guard session.meta.canSwitchClaudeAccount else {
+            throw LumiError.claudeAccountFailed(
+                operation: "switch", detail: "this terminal's Claude was not started by Lumi"
+            )
+        }
+        let userDirectory = ClaudeConfigDirectoryEnvironment.userConfigDirectory(in: ProcessInfo.processInfo.environment)
+        let arguments = session.meta.claudeLaunchArguments ?? []
+        let resumable = continuesSession ? session.meta.claudeSessionID : nil
+        let newSessionID = resumable == nil ? UUID().uuidString.lowercased() : nil
+        let command = if let newSessionID {
+            ClaudeAccountSwitchCommand.newSession(
+                configDirectory: claudeConfigDirectory, userConfigDirectory: userDirectory,
+                sessionID: newSessionID, arguments: arguments
+            )
+        } else {
+            ClaudeAccountSwitchCommand.make(
+                configDirectory: claudeConfigDirectory, userConfigDirectory: userDirectory,
+                sessionID: resumable, arguments: arguments
+            )
+        }
+        Self.logger.log("restart claude \(LumiLog.short(id), privacy: .public) new=\(newSessionID != nil)")
+        guard await session.restartClaude(
+            command: command, claudeConfigDirectory: claudeConfigDirectory, newSessionID: newSessionID
+        ) else {
+            throw LumiError.claudeAccountFailed(
+                operation: "switch", detail: "Claude did not exit in time; the terminal keeps its current account"
+            )
+        }
+        if let newSessionID { broadcaster.send(.claudeSessionIDChanged(id, newSessionID)) }
+        broadcaster.send(.claudeAccountChanged(id, claudeConfigDirectory))
+    }
+
+    /// Spawn başına değer seçimi ezer; boş dize System default demektir.
+    nonisolated static func resolvedClaudeConfigDirectory(override: String?, selected: String?) -> String? {
+        guard let override else { return selected }
+        return override.isEmpty ? nil : override
     }
 
     public func setClaudePluginDirectories(_ paths: [String]) {

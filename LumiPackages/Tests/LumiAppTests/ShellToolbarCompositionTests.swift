@@ -87,6 +87,38 @@ final class ShellToolbarCompositionTests: XCTestCase {
         XCTAssertFalse(ids(.statusTrailing).contains(.appUpdate), "hazır güncelleme yokken segment yok")
     }
 
+    /// Karar 188: toast'lar sağ üstte, `Update Ready` kartı (karar 118) ayrı
+    /// overlay'de sağ altta. Her biri yalnız kendi içeriği varken sunulur —
+    /// boş bir yığın tıklamaları yutmaz, kart toast'larla birlikte doğmaz.
+    func testToastsSitTopTrailingAndUpdateCardStaysBottomTrailing() {
+        let toasts = registries.overlays.all.first { $0.id == .toasts }
+        let card = registries.overlays.all.first { $0.id == .appUpdateCard }
+        XCTAssertEqual(toasts?.alignment, .topTrailing)
+        XCTAssertEqual(card?.alignment, .bottomTrailing)
+        XCTAssertEqual(toasts?.layer, .standard, "toast'lar onay dialoglarının altında kalır")
+        XCTAssertEqual(card?.layer, .standard)
+
+        XCTAssertFalse(toasts?.isPresented(fixture.context) ?? true)
+        XCTAssertFalse(card?.isPresented(fixture.context) ?? true)
+
+        fixture.context.toasts.show(.info, title: "Saved")
+        XCTAssertTrue(toasts?.isPresented(fixture.context) ?? false)
+        XCTAssertFalse(card?.isPresented(fixture.context) ?? true, "toast güncelleme kartını sunmaz")
+    }
+
+    /// Karar 188: iki overlay de Settings'ten sonra kaydedilir — toast'lar ve
+    /// kart Settings'in üstünde çizilmeye devam eder (bugünkü z-sırası).
+    func testToastAndUpdateCardOverlaysAreRegisteredAfterSettings() {
+        let order = registries.overlays.all.map(\.id)
+        guard let settings = order.firstIndex(of: .settings),
+              let toasts = order.firstIndex(of: .toasts),
+              let card = order.firstIndex(of: .appUpdateCard) else {
+            return XCTFail("settings / toasts / appUpdateCard overlay'leri kayıtlı değil")
+        }
+        XCTAssertLessThan(settings, toasts)
+        XCTAssertLessThan(toasts, card)
+    }
+
     /// Karar 73: kenar hover'ı overlay'i AÇIK BİR REPO İSTEMEZ. Sabit paneller
     /// de istemiyor; eski `activeRepoPath != nil` kapısı Tasks/Remote
     /// route'unda ve hiç proje seçili değilken auto-reveal'ı sessizce

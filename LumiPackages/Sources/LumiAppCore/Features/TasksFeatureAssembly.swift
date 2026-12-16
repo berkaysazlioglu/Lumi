@@ -42,7 +42,7 @@ final class TasksFeatureAssembly: FeatureAssembly, ShellContributing {
                     project: project, name: TaskAgentStartError.workspaceName(for: branch), branch: branch
                 ).path
             },
-            trust: { ClaudeWorkspaceTrust().markTrusted(repoPath: $0) }
+            trust: { [paths = services.paths] in ClaudeWorkspaceTrust.live(paths: paths).markTrusted(repoPath: $0) }
         )
         tasks = TasksStore(
             factory: services.taskProviders,

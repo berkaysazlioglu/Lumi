@@ -294,6 +294,8 @@ struct AgentRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
                 .overlay(alignment: .leading) { attentionBar }
                 .contentShape(Rectangle())
+                // Karar 190: satırın tooltip'i terminalin Claude hesabını söyler.
+                .terminalAccountHelp(agent.meta.claudeConfigDir, store: shell.claudeAccounts)
             }
             .buttonStyle(.plain)
         }
@@ -313,10 +315,18 @@ struct AgentRow: View {
         [.action("Focus Session", icon: "scope", action: onSelect)]
             // Karar 135
             + CustomViewMenuItems.items(for: agent.meta.id, shell: shell, dismiss: { showsMenu = false })
+            + accountMenuItems
             + [
                 .divider,
                 .action("Close Session", icon: "xmark", isDestructive: true) { shell.terminals.close(agent.meta.id) },
             ]
+    }
+
+    /// Karar 191: terminalin Claude hesabını değiştiren alt menü.
+    private var accountMenuItems: [PopoverMenu.Item] {
+        guard shell.claudeAccounts.canSwitchAccount(of: agent.meta) else { return [] }
+        let items = TerminalAccountMenu.items(for: agent.meta, shell: shell, dismiss: { showsMenu = false })
+        return [.submenu("Claude Account", icon: "person.crop.circle", items: items)]
     }
 
     /// Karar 135: ajan bir ya da daha çok Custom View'ın üyesiyse soluk view

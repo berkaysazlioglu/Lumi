@@ -82,6 +82,8 @@ final class TerminalSession {
         adoptsClaudeSession: Bool = true,
         codexSessionID: String? = nil,
         codexHome: String? = nil,
+        claudeConfigDirectory: String? = nil,
+        launchedClaudeDirectly: Bool = false,
         provider: AgentProvider? = nil,
         environment: [String: String] = [:],
         hookEndpoint: AgentHookEndpoint? = nil,
@@ -104,6 +106,8 @@ final class TerminalSession {
             claudeSessionID: claudeSessionID,
             codexSessionID: codexSessionID,
             codexHome: codexHome,
+            claudeConfigDir: claudeConfigDirectory,
+            launchedClaudeDirectly: launchedClaudeDirectly,
             provider: provider
         )
 
@@ -117,7 +121,8 @@ final class TerminalSession {
             cwd: repoPath,
             env: TerminalEnvironment.childEnvironment(
                 overrides: environment, hookEndpoint: hookEndpoint, terminalID: id,
-                claudePluginDirectories: claudePluginDirectories
+                claudePluginDirectories: claudePluginDirectories,
+                claudeConfigDirectory: claudeConfigDirectory
             ),
             cols: Self.initialCols,
             rows: Self.initialRows,
@@ -305,13 +310,50 @@ final class TerminalSession {
         write(Data(text.utf8))
     }
 
+    // MARK: - Karar 191: Claude'u başka hesapla yeniden başlat
+
+    /// Shell ön plana dönene (claude çıkana) kadar Ctrl+C gönderir, sonra
+    /// `command`'ı yazar ve terminalin hesabını günceller. Claude süresinde
+    /// çıkmazsa hiçbir şey yazmadan `false` döner — terminal eski hesabıyla
+    /// sürer. Claude Code boş girdide iki Ctrl+C ile çıkar; çalışırken ilki
+    /// turn'ü keser (UI bu yüzden onay ister).
+    func restartClaude(
+        command: String,
+        claudeConfigDirectory: String?,
+        newSessionID: String? = nil,
+        timeout: Duration = .seconds(8),
+        pollInterval: Duration = .milliseconds(300)
+    ) async -> Bool {
+        guard !isTerminated, let shell = pty.processID else { return false }
+        let deadline = ContinuousClock.now + timeout
+        while await foregroundProcessGroup() != shell {
+            guard ContinuousClock.now < deadline, !isTerminated else { return false }
+            write("\u{3}")
+            try? await Task.sleep(for: pollInterval)
+        }
+        meta.claudeConfigDir = claudeConfigDirectory
+        if let newSessionID {
+            // Karar 191 eki: yeni oturum — kimlik spawn'daki gibi Lumi'nindir.
+            meta.claudeSessionID = newSessionID
+        }
+        write(command + "\r")
+        return true
+    }
+
+    /// `tcgetpgrp` PTY'nin io queue'sunda okunur.
+    private func foregroundProcessGroup() async -> Int32? {
+        await withCheckedContinuation { continuation in
+            ioQueue.async { [pty] in continuation.resume(returning: pty.foregroundProcessGroup) }
+        }
+    }
+
     /// Karar 45: hook sunucusundan gelen olay, diğer tüm durum sinyalleriyle
     /// aynı serial io queue'da uygulanır — OSC ve hook birbirini yarıştırmaz.
     func applyHookEvent(_ event: AgentHookEvent) {
         guard !isTerminated else { return }
         ioQueue.async { [weak self, pipeline, claudeArguments] in
-            pipeline.processHookEvent(event)
-            guard event.isLead, let sessionID = event.sessionID else { return }
+            // Karar 189: Codex'in geçici thread'lerinin olayları düşer, kimliği de değiştirmez.
+            guard pipeline.processHookEvent(event), event.isLead, let sessionID = event.sessionID else { return }
             switch event.provider {
             case .codex: hopToMain { self?.applyCodexSessionID(sessionID) }
             case .claude:

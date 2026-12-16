@@ -144,6 +144,40 @@ final class CodexHookSettingsTests: XCTestCase {
         XCTAssertEqual(second.groupIndex, first.groupIndex)
     }
 
+    /// Karar 189: `Interrupt` kurulur; Codex'in olay sınırı yüzünden zaman aşımı 3 sn.
+    func testInterruptIsInstalledWithCodexTimeoutCap() {
+        let applied = CodexHookSettings.applyManaged(to: [:], command: command)
+        let interrupt = groups(applied.root, "Interrupt").first?["hooks"] as? [[String: Any]]
+        XCTAssertEqual(interrupt?.first?["timeout"] as? Int, 3)
+        XCTAssertEqual(groups(applied.root, "Stop").first.flatMap { ($0["hooks"] as? [[String: Any]])?.first?["timeout"] as? Int }, 10)
+        XCTAssertEqual(CodexHookSettings.timeout(for: "Interrupt"), 3)
+        XCTAssertEqual(CodexHookSettings.timeout(for: "SessionEnd"), 3)
+        XCTAssertEqual(CodexHookSettings.timeout(for: "Stop"), 10)
+    }
+
+    func testInterruptTrustEntryHashesItsOwnTimeout() {
+        let applied = CodexHookSettings.applyManaged(to: [:], command: command)
+        let entries = CodexHookSettings.trustEntries(hooksPath: "/h/hooks.json", command: command, groupIndex: applied.groupIndex)
+        let interrupt = entries.first { $0.key == "/h/hooks.json:interrupt:0:0" }
+        XCTAssertEqual(interrupt?.hash, CodexHookTrust.trustedHash(label: "interrupt", command: command, timeoutSeconds: 3))
+        XCTAssertEqual(entries.count, CodexHookSettings.events.count)
+        XCTAssertTrue(CodexHookSettings.ownedHashes(command: command).isSuperset(of: Set(entries.map(\.hash))))
+    }
+
+    /// Eski kurulum (Interrupt'sız) yükseltilince yalnız Interrupt eklenir; diğer gruplar yerinde kalır.
+    func testUpgradeAddsOnlyInterrupt() {
+        var legacy: [String: Any] = [:]
+        for event in CodexHookSettings.events where event != "Interrupt" {
+            legacy[event] = [["hooks": [["type": "command", "command": command, "timeout": 10]]]]
+        }
+        let applied = CodexHookSettings.applyManaged(to: ["hooks": legacy], command: command)
+        XCTAssertTrue(applied.changed)
+        for event in CodexHookSettings.events where event != "Interrupt" {
+            XCTAssertEqual(groups(applied.root, event).count, 1, event)
+        }
+        XCTAssertEqual(groups(applied.root, "Interrupt").count, 1)
+    }
+
     func testRemoveManagedKeepsForeignGroups() {
         let applied = CodexHookSettings.applyManaged(to: ["hooks": ["Stop": [["hooks": [["type": "command", "command": "echo x"]]]]]], command: command)
         let (removed, changed) = CodexHookSettings.removeManaged(from: applied.root)
