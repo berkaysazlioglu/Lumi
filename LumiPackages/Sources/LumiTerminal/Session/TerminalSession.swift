@@ -82,6 +82,7 @@ final class TerminalSession {
         adoptsClaudeSession: Bool = true,
         codexSessionID: String? = nil,
         codexHome: String? = nil,
+        claudeConfigDirectory: String? = nil,
         provider: AgentProvider? = nil,
         environment: [String: String] = [:],
         hookEndpoint: AgentHookEndpoint? = nil,
@@ -104,6 +105,7 @@ final class TerminalSession {
             claudeSessionID: claudeSessionID,
             codexSessionID: codexSessionID,
             codexHome: codexHome,
+            claudeConfigDir: claudeConfigDirectory,
             provider: provider
         )
 
@@ -117,7 +119,8 @@ final class TerminalSession {
             cwd: repoPath,
             env: TerminalEnvironment.childEnvironment(
                 overrides: environment, hookEndpoint: hookEndpoint, terminalID: id,
-                claudePluginDirectories: claudePluginDirectories
+                claudePluginDirectories: claudePluginDirectories,
+                claudeConfigDirectory: claudeConfigDirectory
             ),
             cols: Self.initialCols,
             rows: Self.initialRows,

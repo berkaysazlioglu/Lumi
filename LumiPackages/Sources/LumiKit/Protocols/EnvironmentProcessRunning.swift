@@ -17,6 +17,17 @@ public protocol EnvironmentProcessRunning: Sendable {
         options: ProcessLaunchOptions,
         timeout: TimeInterval
     ) async -> ProcessOutput?
+
+    /// Karar 190: çalışma dizini + stdin'li çağrı — Lumi'nin kendi `claude -p`
+    /// çağrıları seçili hesabın `CLAUDE_CONFIG_DIR`'iyle bu yoldan koşar.
+    func run(
+        _ executable: String,
+        arguments: [String],
+        currentDirectory: String?,
+        standardInput: Data?,
+        environment: [String: String],
+        timeout: TimeInterval
+    ) async -> ProcessOutput?
 }
 
 extension EnvironmentProcessRunning {

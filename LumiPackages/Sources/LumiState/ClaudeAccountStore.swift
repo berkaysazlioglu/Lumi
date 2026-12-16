@@ -2,12 +2,11 @@ import Foundation
 import LumiKit
 import Observation
 
-/// Claude hesapları + aktif seçim (karar 56).
+/// Claude hesapları + yeni terminallerin hesap seçimi (karar 190).
 ///
 /// Servis tek gerçek kaynaktır: her eylem güncel snapshot'ı döndürür, store
-/// onu yansıtır. Aynı anda tek bir eylem koşar (`activity`) — iç içe iki
-/// switch yüzeye yarım kimlik bilgisi yazardı; UI de hangi satırın meşgul
-/// olduğunu bu değerden okur.
+/// onu yansıtır. Aynı anda tek bir eylem koşar (`activity`) — iki login aynı
+/// anda koşamaz; UI hangi satırın meşgul olduğunu bu değerden okur.
 @Observable
 @MainActor
 public final class ClaudeAccountStore {
@@ -20,9 +19,7 @@ public final class ClaudeAccountStore {
         case switching(to: ClaudeAccountSelection)
     }
 
-    public private(set) var accounts: [ClaudeAccount] = []
-    public private(set) var selection: ClaudeAccountSelection = .systemDefault
-    public private(set) var systemDefaultEmail: String?
+    public private(set) var snapshot: ClaudeAccountsSnapshot = .empty
     public private(set) var activity: Activity = .idle
 
     /// Kullanıcı süren login'i iptal etti; akışın hatası toast olmaz.
@@ -32,29 +29,41 @@ public final class ClaudeAccountStore {
     /// Hesap değişince kullanım göstergesi başka bir hesabı gösterir —
     /// enjekte edilir, çünkü store `UsageStore`'u tanımak zorunda değil.
     @ObservationIgnored private let onAccountSwitched: @MainActor () -> Void
+    /// Yeni terminallerin `CLAUDE_CONFIG_DIR`'i değişti (`nil` = System default).
+    @ObservationIgnored private let onLaunchDirectoryChanged: @MainActor (String?) -> Void
+    @ObservationIgnored private var appliedLaunchDirectory: String??
 
     public init(
         service: any ClaudeAccountServicing,
         toasts: ToastStore,
-        onAccountSwitched: @escaping @MainActor () -> Void = {}
+        onAccountSwitched: @escaping @MainActor () -> Void = {},
+        onLaunchDirectoryChanged: @escaping @MainActor (String?) -> Void = { _ in }
     ) {
         self.service = service
         self.toasts = toasts
         self.onAccountSwitched = onAccountSwitched
+        self.onLaunchDirectoryChanged = onLaunchDirectoryChanged
     }
 
     // MARK: - Türevler
 
+    public var accounts: [ClaudeAccount] { snapshot.accounts }
+    public var selection: ClaudeAccountSelection { snapshot.selection }
+    public var systemDefaultEmail: String? { snapshot.systemDefaultEmail }
+    public var cliIssue: String? { snapshot.cliIssue }
     public var isBusy: Bool { activity != .idle }
+    public var activeAccount: ClaudeAccount? { snapshot.activeAccount }
 
-    public var activeAccount: ClaudeAccount? {
-        selection.accountID.flatMap { id in accounts.first { $0.id == id } }
+    public func status(of account: ClaudeAccount) -> ClaudeAccountStatus {
+        snapshot.status(of: account.id)
     }
 
-    /// Topbar/popover etiketi: aktif hesabın e-postası; sistem varsayılanında
-    /// Mac'teki login'in e-postası, o da okunamazsa "System default".
+    /// Topbar/popover etiketi: seçili hesabın e-postası (yeniden oturum açması
+    /// gerekiyorsa bunu da söyler); System default'ta Mac'teki login'in
+    /// e-postası, o da okunamazsa "System default".
     public var activeLabel: String {
-        activeAccount?.email ?? systemDefaultEmail ?? Self.systemDefaultLabel
+        guard let account = activeAccount else { return systemDefaultEmail ?? Self.systemDefaultLabel }
+        return snapshot.status(of: account.id) == .needsReauthentication ? "\(account.email) (sign in again)" : account.email
     }
 
     public static let systemDefaultLabel = "System default"
@@ -67,6 +76,43 @@ public final class ClaudeAccountStore {
     /// doğrulama aynı akıştır — ikisinde de iptal sunulur.
     public var isSigningIn: Bool { activity == .adding || isReauthenticating }
 
+    /// Yeni terminallerin hesabı: seçili hesabın home'u. Hesap yeniden oturum
+    /// açmak zorunda olsa da o home verilir — System default'a sessizce düşmek
+    /// iki hesabı karıştırmak olurdu (o terminalde Claude login ister).
+    public var launchDirectory: String? {
+        selection.accountID.flatMap { snapshot.configDirectories[$0] }
+    }
+
+    // MARK: - Terminal hesabı (karar 190 "karışmama görünür olsun")
+
+    /// Hesap ayrımı görünür mü: en az bir yönetilen hesap varken (System
+    /// default + ≥1 hesap). Tek hesapta hiçbir şey değişmez.
+    public var showsTerminalAccounts: Bool { !accounts.isEmpty }
+
+    public func account(forConfigDirectory directory: String?) -> ClaudeAccount? {
+        snapshot.account(forConfigDirectory: directory)
+    }
+
+    /// Terminalin hesabının etiketi (tooltip): e-posta, System default'ta
+    /// Mac login'inin e-postası. Hesap ayrımı görünmüyorsa `nil`.
+    public func terminalAccountLabel(configDirectory: String?) -> String? {
+        guard showsTerminalAccounts else { return nil }
+        if let account = account(forConfigDirectory: configDirectory) { return account.email }
+        guard configDirectory == nil else { return "Removed account" }
+        return systemDefaultEmail.map { "\($0) (System default)" } ?? Self.systemDefaultLabel
+    }
+
+    /// Terminal, yeni terminallerin hesabından FARKLI bir hesapla mı çalışıyor?
+    public func isTerminalAccountDifferent(configDirectory: String?) -> Bool {
+        showsTerminalAccounts && configDirectory != launchDirectory
+    }
+
+    /// Bu hesapla çalışan terminal sayısı (silme onayı söylesin diye).
+    public func runningTerminalCount(of account: ClaudeAccount, in terminals: [TerminalMeta]) -> Int {
+        guard let directory = snapshot.configDirectories[account.id] else { return 0 }
+        return terminals.filter { $0.claudeConfigDir == directory }.count
+    }
+
     // MARK: - Eylemler
 
     public func load() async {
@@ -74,12 +120,16 @@ public final class ClaudeAccountStore {
     }
 
     public func addAccount() async {
-        await run(.adding) { [service] in try await service.addAccount() }
+        let succeeded = await run(.adding) { [service] in try await service.addAccount() }
+        guard succeeded, let account = accounts.last else { return }
+        toasts.show(
+            .success, title: "Account added",
+            message: "\(account.email) is ready. Select it to use it for new Claude terminals."
+        )
     }
 
     /// Süren login'i iptal eder (tarayıcı açıldı ama kullanıcı vazgeçti).
-    /// İptalin doğurduğu "sign-in was cancelled" hatası toast olmaz —
-    /// kullanıcı vazgeçtiğini zaten biliyor.
+    /// İptalin doğurduğu "sign-in was cancelled" hatası toast olmaz.
     public func cancelPendingLogin() async {
         guard isSigningIn else { return }
         isCancellingLogin = true
@@ -92,8 +142,7 @@ public final class ClaudeAccountStore {
         }
         guard succeeded else { return }
         toasts.show(.success, title: "Signed in again", message: "\(account.email) has fresh credentials.")
-        // Etkin hesabın kimlik bilgisi değişti: kullanım göstergesi eski
-        // token'ın hatasını bir sonraki otomatik yenilemeye kadar taşımasın.
+        // Seçili hesabın kimlik bilgisi değişti: gösterge eski hatayı taşımasın.
         if selection == .account(account.id) { onAccountSwitched() }
     }
 
@@ -107,7 +156,7 @@ public final class ClaudeAccountStore {
             .info,
             title: "Account removed",
             message: wasActive
-                ? "\(account.email) was removed; Claude is back on your system login."
+                ? "\(account.email) was removed; new Claude terminals use your system login."
                 : "\(account.email) was removed."
         )
         if wasActive { onAccountSwitched() }
@@ -120,12 +169,11 @@ public final class ClaudeAccountStore {
         }
         guard succeeded else { return }
         onAccountSwitched()
-        toasts.show(
-            .success,
-            title: "Switched to \(activeLabel)",
-            message: "Restart running Claude terminals before continuing old conversations."
-        )
+        toasts.show(.success, title: "New Claude terminals: \(activeLabel)", message: ClaudeAccountStore.selectionNotice)
     }
+
+    /// Seçimin ne yaptığını tek cümleyle söyler (toast + UI).
+    public nonisolated static let selectionNotice = "Running terminals keep the account they started with."
 
     // MARK: - Ortak koridor
 
@@ -151,13 +199,17 @@ public final class ClaudeAccountStore {
             return true
         } catch {
             if !isCancellingLogin { _ = toasts.reporting { throw error } }
+            // Hata da durumu değiştirmiş olabilir (yarım kalan kurulum).
+            apply(await service.accounts())
             return false
         }
     }
 
     private func apply(_ snapshot: ClaudeAccountsSnapshot) {
-        accounts = snapshot.accounts
-        selection = snapshot.selection
-        systemDefaultEmail = snapshot.systemDefaultEmail
+        self.snapshot = snapshot
+        let directory = launchDirectory
+        guard appliedLaunchDirectory != .some(directory) else { return }
+        appliedLaunchDirectory = .some(directory)
+        onLaunchDirectoryChanged(directory)
     }
 }

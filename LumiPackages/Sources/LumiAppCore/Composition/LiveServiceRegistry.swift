@@ -100,8 +100,16 @@ final class LiveServiceRegistry: ServiceRegistry {
         worktrees = WorktreeDiscoveryService()
         git = GitService()
         plastic = PlasticService()
-        commitMessages = ClaudeCommitMessageService()
-        quickCommandGenerator = ClaudeQuickCommandService()
+        // Karar 190: hesap servisi önce kurulur — Lumi'nin kendi `claude -p`
+        // çağrıları seçili hesabın config dizininde koşar.
+        let claudeAccountService = ClaudeAccountService(config: configService, paths: paths)
+        claudeAccounts = claudeAccountService
+        let claudeRunner = ClaudeAccountProcessRunner(
+            configDirectory: { await claudeAccountService.selectedConfigDirectory() }
+        )
+        let claudeProfiles = ClaudeProfileLocations(paths: paths)
+        commitMessages = ClaudeCommitMessageService(runner: claudeRunner)
+        quickCommandGenerator = ClaudeQuickCommandService(runner: claudeRunner)
         quickCommandScripts = QuickCommandScriptService(directory: paths.quickCommandsDir)
         quickCommandLauncher = QuickCommandBackgroundLauncher()
         agentHistory = AgentHistoryService()
@@ -118,7 +126,6 @@ final class LiveServiceRegistry: ServiceRegistry {
         taskAgentTools = TaskAgentMCPServer(directory: paths.configDir.appendingPathComponent("tasks/mcp"))
         appReleases = GitHubReleaseService()
         appUpdateInstaller = AppUpdateInstaller(root: paths.configDir.appendingPathComponent("updates"))
-        claudeAccounts = ClaudeAccountService(config: configService, paths: paths)
         let codexAccountService = CodexAccountService(config: configService, paths: paths)
         codexAccounts = codexAccountService
         claudeMods = ClaudeModService(directory: paths.claudeModsDir)
@@ -133,7 +140,15 @@ final class LiveServiceRegistry: ServiceRegistry {
         // 1 dk'lık aralık (karar 55) TTL'e takılmaz; TTL yalnız art arda gelen
         // KENDİLİĞİNDEN okumaları (ilk yükleme) sınırlar.
         usageServices = [
-            .claude: Self.cached(ClaudeUsageService()),
+            // Karar 190: gösterge seçili hesabın home'unu okur; System default'ta
+            // kullanıcının kendi ortamı. CLI yedeği de o hesapla koşar.
+            .claude: Self.cached(ClaudeUsageService(
+                runner: claudeRunner,
+                configDirectory: {
+                    await claudeAccountService.selectedConfigDirectory()
+                        ?? claudeProfiles.userConfigDirectory
+                }
+            )),
             // Karar 55: Codex probe'u (süreç spawn'ı + RPC) asılabiliyordu;
             // 30 sn üst sınırı cache'in ALTINDA durur ki zaman aşımı
             // cache'lenmesin, bir sonraki yenileme yeniden denesin.
@@ -147,17 +162,17 @@ final class LiveServiceRegistry: ServiceRegistry {
         lidSleep = PMSetLidSleepControl()
         agentHooks = AgentHookServer()
         agentHookInstaller = AgentHookInstaller(paths: paths)
-        sessionStarter = SessionStarterService()
+        sessionStarter = SessionStarterService(runner: claudeRunner)
         // Stream-json chat lane (Faz 2): child env'inden claude-oturum kimliği
         // temizlenir (AgentChildEnvironment) — nested-oturum transcript hatası.
         chatSessions = ChatSessionService(environment: AgentChildEnvironment.cleaned())
         terminalTranscripts = TranscriptChatSource()
         promptLibrary = PromptLibraryFile(directory: paths.promptsDir)
         // Aynı actor iki yüzü taşır: tarama önbellekleri ve sohbet silme tek yerde.
-        let promptSourceService = ClaudePromptSourceService()
+        let promptSourceService = ClaudePromptSourceService(profileHomes: { claudeProfiles.preparedHomesOnDisk() })
         promptSource = promptSourceService
         promptChats = promptSourceService
-        promptTagger = ClaudePromptTagService()
+        promptTagger = ClaudePromptTagService(runner: claudeRunner)
         let manager = TerminalSessionManager()
         terminalManager = manager
         terminal = manager

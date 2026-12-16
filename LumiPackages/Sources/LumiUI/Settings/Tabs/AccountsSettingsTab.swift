@@ -2,8 +2,8 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Settings ▸ Accounts (karar 56): Claude hesaplarını ekle, yeniden doğrula,
-/// sil ve aralarında geçiş yap.
+/// Settings ▸ Accounts (karar 56, karar 190 ile): Claude hesaplarını ekle,
+/// yeniden doğrula, sil ve yeni terminallerin hesabını seç.
 ///
 /// Hesap eklemek ZORUNLU değildir — Lumi hiç hesap eklenmemişken kullanıcının
 /// kendi `~/.claude` oturumuyla ("System default") çalışır.
@@ -23,11 +23,12 @@ struct AccountsSettingsTab: SettingsTabContent {
         ) {
             SettingsSection(title: "Claude", icon: "person.crop.circle") {
                 InfoCard(
-                    "Optional. Each account's credentials stay in your macOS Keychain; switching "
-                        + "writes the selected account into the files the Claude Code CLI reads. "
-                        + ClaudeAccountText.restartNotice
+                    "Optional. Each account signs in inside its own folder and its login never leaves it; "
+                        + "your own Claude login is not touched. Settings, plugins and chat history are shared. "
+                        + ClaudeAccountText.selectionNotice
                 )
                 .padding(.bottom, Theme.Spacing.xxl)
+                cliWarning
                 environmentWarning
                 addRow
                     .padding(.bottom, Theme.Spacing.lg)
@@ -52,6 +53,15 @@ struct AccountsSettingsTab: SettingsTabContent {
                     + "applies to values exported from your shell profile, which Lumi cannot see."
             )
             .padding(.bottom, Theme.Spacing.lg)
+        }
+    }
+
+    /// Kurulu Claude Code hesap ayrımını desteklemiyorsa (karar 190).
+    @ViewBuilder
+    private var cliWarning: some View {
+        if let issue = store.cliIssue {
+            InfoCard(issue)
+                .padding(.bottom, Theme.Spacing.lg)
         }
     }
 
@@ -99,12 +109,15 @@ struct AccountsSettingsTab: SettingsTabContent {
     }
 
     private func row(for account: ClaudeAccount) -> some View {
-        ClaudeAccountRow(
+        let status = store.status(of: account)
+        return ClaudeAccountRow(
             title: account.email,
             subtitle: ClaudeAccountText.subtitle(for: account),
             isActive: store.isActive(.account(account.id)),
             isWorking: isWorking(account),
             isDisabled: store.isBusy,
+            statusText: ClaudeAccountText.statusText(status),
+            isSelectable: status == .ready,
             action: { Task { await store.select(.account(account.id)) } },
             trailing: {
                 HStack(spacing: Theme.Spacing.xs) {
@@ -116,7 +129,10 @@ struct AccountsSettingsTab: SettingsTabContent {
                         shell.dialogs.present(.removeClaudeAccount(
                             RemoveClaudeAccountDialogState(
                                 account: account,
-                                isActive: store.isActive(.account(account.id))
+                                isActive: store.isActive(.account(account.id)),
+                                runningTerminalCount: store.runningTerminalCount(
+                                    of: account, in: shell.terminals.terminals
+                                )
                             )
                         ))
                     }

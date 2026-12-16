@@ -67,8 +67,10 @@ struct AppComposition {
             services: registry,
             shared: shared,
             assemblies: [
+                // Hesap assembly'leri workspace restore'dan ÖNCE: resume edilen
+                // terminaller doğru hesapla doğsun (karar 80 / 190).
                 agentHooks, claudeMods, terminal, notifications, sessionSchedule, usage, repo, codexAccounts,
-                workspaceBoot, statusBar, remote, lumiTools, customModels, tasks, claudeAccounts, terminalLinks,
+                claudeAccounts, workspaceBoot, statusBar, remote, lumiTools, customModels, tasks, terminalLinks,
                 appUpdate, prompts,
             ]
         )

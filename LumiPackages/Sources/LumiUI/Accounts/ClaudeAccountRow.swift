@@ -13,6 +13,10 @@ struct ClaudeAccountRow<Trailing: View>: View {
     var isWorking = false
     /// Başka bir işlem sürerken tüm satırlar kilitlenir.
     var isDisabled = false
+    /// Karar 190: hesabın durumu (`Needs sign-in`, `Setting up`); `nil` = hazır.
+    var statusText: String?
+    /// Hazır olmayan hesap seçilemez (satır tıklanmaz, işlemleri açık kalır).
+    var isSelectable = true
     let action: () -> Void
     @ViewBuilder var trailing: Trailing
 
@@ -29,6 +33,9 @@ struct ClaudeAccountRow<Trailing: View>: View {
                                 .truncationMode(.middle)
                             if isActive {
                                 Badge(text: "ACTIVE", color: Theme.accentPrimary)
+                            }
+                            if let statusText {
+                                Badge(text: statusText, color: Theme.warning)
                             }
                         }
                         if let subtitle {
@@ -47,7 +54,7 @@ struct ClaudeAccountRow<Trailing: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(isDisabled || isActive)
+            .disabled(isDisabled || isActive || !isSelectable)
             trailing
         }
         .padding(.horizontal, Theme.Spacing.lg)
@@ -70,11 +77,14 @@ extension ClaudeAccountRow where Trailing == EmptyView {
         isActive: Bool,
         isWorking: Bool = false,
         isDisabled: Bool = false,
+        statusText: String? = nil,
+        isSelectable: Bool = true,
         action: @escaping () -> Void
     ) {
         self.init(
             title: title, subtitle: subtitle, isActive: isActive, isWorking: isWorking,
-            isDisabled: isDisabled, action: action, trailing: { EmptyView() }
+            isDisabled: isDisabled, statusText: statusText, isSelectable: isSelectable,
+            action: action, trailing: { EmptyView() }
         )
     }
 }
@@ -83,9 +93,19 @@ extension ClaudeAccountRow where Trailing == EmptyView {
 enum ClaudeAccountText {
     static let systemDefaultTitle = "System default"
     static let systemDefaultSubtitle = "Use the Claude login already on this Mac."
-    /// Switch sonrası uyarısı (Orca paritesi): canlı oturumlar eski token'la
-    /// açılmıştır.
-    static let restartNotice = "Restart running Claude terminals before continuing old conversations."
+    /// Karar 190: seçim yalnız YENİ terminalleri etkiler (karar 56'nın
+    /// "çalışan terminalleri yeniden başlat" uyarısı kalktı).
+    static let selectionNotice = "The selected account is used by new terminals. "
+        + ClaudeAccountStore.selectionNotice
+
+    /// Hesap durumunun rozet metni; hazırsa `nil`.
+    static func statusText(_ status: ClaudeAccountStatus) -> String? {
+        switch status {
+        case .ready: return nil
+        case .settingUp: return "SETTING UP"
+        case .needsReauthentication: return "SIGN IN AGAIN"
+        }
+    }
 
     static func subtitle(for account: ClaudeAccount) -> String {
         let date = account.lastAuthenticatedAt.formatted(date: .abbreviated, time: .shortened)

@@ -193,19 +193,25 @@ public struct ResumeSession: Sendable, Equatable {
     public let codexHome: String?
     /// Karar 141: yalnız Claude için; resume'a taşınan bayraklar (`--model opus`).
     public let arguments: [String]
+    /// Karar 190: yalnız Claude için; konuşmanın sürdüğü hesabın config dizini.
+    /// `nil` = anahtar yok (karar 190 öncesi kayıt → açılışta seçili hesap),
+    /// boş dize = System default, yol = yönetilen hesabın home'u.
+    public let claudeConfigDir: String?
 
     public init(
         repoPath: String,
         sessionID: String,
         provider: AgentProvider = .claude,
         codexHome: String? = nil,
-        arguments: [String] = []
+        arguments: [String] = [],
+        claudeConfigDir: String? = nil
     ) {
         self.repoPath = repoPath
         self.sessionID = sessionID
         self.provider = provider
         self.codexHome = codexHome
         self.arguments = arguments
+        self.claudeConfigDir = claudeConfigDir
     }
 }
 

@@ -39,20 +39,30 @@ public actor ClaudeUsageService: UsageServicing {
     private let locator: any BinaryLocating
     private let accessToken: @Sendable () async -> String?
 
+    /// - Parameters:
+    ///   - configDirectory: karar 190 — göstergenin hesabı: seçili hesabın
+    ///     `CLAUDE_CONFIG_DIR`'i, `nil` = System default (kullanıcının kendi
+    ///     ortamındaki değer ya da `~/.claude`).
+    ///   - runner: CLI yedeği için; hesabın ortamıyla koşmalıdır
+    ///     (`ClaudeAccountProcessRunner`).
     public init(
         binaryName: String = "claude",
         session: URLSession = .shared,
         retryDelay: Duration = ClaudeUsageService.defaultRetryDelay,
         runner: any ProcessRunning = SystemProcessRunner(),
-        locator: any BinaryLocating = SystemBinaryLocator()
+        keychainRunner: any ProcessRunning = SystemProcessRunner(),
+        locator: any BinaryLocating = SystemBinaryLocator(),
+        configDirectory: @escaping @Sendable () async -> String? = {
+            ClaudeConfigDirectoryEnvironment.userConfigDirectory(in: ProcessInfo.processInfo.environment)
+        }
     ) {
         self.binaryName = binaryName
         self.session = session
         self.retryDelay = retryDelay
         self.runner = runner
         self.locator = locator
-        let credentials = ClaudeOAuthCredentials(runner: runner)
-        self.accessToken = { await credentials.readAccessToken() }
+        let credentials = ClaudeOAuthCredentials(runner: keychainRunner)
+        self.accessToken = { await credentials.readAccessToken(configDir: await configDirectory()) }
     }
 
     /// Test enjeksiyonu: token kaynağı (keychain/dosya) ikame edilebilir.

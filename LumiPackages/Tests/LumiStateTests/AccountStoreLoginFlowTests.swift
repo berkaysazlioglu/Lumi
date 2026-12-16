@@ -106,7 +106,10 @@ private actor GatedLoginService: ClaudeAccountServicing {
     private var gate: CheckedContinuation<Void, Error>?
 
     func accounts() -> ClaudeAccountsSnapshot { .empty }
-    func syncActiveSelection() {}
+    func prepareAtLaunch() {}
+    func refreshProfiles(accountIDs: [String]?) {}
+    func selectedConfigDirectory() -> String? { nil }
+    func resolvedResumeConfigDirectory(_ persisted: String?) -> String? { nil }
 
     func addAccount() async throws -> ClaudeAccountsSnapshot {
         try await withCheckedThrowingContinuation { gate = $0 }

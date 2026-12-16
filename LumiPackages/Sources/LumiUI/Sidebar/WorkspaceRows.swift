@@ -274,6 +274,7 @@ struct AgentRow: View {
                 HStack(spacing: Theme.Spacing.sm) {
                     AgentActivityIcon(state: agent.state, size: .caption)
                     TerminalIdentityIcon(provider: agent.meta.provider, size: .caption)
+                    TerminalAccountMarker(configDirectory: agent.meta.claudeConfigDir)
                     Text(agent.meta.displayTitle)
                         .font(Theme.Typography.captionMono)
                         .foregroundStyle(titleColor(isHovering: isHovering))
@@ -294,6 +295,8 @@ struct AgentRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
                 .overlay(alignment: .leading) { attentionBar }
                 .contentShape(Rectangle())
+                // Karar 190: satırın tooltip'i terminalin Claude hesabını söyler.
+                .terminalAccountHelp(agent.meta.claudeConfigDir, store: shell.claudeAccounts)
             }
             .buttonStyle(.plain)
         }

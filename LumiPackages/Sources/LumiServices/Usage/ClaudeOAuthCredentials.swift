@@ -6,10 +6,12 @@ import LumiKit
 /// yalnız kendi kullanım verisini okumak için kullanılır; hiçbir yere yazılmaz,
 /// loglanmaz, gösterilmez.
 ///
-/// Kaynak sırası Orca'nınkiyle aynıdır:
-/// 1. macOS Keychain — servis `Claude Code-credentials`, hesap `$USER`
-///    (Claude Code 2.1+ burayı kullanır).
-/// 2. `~/.claude/.credentials.json` — keychain'e yazamayan kurulumlar.
+/// Kaynak sırası Orca'nınkiyle aynıdır (karar 190 ile hesaba göre):
+/// 1. macOS Keychain — System default'ta servis `Claude Code-credentials`,
+///    yönetilen hesapta (`configDir`) o dizinin kapsanmış servisi
+///    `Claude Code-credentials-<sha256[:8]>`; hesap `$USER`.
+/// 2. `<configDir ya da ~/.claude>/.credentials.json` — keychain'e yazamayan kurulumlar.
+/// Kapsanmış bir dizin düz servise DÜŞMEZ: o başka bir hesabın token'ıdır.
 ///
 /// `expiresAt` bilinçli olarak DEĞERLENDİRİLMEZ: alan otoriter değil, süresi
 /// dolmuş sayılan bir token'ı baştan elemek yerine sunucunun 401 dönmesine
@@ -39,18 +41,22 @@ struct ClaudeOAuthCredentials: Sendable {
     /// CLI yoluna düşmek için normal bir durumdur.
     func readAccessToken(
         homeDirectory: String = NSHomeDirectory(),
-        user: String = ProcessInfo.processInfo.environment["USER"] ?? "user"
+        user: String = ClaudeAuthLocations.keychainUser(),
+        configDir: String? = nil
     ) async -> String? {
-        if let token = await readFromKeychain(user: user) { return token }
-        return readFromFile(homeDirectory: homeDirectory)
+        if let token = await readFromKeychain(user: user, configDir: configDir) { return token }
+        return readFromFile(homeDirectory: homeDirectory, configDir: configDir)
     }
 
     // MARK: - Kaynaklar
 
-    private func readFromKeychain(user: String) async -> String? {
+    private func readFromKeychain(user: String, configDir: String?) async -> String? {
         guard let result = await runner.run(
             "/usr/bin/security",
-            arguments: ["find-generic-password", "-s", Self.keychainService, "-a", user, "-w"],
+            arguments: [
+                "find-generic-password", "-s", ClaudeAuthLocations.keychainService(configDir: configDir),
+                "-a", user, "-w",
+            ],
             timeout: Self.keychainTimeout
         ), result.exitCode == 0 else {
             return nil
@@ -58,9 +64,10 @@ struct ClaudeOAuthCredentials: Sendable {
         return Self.accessToken(fromJSON: result.stdout)
     }
 
-    private func readFromFile(homeDirectory: String) -> String? {
-        let path = (homeDirectory as NSString)
-            .appendingPathComponent(".claude/\(Self.credentialsFileName)")
+    private func readFromFile(homeDirectory: String, configDir: String?) -> String? {
+        let path = ClaudeAuthLocations.credentialsFile(
+            configDir: configDir, userHome: URL(fileURLWithPath: homeDirectory)
+        ).path
         guard let data = readFile(path) else { return nil }
         return Self.accessToken(fromJSON: String(decoding: data, as: UTF8.self))
     }

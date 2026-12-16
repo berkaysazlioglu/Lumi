@@ -26,6 +26,11 @@ public actor ClaudePromptSourceService: PromptSourceReading {
     /// Sohbet listesi önbelleği: transcript değişmediyse yeniden taranmaz.
     var chatSummaries: [String: ChatSummary] = [:]
 
+    /// Karar 190: yönetilen hesapların profil home'ları. Geçmiş dizinleri
+    /// varsayılan home'a linkli olduğu için transcript'ler aynı yerdedir, ama
+    /// canlı süreç kaydı (`sessions/`) home'a özeldir.
+    let profileHomes: @Sendable () -> [URL]
+
     static let transcriptExtension = "jsonl"
     static let historyFileName = "history.jsonl"
     private static let pasteCacheDirectory = "paste-cache"
@@ -36,8 +41,10 @@ public actor ClaudePromptSourceService: PromptSourceReading {
         managedWorkspaceRoot: String = WorkspaceService.defaultRoot.path,
         temporaryRoot: URL = URL(fileURLWithPath: "/private/tmp/claude-\(getuid())"),
         usesTrash: Bool = true,
-        isProcessAlive: @escaping @Sendable (Int32) -> Bool = ClaudePromptSourceService.processExists
+        isProcessAlive: @escaping @Sendable (Int32) -> Bool = ClaudePromptSourceService.processExists,
+        profileHomes: @escaping @Sendable () -> [URL] = { [] }
     ) {
+        self.profileHomes = profileHomes
         self.home = home
         self.environment = environment
         self.managedWorkspaceRoot = managedWorkspaceRoot

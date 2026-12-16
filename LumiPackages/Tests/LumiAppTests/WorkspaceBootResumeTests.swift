@@ -29,7 +29,8 @@ final class WorkspaceBootResumeTests: XCTestCase {
         XCTAssertEqual(WorkspaceBootAssembly.resumeSessions(from: [claude, codex]), [
             ResumeSession(
                 repoPath: "/repo/claude",
-                sessionID: "11111111-2222-3333-4444-555555555555"
+                sessionID: "11111111-2222-3333-4444-555555555555",
+                claudeConfigDir: ""
             ),
             ResumeSession(
                 repoPath: "/repo/codex",
@@ -59,7 +60,7 @@ final class WorkspaceBootResumeTests: XCTestCase {
             claudeSessionID: "s", claudeLaunchArguments: ["--model", "opus"], provider: .claude
         )
         XCTAssertEqual(WorkspaceBootAssembly.resumeSessions(from: [meta]), [
-            ResumeSession(repoPath: "/repo", sessionID: "s", arguments: ["--model", "opus"]),
+            ResumeSession(repoPath: "/repo", sessionID: "s", arguments: ["--model", "opus"], claudeConfigDir: ""),
         ])
         XCTAssertTrue(WorkspaceBootAssembly.affectsResumeSessions(.claudeLaunchArgumentsChanged(meta.id)))
     }
@@ -74,7 +75,7 @@ final class WorkspaceBootResumeTests: XCTestCase {
         exited.provider = nil
 
         XCTAssertEqual(WorkspaceBootAssembly.resumeSessions(from: [running]), [
-            ResumeSession(repoPath: "/repo", sessionID: "manual"),
+            ResumeSession(repoPath: "/repo", sessionID: "manual", claudeConfigDir: ""),
         ])
         XCTAssertTrue(WorkspaceBootAssembly.resumeSessions(from: [exited]).isEmpty)
     }
@@ -123,7 +124,41 @@ final class WorkspaceBootResumeTests: XCTestCase {
     }
 
     private func claudeEntry(_ meta: TerminalMeta) -> ResumeSession {
-        ResumeSession(repoPath: meta.repoPath, sessionID: meta.claudeSessionID!)
+        ResumeSession(
+            repoPath: meta.repoPath, sessionID: meta.claudeSessionID!,
+            claudeConfigDir: meta.claudeConfigDir ?? ""
+        )
+    }
+
+    // MARK: - Karar 190: konuşma doğduğu hesapla geri açılır
+
+    func testClaudeEntryCarriesTheTerminalsAccount() {
+        let meta = TerminalMeta(
+            id: TerminalID(), name: "Claude", repoPath: "/repo", createdAt: .distantPast,
+            claudeSessionID: "s", claudeConfigDir: "/p/home", provider: .claude
+        )
+        XCTAssertEqual(WorkspaceBootAssembly.resumeSessions(from: [meta]).first?.claudeConfigDir, "/p/home")
+    }
+
+    func testResumedClaudeIsPinnedToTheResolvedAccount() async {
+        var state = UIState.defaults
+        state.resumeSessions = [
+            ResumeSession(repoPath: "/r/open", sessionID: "aaaaaaaa-0000-0000-0000-000000000001", claudeConfigDir: "/fake/work"),
+            ResumeSession(repoPath: "/r/open", sessionID: "aaaaaaaa-0000-0000-0000-000000000002", claudeConfigDir: ""),
+        ]
+        let (registry, _, assembly) = await makeHarness(seed: state, openTabs: ["/r/open"])
+        defer { registry.removeTemporaryDirectories() }
+        let work = ClaudeAccount(id: "work", email: "w@x.dev", createdAt: .distantPast,
+                                 updatedAt: .distantPast, lastAuthenticatedAt: .distantPast)
+        await registry.fakeClaudeAccounts.seed(ClaudeAccountsSnapshot(
+            accounts: [work], selection: .account("work"), configDirectories: ["work": "/fake/work"]
+        ))
+
+        await assembly.start()
+
+        let pinned = registry.fakeTerminal.spawnCalls.map { $0.environment["CLAUDE_CONFIG_DIR"] }
+        XCTAssertEqual(pinned, ["/fake/work", ""], "System default kaydı seçili hesaba kaymaz")
+        await assembly.shutdown()
     }
 
     func testStartResumesOpenTabsThenRewritesSnapshotFromLiveTerminals() async {
@@ -305,7 +340,7 @@ final class WorkspaceBootResumeTests: XCTestCase {
         registry.fakeTerminal.replaceSpawnedMeta(cleared)
         registry.fakeTerminal.emit(.claudeSessionIDChanged(spawned.id, "after-clear"))
 
-        let expected = [ResumeSession(repoPath: "/r/a", sessionID: "after-clear")]
+        let expected = [ResumeSession(repoPath: "/r/a", sessionID: "after-clear", claudeConfigDir: "")]
         let written = await resumeSessions(of: registry, until: expected)
         XCTAssertEqual(written, expected, "/clear sonrası kimlik checkpoint'e yazılmalı")
         await assembly.shutdown()
