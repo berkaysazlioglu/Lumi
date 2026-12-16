@@ -97,8 +97,9 @@ public protocol ServiceRegistry: AnyObject {
 
     /// Claude terminallerinin transkript kuyruğu (`read_terminal`).
     var terminalTranscripts: any TerminalTranscriptReading { get }
-    /// Karar 152: kart chat görünümünün canlı transkript akışı.
-    var terminalChatSource: any ChatTranscriptSourcing { get }
+    /// Karar 154/192: kart chat görünümünün canlı transkript akışı ve görselleri.
+    var terminalChatSource: any TerminalChatTranscriptSourcing { get }
+    var terminalChatImages: any TerminalChatImageServicing { get }
 
     /// Karar 152: prompt kütüphanesinin diski, Claude kayıtlarından okuma ve
     /// haiku etiketleyicisi.

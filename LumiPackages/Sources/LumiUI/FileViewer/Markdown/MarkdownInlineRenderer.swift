@@ -9,6 +9,23 @@ import SwiftUI
 /// Link'ler `.link` attribute'u taşır; tıklama `MarkdownDocumentView`'ın
 /// `openURL` eylemine düşer.
 enum MarkdownInlineRenderer {
+    /// Satır içi öğelerin renkleri (karar 192: chat stili farklıdır).
+    struct Palette {
+        var secondary = Theme.textSecondary
+        var link = Theme.accentPrimary
+        var code = Theme.accentCyan
+        var codeBackground = Theme.bgElevated
+
+        init() {}
+
+        init(style: MarkdownStyle) {
+            secondary = style.secondaryText
+            link = style.link
+            code = style.inlineCode
+            codeBackground = style.inlineCodeBackground
+        }
+    }
+
     struct Style {
         var size: Theme.Typography.Size
         var weight: Font.Weight = .regular
@@ -16,6 +33,7 @@ enum MarkdownInlineRenderer {
         var isStrikethrough = false
         var link: URL?
         var color: Color = Theme.textPrimary
+        var palette = Palette()
     }
 
     static func attributed(_ inlines: [MarkdownInline], style: Style) -> AttributedString {
@@ -33,10 +51,10 @@ enum MarkdownInlineRenderer {
         case .lineBreak:
             return run("\n", style: style)
         case .html(let html):
-            return run(html, style: style, font: Theme.Typography.mono(style.size.stepped(-1)), color: Theme.textSecondary)
+            return run(html, style: style, font: Theme.Typography.mono(style.size.stepped(-1)), color: style.palette.secondary)
         case .code(let code):
-            var piece = run(code, style: style, font: Theme.Typography.mono(style.size.stepped(-1)), color: Theme.accentCyan)
-            piece.backgroundColor = Theme.bgElevated
+            var piece = run(code, style: style, font: Theme.Typography.mono(style.size.stepped(-1)), color: style.palette.code)
+            piece.backgroundColor = style.palette.codeBackground
             return piece
         case .emphasis(let children):
             var nested = style
@@ -53,13 +71,13 @@ enum MarkdownInlineRenderer {
         case .link(let destination, let content):
             var nested = style
             nested.link = destination.flatMap(linkURL)
-            nested.color = Theme.accentPrimary
+            nested.color = style.palette.link
             return attributed(content, style: nested)
         case .image(_, let alt):
             // Görsel yüklenmez (karar 109 kapsam dışı): alt metni işaretli kalır.
             var nested = style
             nested.isItalic = true
-            nested.color = Theme.textSecondary
+            nested.color = style.palette.secondary
             return run("[\(alt.isEmpty ? "image" : alt)]", style: nested)
         }
     }

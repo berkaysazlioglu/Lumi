@@ -1,0 +1,140 @@
+import Foundation
+
+/// Terminal kartının chat görünümünün transkript kaydı (karar 192).
+///
+/// Telefon chat'inin `ChatMessage`'ından bilinçli olarak ayrı bir tiptir:
+/// görsel konumlarını, araç çağrısı kimliklerini ve kuyruktaki prompt'ları
+/// taşır. Telefona giden payload bu tipten hiç beslenmez — base64 tele giremez.
+public struct TerminalTranscriptRecord: Sendable, Equatable {
+    public enum Role: Sendable, Equatable {
+        case user
+        case assistant
+    }
+
+    public enum Part: Sendable, Equatable {
+        case text(String)
+        /// Kullanıcının prompt'a yapıştırdığı görsel.
+        case image(TerminalChatImage)
+        case toolUse(TerminalChatToolCall)
+        /// Aracın sonucu: metni taşınmaz, yalnız hata bayrağı ve görselleri.
+        case toolResult(toolUseID: String, isError: Bool, images: [TerminalChatImage])
+    }
+
+    /// Transkript kaydının `uuid`'si (yoksa `idx-N`).
+    public let id: String
+    public let role: Role
+    public let timestamp: Date?
+    public let parts: [Part]
+
+    public init(id: String, role: Role, timestamp: Date?, parts: [Part]) {
+        self.id = id
+        self.role = role
+        self.timestamp = timestamp
+        self.parts = parts
+    }
+}
+
+/// Bir chat görseli. Pikselleri TAŞIMAZ: önce `candidatePaths`'teki özgün
+/// dosyaya bakılır, yoksa `location`'daki transkript satırı yeniden okunup
+/// base64'ü önbelleğe yazılır (`TerminalChatImageServicing`).
+public struct TerminalChatImage: Sendable, Hashable, Identifiable {
+    /// Kayıt kimliği + blok yolu — oturum içinde benzersiz, önbellek adıdır.
+    public let id: String
+    /// Claude'un `[Image #N]` numarası (yalnız kullanıcı ekinde).
+    public let pasteNumber: Int?
+    public let mediaType: String?
+    /// Varsa tercih edilen özgün dosyalar, deneme sırasıyla.
+    public let candidatePaths: [String]
+    /// Transkriptteki base64'ün yeri; gönderimi bekleyen ekte `nil`.
+    public let location: TranscriptImageLocation?
+
+    public init(
+        id: String,
+        pasteNumber: Int? = nil,
+        mediaType: String? = nil,
+        candidatePaths: [String] = [],
+        location: TranscriptImageLocation? = nil
+    ) {
+        self.id = id
+        self.pasteNumber = pasteNumber
+        self.mediaType = mediaType
+        self.candidatePaths = candidatePaths
+        self.location = location
+    }
+
+    public func with(candidatePaths: [String]) -> TerminalChatImage {
+        TerminalChatImage(
+            id: id, pasteNumber: pasteNumber, mediaType: mediaType,
+            candidatePaths: candidatePaths, location: location
+        )
+    }
+}
+
+/// Transkriptte bir satırın yeri — görselin base64'ü tembel çözülürken yalnız
+/// bu satır yeniden okunur.
+public struct TranscriptLineLocation: Sendable, Hashable {
+    public let transcriptPath: String
+    public let sessionID: String
+    public let offset: UInt64
+    public let length: Int
+
+    public init(transcriptPath: String, sessionID: String, offset: UInt64, length: Int) {
+        self.transcriptPath = transcriptPath
+        self.sessionID = sessionID
+        self.offset = offset
+        self.length = length
+    }
+}
+
+/// JSON kaydında bir değere giden yol (`message.content[1]` gibi).
+public enum TranscriptJSONPathStep: Sendable, Hashable {
+    case key(String)
+    case index(Int)
+}
+
+public struct TranscriptImageLocation: Sendable, Hashable {
+    public let line: TranscriptLineLocation
+    /// Kayıt kökünden `{type:"image", source:{…}}` bloğuna giden yol.
+    public let path: [TranscriptJSONPathStep]
+
+    public init(line: TranscriptLineLocation, path: [TranscriptJSONPathStep]) {
+        self.line = line
+        self.path = path
+    }
+}
+
+/// Tek araç çağrısı: chat'te soluk araç satırında görünen ad + kısa argüman.
+public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
+    /// `tool_use.id` — sonucu çağrıya bağlar.
+    public let id: String
+    /// Gösterilen ad (MCP öneki kırpılmış).
+    public let name: String
+    /// Dosya adı, komut, desen… kısaltılmış.
+    public let label: String
+    /// Dosya araçlarında tam yol — `Read`'in okuduğu görselin özgün dosyası.
+    public let filePath: String?
+    public var isError: Bool
+    public var images: [TerminalChatImage]
+
+    public init(
+        id: String,
+        name: String,
+        label: String,
+        filePath: String? = nil,
+        isError: Bool = false,
+        images: [TerminalChatImage] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.label = label
+        self.filePath = filePath
+        self.isError = isError
+        self.images = images
+    }
+}
+
+/// Terminal chat kaynağının olayları: ilk anlık görüntü, sonra eklenenler.
+public enum TerminalChatTranscriptEvent: Sendable, Equatable {
+    case snapshot([TerminalTranscriptRecord])
+    case append([TerminalTranscriptRecord])
+}

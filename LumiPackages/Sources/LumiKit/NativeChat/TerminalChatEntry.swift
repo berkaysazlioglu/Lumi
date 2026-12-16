@@ -1,59 +1,58 @@
 import Foundation
-import LumiWire
 
-/// Terminal kartının chat görünümündeki tek balon (karar 154): kullanıcının
-/// yazdığı ya da Claude'un cevapladığı METİN. Araç çağrıları, araç sonuçları
-/// ve görsel referansları bu görünümde yoktur.
+/// Terminal kartının chat görünümündeki tek satır (karar 154, 192): kullanıcı
+/// balonu, Claude'un markdown cevabı ya da ardışık araç çağrılarının tek soluk
+/// satırı. Pikselleri değil görsellerin yerini taşır.
 public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
     public enum Author: Sendable, Equatable {
         case user
         case assistant
     }
 
+    public enum Kind: Sendable, Equatable {
+        case message
+        /// Ardışık araç çağrıları (`tools`); metni yoktur.
+        case tools
+    }
+
     public let id: String
     public let author: Author
+    public let kind: Kind
+    /// Görünen metin — kullanıcı balonunda baştaki/sondaki `[Image #N]` kırpılır.
     public let text: String
+    /// Kopyalanan metin: transkriptteki özgün hâli.
+    public let copyText: String
     public let timestamp: Date?
+    /// Kullanıcı ekleri ya da (araç satırında) araç sonuçlarının görselleri.
+    public let images: [TerminalChatImage]
+    /// Metinde kalan `[Image #N]` numaraları — küçük resimde `#N` rozeti çıkar.
+    public let inlineImageNumbers: Set<Int>
+    public let tools: [TerminalChatToolCall]
+    /// Gönderildi, transkripte henüz düşmedi (karar 192 pending echo).
+    public let isPending: Bool
 
-    public init(id: String, author: Author, text: String, timestamp: Date?) {
+    public init(
+        id: String,
+        author: Author,
+        text: String,
+        timestamp: Date?,
+        kind: Kind = .message,
+        copyText: String? = nil,
+        images: [TerminalChatImage] = [],
+        inlineImageNumbers: Set<Int> = [],
+        tools: [TerminalChatToolCall] = [],
+        isPending: Bool = false
+    ) {
         self.id = id
         self.author = author
+        self.kind = kind
         self.text = text
+        self.copyText = copyText ?? text
         self.timestamp = timestamp
-    }
-}
-
-/// Transkript mesajlarından chat balonlarına saf dönüşüm.
-public enum TerminalChatTranscript {
-    private static let blockSeparator = "\n\n"
-    private static let millisecondsPerSecond = 1000.0
-
-    /// Yalnız metin taşıyan kullanıcı/asistan mesajları balon olur; tamamı araç
-    /// çağrısı/sonucu olan kayıt (ör. `tool_result` taşıyan user turu) düşer.
-    public static func entries(from messages: [ChatMessage]) -> [TerminalChatEntry] {
-        messages.compactMap(entry)
-    }
-
-    static func entry(from message: ChatMessage) -> TerminalChatEntry? {
-        let author: TerminalChatEntry.Author
-        switch message.role {
-        case .user: author = .user
-        case .assistant: author = .assistant
-        case .tool, .reasoning, .system: return nil
-        }
-        let texts = message.blocks.compactMap { block -> String? in
-            guard case let .text(text, _) = block, !text.isEmpty else { return nil }
-            return text
-        }
-        guard !texts.isEmpty else { return nil }
-        return TerminalChatEntry(
-            id: message.id,
-            author: author,
-            text: texts.joined(separator: blockSeparator),
-            timestamp: message.timestampMs.map {
-                Date(timeIntervalSince1970: Double($0) / millisecondsPerSecond)
-            }
-        )
+        self.images = images
+        self.inlineImageNumbers = inlineImageNumbers
+        self.tools = tools
+        self.isPending = isPending
     }
 }
 
@@ -74,6 +73,7 @@ public struct TerminalChatSearchQuery: Equatable, Sendable {
         isCaseSensitive ? [] : [.caseInsensitive, .diacriticInsensitive]
     }
 
+    /// Araç satırlarının metni yoktur; eşleşmez.
     public func matches(_ entry: TerminalChatEntry) -> Bool {
         guard let needle else { return false }
         return entry.text.range(of: needle, options: compareOptions) != nil

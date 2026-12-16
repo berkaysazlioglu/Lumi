@@ -1,0 +1,95 @@
+import AppKit
+import SwiftUI
+
+/// Terminal kartı chat görünümünün token'ları (karar 192): Claude desktop
+/// app'in koyu teması — nötr, çok koyu gri zemin, koyu gri balonlar, oransal
+/// sistem yazısı ve terrakota vurgu. Lumi'nin lacivert/mor paleti bu yüzeyde
+/// kullanılmaz; renkler yalnız burada tanımlanır.
+public extension Theme {
+    enum Chat {
+        // MARK: Renk
+
+        public static let background = Color(hex: Hex.background)
+        public static let bubble = Color(hex: 0x262624)
+        public static let composer = Color(hex: 0x2B2B29)
+        public static let composerBorder = Color(hex: 0x3A3A37)
+        public static let textPrimary = Color(hex: Hex.textPrimary)
+        public static let textSecondary = Color(hex: 0xB7B7B2)
+        public static let textMuted = Color(hex: 0x8C8C88)
+        /// Gönder butonu — Claude terrakotası.
+        public static let accent = Color(hex: Hex.accent)
+        public static let accentForeground = Color(hex: 0xFFFFFF)
+        public static let link = Color(hex: 0xD97757)
+        public static let codeChip = Color(hex: 0x323230)
+        public static let codeChipText = Color(hex: 0xE4E4E1)
+        public static let codeBlock = Color(hex: 0x212120)
+        public static let divider = Color(hex: 0x34342F)
+        public static let quoteBar = Color(hex: 0x4A4A46)
+        /// Hover zemini (araç satırı, ikon butonları).
+        public static let hover = Color(hex: 0x2F2F2D)
+        /// Aramanın seçili balonu.
+        public static let matchRing = Color(hex: 0xE3B341)
+        public static let error = Color(hex: 0xE5735F)
+
+        /// AppKit metin görünümü (composer) için.
+        public enum NS {
+            public static let textPrimary = NSColor(hex: Hex.textPrimary)
+            public static let accent = NSColor(hex: Hex.accent)
+        }
+
+        public enum Hex {
+            public static let background: UInt32 = 0x1A1A19
+            public static let textPrimary: UInt32 = 0xECECEA
+            public static let accent: UInt32 = 0xC6613F
+        }
+
+        // MARK: Opaklık
+
+        /// Transkripte henüz düşmemiş (bekleyen) balon.
+        public static let pendingOpacity = 0.55
+        public static let disabledSendOpacity = 0.35
+
+        // MARK: Yazı
+
+        /// Gövde puntosu: 15pt oransal sistem yazısı (Claude app ≈ 15–16pt).
+        public static var bodySize: Typography.Size { .title }
+        public static var body: Font { Typography.ui(bodySize) }
+        /// Saat, araç satırı, ipuçları.
+        public static var meta: Font { Typography.ui(.body) }
+        public static var caption: Font { Typography.ui(.label) }
+        /// Gövde satır aralığı — ferah okuma.
+        public static var lineSpacing: CGFloat { Theme.scaled(5) }
+
+        // MARK: Ölçü
+
+        /// Okuma sütunu (Claude app gibi dar ve ortalı); composer aynı sütunda.
+        public static var columnWidth: CGFloat { Theme.scaled(820) }
+        /// Kullanıcı balonunun sütuna oranla en fazla genişliği.
+        public static let bubbleWidthRatio = 0.75
+        public static var bubbleRadius: CGFloat { Theme.scaled(18) }
+        public static var composerRadius: CGFloat { Theme.scaled(20) }
+        public static var imageRadius: CGFloat { Theme.scaled(12) }
+        public static var messageSpacing: CGFloat { Theme.scaled(22) }
+        /// Kullanıcı ekinin küçük resminin uzun kenarı.
+        public static var userImageSide: CGFloat { Theme.scaled(220) }
+        /// Araç görselinin en fazla genişliği / yüksekliği.
+        public static var toolImageWidth: CGFloat { Theme.scaled(440) }
+        public static var toolImageHeight: CGFloat { Theme.scaled(320) }
+        /// Composer'daki ek önizlemesi.
+        public static var attachmentSide: CGFloat { Theme.scaled(56) }
+        /// Gönder / Stop / `+` butonlarının çapı.
+        public static var composerButtonSide: CGFloat { Theme.scaled(30) }
+        public static var composerMaxLines: Int { 10 }
+    }
+}
+
+private extension NSColor {
+    convenience init(hex: UInt32) {
+        self.init(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+}

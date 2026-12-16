@@ -4,7 +4,7 @@ import LumiKit
 import LumiTestSupport
 @testable import LumiState
 
-/// Terminal kartlarının chat görünümü (karar 154).
+/// Terminal kartlarının chat görünümü (karar 154, 192).
 @MainActor
 final class TerminalChatStoreTests: XCTestCase {
     private var service: FakeTerminalService!
@@ -19,17 +19,17 @@ final class TerminalChatStoreTests: XCTestCase {
         id = meta.id
     }
 
-    private func text(_ id: String, _ role: ChatRole, _ text: String) -> ChatMessage {
-        ChatMessage(id: id, role: role, blocks: [.text(text, presentation: nil)], timestampMs: nil, turnId: id)
+    private func text(_ id: String, _ role: TerminalTranscriptRecord.Role, _ text: String) -> TerminalTranscriptRecord {
+        TerminalTranscriptRecord(id: id, role: role, timestamp: nil, parts: [.text(text)])
     }
 
-    private func makeStore(_ events: [ChatMirrorEvent]) -> (TerminalChatStore, FakeChatTranscriptSource) {
-        let source = FakeChatTranscriptSource(events: events)
-        return (TerminalChatStore(source: source, terminals: terminals), source)
+    private func makeStore(_ events: [TerminalChatTranscriptEvent]) -> (TerminalChatStore, FakeTerminalChatSource) {
+        let source = FakeTerminalChatSource(events: events)
+        return (TerminalChatStore(source: source, terminals: terminals, images: FakeTerminalChatImages()), source)
     }
 
     /// Açık chat + takip edilmiş transkript.
-    private func followedStore(_ events: [ChatMirrorEvent]) async -> TerminalChatStore {
+    private func followedStore(_ events: [TerminalChatTranscriptEvent]) async -> TerminalChatStore {
         let (store, _) = makeStore(events)
         store.toggle(id)
         await store.follow(id, sessionID: "sid", repoPath: "/repo")
@@ -46,6 +46,13 @@ final class TerminalChatStoreTests: XCTestCase {
         XCTAssertEqual(service.focusCalls.last, id, "kapanınca klavye terminale döner")
     }
 
+    func testOpeningRequestsComposerFocus() {
+        let (store, _) = makeStore([])
+        let before = store.composer(for: id).focusRequest
+        store.toggle(id)
+        XCTAssertGreaterThan(store.composer(for: id).focusRequest, before)
+    }
+
     func testFollowLoadsSnapshotAndAppendsWithoutDuplicates() async {
         let (store, source) = makeStore([
             .snapshot([text("u1", .user, "selam"), text("a1", .assistant, "merhaba")]),
@@ -59,6 +66,19 @@ final class TerminalChatStoreTests: XCTestCase {
         XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1", "u2"])
     }
 
+    func testAppendedToolResultGrowsTheExistingToolRow() async {
+        let call = TerminalChatToolCall(id: "t1", name: "Read", label: "1.png", filePath: "/s/1.png")
+        let store = await followedStore([
+            .snapshot([TerminalTranscriptRecord(id: "a1", role: .assistant, timestamp: nil, parts: [.toolUse(call)])]),
+            .append([TerminalTranscriptRecord(id: "r1", role: .user, timestamp: nil, parts: [
+                .toolResult(toolUseID: "t1", isError: false, images: [TerminalChatImage(id: "r1#0.0")]),
+            ])]),
+        ])
+        let entries = store.session(for: id)?.entries ?? []
+        XCTAssertEqual(entries.map(\.id), ["tools:a1"])
+        XCTAssertEqual(entries.first?.images.first?.candidatePaths, ["/s/1.png"])
+    }
+
     func testFollowIgnoresEventsWhenChatIsClosed() async {
         let (store, _) = makeStore([.snapshot([text("u1", .user, "selam")])])
         await store.follow(id, sessionID: "sid", repoPath: "/repo")
@@ -69,13 +89,14 @@ final class TerminalChatStoreTests: XCTestCase {
         let store = await followedStore([.snapshot([text("u1", .user, "selam")])])
         store.toggle(id)
         XCTAssertEqual(store.session(for: id)?.entries, [])
+        XCTAssertEqual(store.session(for: id)?.records, [])
         XCTAssertEqual(store.session(for: id)?.isLoaded, false)
     }
 
     func testOnlyTheLastPageIsVisibleUntilLoadEarlier() async {
         let count = TerminalChatStore.pageSize + 50
-        let messages = (0..<count).map { text("m\($0)", .user, "mesaj \($0)") }
-        let store = await followedStore([.snapshot(messages)])
+        let records = (0..<count).map { text("m\($0)", .user, "mesaj \($0)") }
+        let store = await followedStore([.snapshot(records)])
         XCTAssertEqual(store.session(for: id)?.visibleEntries.count, TerminalChatStore.pageSize)
         XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m50")
         XCTAssertEqual(store.session(for: id)?.hiddenCount, 50)
@@ -125,9 +146,9 @@ final class TerminalChatStoreTests: XCTestCase {
     }
 
     func testMatchBehindLoadEarlierWidensTheWindow() async {
-        var messages = [text("old", .user, "iğne")]
-        messages += (0..<TerminalChatStore.pageSize + 10).map { text("m\($0)", .assistant, "saman \($0)") }
-        let store = await followedStore([.snapshot(messages)])
+        var records = [text("old", .user, "iğne")]
+        records += (0..<TerminalChatStore.pageSize + 10).map { text("m\($0)", .assistant, "saman \($0)") }
+        let store = await followedStore([.snapshot(records)])
         XCTAssertNotEqual(store.session(for: id)?.visibleEntries.first?.id, "old")
         store.openSearch(id)
         store.setSearchText("iğne", for: id)

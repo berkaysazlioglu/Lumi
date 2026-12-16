@@ -10,15 +10,17 @@ struct SearchOptionToggle: View {
     let help: String
     @Binding var isOn: Bool
     var underlined = false
+    /// Açıkken glyph ve zemin rengi (chat yüzeyi kendi vurgusunu verir — karar 192).
+    var activeColor = Theme.accentPrimary
 
     var body: some View {
         Button { isOn.toggle() } label: {
             Text(glyph)
                 .font(Theme.Typography.mono(.label, weight: .semibold))
                 .underline(underlined)
-                .foregroundStyle(isOn ? Theme.accentPrimary : Theme.textMuted)
+                .foregroundStyle(isOn ? activeColor : Theme.textMuted)
                 .frame(width: Theme.Spacing.xxl - Theme.Spacing.xxs, height: Theme.Spacing.xxl - Theme.Spacing.xs)
-                .background(isOn ? Theme.accentPrimary.opacity(Self.activeOpacity) : .clear)
+                .background(isOn ? activeColor.opacity(Self.activeOpacity) : .clear)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
                 .contentShape(Rectangle())
         }

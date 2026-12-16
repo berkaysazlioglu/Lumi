@@ -83,7 +83,11 @@ struct ShellComposition {
                 navigation: shared.navigation,
                 screens: registry.terminalScreens
             ),
-            terminalChat: TerminalChatStore(source: registry.terminalChatSource, terminals: shared.terminals),
+            terminalChat: TerminalChatStore(
+                source: registry.terminalChatSource,
+                terminals: shared.terminals,
+                images: registry.terminalChatImages
+            ),
             computerAwake: statusBar.computerAwake,
             resourceUsage: statusBar.resourceUsage,
             appUpdate: appUpdate.appUpdate,
