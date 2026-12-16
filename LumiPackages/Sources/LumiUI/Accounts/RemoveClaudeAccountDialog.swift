@@ -37,10 +37,14 @@ public struct RemoveClaudeAccountDialogOverlay: View {
     }
 
     static func message(_ dialog: RemoveClaudeAccountDialogState) -> String {
-        let base = "Removes this account's credentials from Lumi's Keychain entry. "
-            + "You'll need to sign in again to add it back."
-        guard dialog.isActive else { return base }
-        return base + " Claude goes back to your system login."
+        var text = "Signs this account out of Lumi and deletes its folder and Keychain login. "
+            + "Your own Claude settings and chat history stay. You'll need to sign in again to add it back."
+        if dialog.isActive { text += " New terminals will use your system login." }
+        let count = dialog.runningTerminalCount
+        if count > 0 {
+            text += " \(count) running terminal\(count == 1 ? " uses" : "s use") this account and will be signed out."
+        }
+        return text
     }
 }
 
@@ -52,7 +56,8 @@ public struct RemoveClaudeAccountDialogOverlay: View {
             id: UUID().uuidString, email: "dev@example.com",
             createdAt: .now, updatedAt: .now, lastAuthenticatedAt: .now
         ),
-        isActive: true
+        isActive: true,
+        runningTerminalCount: 2
     )))
     return RemoveClaudeAccountDialogOverlay().environment(shell).frame(width: 800, height: 500)
 }

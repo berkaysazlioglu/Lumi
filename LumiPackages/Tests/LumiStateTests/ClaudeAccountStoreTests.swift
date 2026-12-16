@@ -4,12 +4,13 @@ import LumiTestSupport
 import XCTest
 @testable import LumiState
 
-/// Karar 56 — hesap store'unun eylem koridoru.
+/// Karar 56/190 — hesap store'unun eylem koridoru + yeni terminallerin hesabı.
 @MainActor
 final class ClaudeAccountStoreTests: XCTestCase {
     private var service: FakeClaudeAccountService!
     private var toasts: ToastStore!
     private var switchCount = 0
+    private var launchDirectories: [String?] = []
 
     private static let personal = ClaudeAccount(
         id: "personal", email: "dev@example.com",
@@ -23,17 +24,20 @@ final class ClaudeAccountStoreTests: XCTestCase {
     override func setUp() async throws {
         service = FakeClaudeAccountService(
             snapshot: ClaudeAccountsSnapshot(
-                accounts: [Self.personal, Self.work], selection: .systemDefault
+                accounts: [Self.personal, Self.work], selection: .systemDefault,
+                configDirectories: ["personal": "/p/home", "work": "/w/home"]
             )
         )
         toasts = ToastStore(autoDismissAfter: 60)
         switchCount = 0
+        launchDirectories = []
     }
 
     private func makeStore() -> ClaudeAccountStore {
         ClaudeAccountStore(
             service: service, toasts: toasts,
-            onAccountSwitched: { [weak self] in self?.switchCount += 1 }
+            onAccountSwitched: { [weak self] in self?.switchCount += 1 },
+            onLaunchDirectoryChanged: { [weak self] in self?.launchDirectories.append($0) }
         )
     }
 
@@ -145,5 +149,70 @@ final class ClaudeAccountStoreTests: XCTestCase {
 
         let selections = await service.selections
         XCTAssertEqual(selections.count, 1)
+    }
+
+    // MARK: - Karar 190
+
+    func testLaunchDirectoryFollowsTheSelectionOnlyWhenItChanges() async {
+        let store = makeStore()
+        await store.load()
+        await store.load()
+        XCTAssertEqual(launchDirectories, [nil], "System default bir kez bildirilir")
+
+        await store.select(.account("work"))
+        XCTAssertEqual(launchDirectories, [nil, "/w/home"])
+        XCTAssertEqual(store.launchDirectory, "/w/home")
+
+        await store.removeAccount(Self.work)
+        XCTAssertEqual(launchDirectories.last, .some(nil), "silinen hesabın yerine System default")
+    }
+
+    func testAnAccountThatIsNotReadyNeverBecomesTheLaunchDirectory() async {
+        await service.seed(ClaudeAccountsSnapshot(
+            accounts: [Self.work], selection: .account("work"),
+            statuses: ["work": .needsReauthentication], configDirectories: ["work": "/w/home"]
+        ))
+        let store = makeStore()
+        await store.load()
+        XCTAssertNil(store.launchDirectory)
+        XCTAssertEqual(launchDirectories, [nil])
+    }
+
+    func testTerminalAccountLabelsAppearOnlyWithManagedAccounts() async {
+        await service.seed(ClaudeAccountsSnapshot(
+            accounts: [Self.work], selection: .account("work"),
+            systemDefaultEmail: "me@home.com", configDirectories: ["work": "/w/home"]
+        ))
+        let store = makeStore()
+        await store.load()
+
+        XCTAssertEqual(store.terminalAccountLabel(configDirectory: "/w/home"), "dev@company.com")
+        XCTAssertEqual(store.terminalAccountLabel(configDirectory: nil), "me@home.com (System default)")
+        XCTAssertFalse(store.isTerminalAccountDifferent(configDirectory: "/w/home"))
+        XCTAssertTrue(store.isTerminalAccountDifferent(configDirectory: nil), "System default terminali işaretlenir")
+
+        await service.seed(ClaudeAccountsSnapshot(accounts: [], selection: .systemDefault))
+        await store.load()
+        XCTAssertNil(store.terminalAccountLabel(configDirectory: nil), "tek hesapta hiçbir şey değişmez")
+        XCTAssertFalse(store.isTerminalAccountDifferent(configDirectory: nil))
+    }
+
+    func testRunningTerminalsOfAnAccountAreCounted() async {
+        let store = makeStore()
+        await store.load()
+        let terminals = [
+            TerminalMeta(id: TerminalID(), name: "a", repoPath: "/r", createdAt: .now, claudeConfigDir: "/w/home"),
+            TerminalMeta(id: TerminalID(), name: "b", repoPath: "/r", createdAt: .now, claudeConfigDir: nil),
+            TerminalMeta(id: TerminalID(), name: "c", repoPath: "/r", createdAt: .now, claudeConfigDir: "/w/home"),
+        ]
+        XCTAssertEqual(store.runningTerminalCount(of: Self.work, in: terminals), 2)
+        XCTAssertEqual(store.runningTerminalCount(of: Self.personal, in: terminals), 0)
+    }
+
+    func testSwitchToastSaysRunningTerminalsKeepTheirAccount() async {
+        let store = makeStore()
+        await store.load()
+        await store.select(.account("work"))
+        XCTAssertEqual(toasts.toasts.last?.message, ClaudeAccountStore.selectionNotice)
     }
 }

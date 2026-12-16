@@ -189,6 +189,7 @@ private final class PreviewTerminalService: TerminalServicing {
     func setAgentHookEndpoint(_ endpoint: AgentHookEndpoint?) {}
     func setLaunchEnvironment(_ environment: [String: String], for provider: AgentProvider) {}
     func setClaudePluginDirectories(_ paths: [String]) {}
+    func setClaudeConfigDirectory(_ path: String?) {}
     func applyAgentHookEvent(_ event: AgentHookEvent) {}
     func killAll() {}
     func resize(id: TerminalID, cols: Int, rows: Int) {}
@@ -238,17 +239,26 @@ private struct PreviewClaudeAccountService: ClaudeAccountServicing {
                 createdAt: .distantPast, updatedAt: .distantPast, lastAuthenticatedAt: .distantPast
             ),
         ],
-        selection: .account("work")
+        selection: .account("work"),
+        systemDefaultEmail: "dev@example.com",
+        statuses: ["personal": .needsReauthentication],
+        configDirectories: ["personal": "/preview/personal/home", "work": "/preview/work/home"]
     )
 
     func accounts() async -> ClaudeAccountsSnapshot { Self.snapshot }
-    func syncActiveSelection() async {}
+    func prepareAtLaunch() async {}
+    func refreshProfiles(accountIDs: [String]?) async {}
+    func selectedConfigDirectory() async -> String? { "/preview/work/home" }
+    func resolvedResumeConfigDirectory(_ persisted: String?) async -> String? { persisted }
     func addAccount() async throws -> ClaudeAccountsSnapshot { Self.snapshot }
     func cancelPendingLogin() async {}
     func reauthenticate(accountID: String) async throws -> ClaudeAccountsSnapshot { Self.snapshot }
     func removeAccount(accountID: String) async throws -> ClaudeAccountsSnapshot { Self.snapshot }
     func select(_ selection: ClaudeAccountSelection) async throws -> ClaudeAccountsSnapshot {
-        ClaudeAccountsSnapshot(accounts: Self.snapshot.accounts, selection: selection)
+        ClaudeAccountsSnapshot(
+            accounts: Self.snapshot.accounts, selection: selection, systemDefaultEmail: Self.snapshot.systemDefaultEmail,
+            statuses: Self.snapshot.statuses, configDirectories: Self.snapshot.configDirectories
+        )
     }
 }
 

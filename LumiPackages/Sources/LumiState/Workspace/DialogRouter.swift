@@ -71,15 +71,18 @@ public struct DeleteAgentSessionDialogState: Equatable, Sendable {
     }
 }
 
-/// Claude hesabı silme onayının sunum verisi (karar 56).
+/// Claude hesabı silme onayının sunum verisi (karar 56, karar 190).
 public struct RemoveClaudeAccountDialogState: Equatable, Sendable {
     public let account: ClaudeAccount
-    /// Silinecek hesap o an aktif mi (yüzey sistem varsayılanına döner).
+    /// Silinecek hesap yeni terminallerin hesabı mı (seçim System default'a döner).
     public let isActive: Bool
+    /// Bu hesapla şu an çalışan terminal sayısı — onay bunu söyler.
+    public let runningTerminalCount: Int
 
-    public init(account: ClaudeAccount, isActive: Bool) {
+    public init(account: ClaudeAccount, isActive: Bool, runningTerminalCount: Int = 0) {
         self.account = account
         self.isActive = isActive
+        self.runningTerminalCount = runningTerminalCount
     }
 }
 
