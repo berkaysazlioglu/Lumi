@@ -1,5 +1,5 @@
 import XCTest
-@testable import LumiTerminal
+import LumiKit
 
 final class ShellQuotingTests: XCTestCase {
     func testPlainPathUnchanged() {

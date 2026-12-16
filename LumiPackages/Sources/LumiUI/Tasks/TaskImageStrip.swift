@@ -61,7 +61,7 @@ private struct TaskImageThumbnail: View {
         self.image = image
         self.onOpen = onOpen
         // Önbellekteki önizleme ilk karede çizilir — spinner hiç yanıp sönmez.
-        _thumbnail = State(initialValue: TaskThumbnailCache.shared.object(forKey: Self.cacheKey(image)))
+        _thumbnail = State(initialValue: ThumbnailCache.shared.object(forKey: Self.cacheKey(image)))
     }
 
     /// Önizlemenin kimliği: pre-signed adresin imzası değişse de aynı kalır.
@@ -102,7 +102,7 @@ private struct TaskImageThumbnail: View {
     private func load() async {
         let url = image.thumbnailURL ?? image.url
         let key = Self.cacheKey(image)
-        if let cached = TaskThumbnailCache.shared.object(forKey: key) {
+        if let cached = ThumbnailCache.shared.object(forKey: key) {
             thumbnail = cached
             return
         }
@@ -112,36 +112,12 @@ private struct TaskImageThumbnail: View {
         }
         // Retina'da hücrenin iki katı yeter; büyük görsel asla tam çözülmez.
         let maxPixel = Int(max(Self.width, Self.height) * 2)
-        let made = await Task.detached(priority: .utility) { TaskThumbnailCache.downsample(file, maxPixel: maxPixel) }.value
+        let made = await Task.detached(priority: .utility) { ThumbnailCache.downsample(file, maxPixel: maxPixel) }.value
         guard let made else {
             didFail = true
             return
         }
-        TaskThumbnailCache.shared.setObject(made, forKey: key)
+        ThumbnailCache.shared.setObject(made, forKey: key)
         thumbnail = made
-    }
-}
-
-/// Küçültülmüş önizlemelerin bellek önbelleği (oturumluk; disk önbelleği
-/// servis katmanındadır).
-enum TaskThumbnailCache {
-    nonisolated(unsafe) static let shared: NSCache<NSString, NSImage> = {
-        let cache = NSCache<NSString, NSImage>()
-        cache.countLimit = 200
-        return cache
-    }()
-
-    /// ImageIO ile doğrudan küçük boyutta çözer — tam görsel belleğe alınmaz.
-    static func downsample(_ file: URL, maxPixel: Int) -> NSImage? {
-        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, sourceOptions) else { return nil }
-        let options = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
-        ] as CFDictionary
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 }

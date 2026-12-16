@@ -1,6 +1,6 @@
 import AppKit
+import LumiKit
 import SwiftTerm
-import UniformTypeIdentifiers
 
 /// Uzak aynanın terminal view'ı: yapıştırma görsel içeriyorsa metin yerine görseli
 /// hub'a yollar (karar 143 ek). Görsel, hub'da diske yazılıp yolu terminale yazılır.
@@ -23,21 +23,14 @@ final class RemoteMirrorTerminalView: TerminalView {
         return true
     }
 
-    static let maxFilesPerPaste = 5
-
-    /// Görsel dosyaları (Finder'dan kopyalanan) ya da metinsiz görsel verisi (ekran görüntüsü).
-    /// Metin varsa metin yapıştırılır — Office gibi uygulamalar metne görsel temsil de ekler.
+    /// Görsel dosyaları (Finder'dan kopyalanan) ya da metinsiz görsel verisi (ekran görüntüsü);
+    /// kural `PasteboardImages`'tadır (chat composer'ı da kullanır — karar 192).
     static func imageData(from pasteboard: NSPasteboard) -> [Data] {
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-        let imageFiles = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
-        if !urls.isEmpty {
-            return imageFiles.prefix(maxFilesPerPaste).compactMap { try? Data(contentsOf: $0) }
+        PasteboardImages.items(from: pasteboard).compactMap { item in
+            switch item {
+            case .file(let url): try? Data(contentsOf: url)
+            case .data(let data): data
+            }
         }
-        if pasteboard.string(forType: .string) != nil { return [] }
-        let types: [NSPasteboard.PasteboardType] = [.png, .tiff, .init(UTType.jpeg.identifier), .init(UTType.heic.identifier)]
-        for type in types {
-            if let data = pasteboard.data(forType: type) { return [data] }
-        }
-        return []
     }
 }

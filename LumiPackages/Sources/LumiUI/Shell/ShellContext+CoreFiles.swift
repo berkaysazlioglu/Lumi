@@ -28,8 +28,15 @@ extension ShellContext {
         if revealInFinder {
             actions.revealPath(image.path)
         } else {
-            Task { await fileViewer.presentView(repoPath: image.directory, filePath: image.fileName) }
+            openImageFile(URL(fileURLWithPath: image.path))
         }
+    }
+
+    /// Karar 192: chat görseli (özgün dosya ya da transkriptten çözülen
+    /// önbellek kopyası) Lumi viewer'ında — karar 139'un kök dışı görsel yolu.
+    public func openImageFile(_ file: URL) {
+        let directory = file.deletingLastPathComponent().path
+        Task { await fileViewer.presentView(repoPath: directory, filePath: file.lastPathComponent) }
     }
 
     // MARK: - Terminal link eylemleri (karar 57)

@@ -146,7 +146,7 @@ private struct PastedImageRow<Trailing: View>: View {
         // Retina'da kutunun iki katı yeter; tam görsel çözülmez.
         let maxPixel = Int(PastedImageRowMetrics.thumbnailSide * 2)
         thumbnail = await Task.detached(priority: .utility) {
-            TaskThumbnailCache.downsample(file, maxPixel: maxPixel)
+            ThumbnailCache.downsample(file, maxPixel: maxPixel)
         }.value
     }
 }

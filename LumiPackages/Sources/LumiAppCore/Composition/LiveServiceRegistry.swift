@@ -60,7 +60,8 @@ final class LiveServiceRegistry: ServiceRegistry {
     let agentHookInstaller: any AgentHookInstalling
     let chatSessions: any ChatSessionServicing
     let terminalTranscripts: any TerminalTranscriptReading
-    let terminalChatSource: any ChatTranscriptSourcing = TranscriptChatSource()
+    let terminalChatSource: any TerminalChatTranscriptSourcing = TerminalChatTranscriptSource()
+    let terminalChatImages: any TerminalChatImageServicing
     let promptLibrary: any PromptLibraryPersisting
     let promptSource: any PromptSourceReading
     let promptTagger: any PromptTagging
@@ -123,6 +124,7 @@ final class LiveServiceRegistry: ServiceRegistry {
             directory: paths.configDir.appendingPathComponent("tasks/images"),
             attachmentsRoot: paths.configDir.appendingPathComponent("tasks/attachments")
         )
+        terminalChatImages = TerminalChatImageService.live(temporaryDirectory: paths.tempDir)
         taskAgentTools = TaskAgentMCPServer(directory: paths.configDir.appendingPathComponent("tasks/mcp"))
         appReleases = GitHubReleaseService()
         appUpdateInstaller = AppUpdateInstaller(root: paths.configDir.appendingPathComponent("updates"))

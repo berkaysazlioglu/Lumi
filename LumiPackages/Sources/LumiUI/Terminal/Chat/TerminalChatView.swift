@@ -2,6 +2,7 @@ import AppKit
 import LumiKit
 import LumiState
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Kart içeriğinin üstüne binen chat görünümü (karar 154). Terminal view'ı
 /// altta yerinde kalır ve PTY akmaya devam eder; düğmeyle dönüş anlıktır.
@@ -17,19 +18,17 @@ struct TerminalChatOverlay: View {
     }
 }
 
-/// Claude oturumunun transkripti balonlar hâlinde: kullanıcı sağda, Claude
-/// solda (markdown). Salt okunur — yazmak için terminale dönülür.
+/// Claude oturumunun transkripti Claude desktop app dilinde (karar 192):
+/// nötr koyu zemin, ortalı dar okuma sütunu, sağda kullanıcı balonları, solda
+/// Claude'un markdown'ı, soluk araç satırları, görseller; altta aynı sütunda
+/// composer — mesaj Claude'un prompt'una PTY'den yazılır.
 struct TerminalChatView: View {
-    private static let bottomID = "terminal-chat-bottom"
-    /// Okunabilir satır uzunluğu (markdown önizlemesiyle aynı ölçü).
-    private static var readableWidth: CGFloat { Theme.scaled(980) }
-
     let meta: TerminalMeta
     let store: TerminalChatStore
 
     @Shell private var shell
     @State private var documents = TerminalChatDocumentCache()
-    @State private var isAtBottom = true
+    @State private var scrollToBottomRequest = 0
 
     private var session: TerminalChatStore.Session {
         store.session(for: meta.id) ?? TerminalChatStore.Session()
@@ -42,165 +41,102 @@ struct TerminalChatView: View {
     }
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bgSurface)
-            .overlay(alignment: .topTrailing) {
-                if session.search.isOpen {
-                    TerminalChatSearchBar(terminalID: meta.id, search: session.search, store: store)
-                        .padding(Theme.Spacing.sm)
-                }
+        VStack(spacing: 0) {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TerminalChatComposerView(
+                meta: meta,
+                store: store,
+                composer: store.composer(for: meta.id),
+                onSend: { scrollToBottomRequest += 1 }
+            )
+            .frame(maxWidth: Theme.Chat.columnWidth)
+            .padding(.horizontal, Theme.Spacing.xl)
+            .padding(.top, Theme.Spacing.xs)
+            .padding(.bottom, Theme.Spacing.lg)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Theme.Chat.background)
+        .overlay(alignment: .topTrailing) {
+            if session.search.isOpen {
+                TerminalChatSearchBar(terminalID: meta.id, search: session.search, store: store)
+                    .padding(Theme.Spacing.sm)
             }
-            // Chat'e tık kartı seçer (⌘F hedefi) ama klavye terminale gitmez.
-            .simultaneousGesture(TapGesture().onEnded {
-                if shell.terminals.activeTerminalID != meta.id { shell.terminals.focus(meta.id) }
-                releaseTerminalKeyboard()
-            })
-            .onAppear(perform: releaseTerminalKeyboard)
-            .task(id: FollowKey(sessionID: meta.claudeSessionID, repoPath: meta.repoPath)) {
-                guard let sessionID = meta.claudeSessionID else { return }
-                await store.follow(meta.id, sessionID: sessionID, repoPath: meta.repoPath)
-            }
+        }
+        // Chat'e tık kartı seçer (⌘F hedefi) ama klavye terminale gitmez.
+        .simultaneousGesture(TapGesture().onEnded(selectCard))
+        .onDrop(of: [.fileURL], isTargeted: nil, perform: dropImages)
+        .onAppear(perform: reclaimKeyboard)
+        .task(id: FollowKey(sessionID: meta.claudeSessionID, repoPath: meta.repoPath)) {
+            guard let sessionID = meta.claudeSessionID else { return }
+            await store.follow(meta.id, sessionID: sessionID, repoPath: meta.repoPath)
+        }
     }
 
     @ViewBuilder
     private var content: some View {
-        if meta.claudeSessionID == nil {
+        if meta.claudeSessionID == nil && session.entries.isEmpty {
             placeholder("No Claude session in this terminal")
         } else if !session.isLoaded {
-            LumiSpinner()
-        } else if session.entries.isEmpty {
+            LumiSpinner(color: Theme.Chat.textMuted)
+        } else if session.entries.isEmpty && session.pending.isEmpty && meta.status != .working {
             placeholder("No messages yet")
         } else {
-            messageList
+            TerminalChatMessageList(
+                meta: meta,
+                session: session,
+                store: store,
+                documents: documents,
+                scrollToBottomRequest: scrollToBottomRequest
+            )
         }
     }
 
     private func placeholder(_ text: String) -> some View {
         Text(text)
-            .font(Theme.Typography.ui(.body))
-            .foregroundStyle(Theme.textMuted)
+            .font(Theme.Chat.body)
+            .foregroundStyle(Theme.Chat.textMuted)
     }
 
-    private var messageList: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                    if session.hiddenCount > 0 {
-                        loadEarlierButton(proxy: proxy)
-                    }
-                    ForEach(session.visibleEntries) { entry in
-                        TerminalChatRow(
-                            entry: entry,
-                            highlight: highlight,
-                            isCurrentMatch: entry.id == session.currentMatchID,
-                            documents: documents
-                        )
-                        .id(entry.id)
-                    }
-                    Color.clear
-                        .frame(height: Theme.Stroke.hairline)
-                        .id(Self.bottomID)
-                        .onAppear { isAtBottom = true }
-                        .onDisappear { isAtBottom = false }
-                }
-                .frame(maxWidth: Self.readableWidth)
-                .padding(.horizontal, Theme.Spacing.xl)
-                .padding(.vertical, Theme.Spacing.lg)
-                .frame(maxWidth: .infinity)
-            }
-            // Alttayken yeni mesajla birlikte kayar; yukarıdayken yerinde kalır.
-            .defaultScrollAnchor(.bottom)
-            .overlay(alignment: .bottom) {
-                if !isAtBottom {
-                    jumpToBottomButton(proxy: proxy)
-                }
-            }
-            .onChange(of: session.currentMatchID) { _, id in
-                guard let id else { return }
-                withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(id, anchor: .center) }
-            }
-        }
+    // MARK: - Klavye
+
+    /// Kart başka bir terminaldeyken tık onu seçer; seçim terminale klavye
+    /// odağı verdiğinden odak bir tur sonra geri alınır.
+    private func selectCard() {
+        guard shell.terminals.activeTerminalID != meta.id else { return }
+        shell.terminals.focus(meta.id)
+        reclaimKeyboard()
     }
 
-    private var highlight: MarkdownTextHighlight? {
-        guard let query = session.highlightQuery, let needle = query.needle else { return nil }
-        return MarkdownTextHighlight(needle: needle, options: query.compareOptions)
-    }
-
-    private func loadEarlierButton(proxy: ScrollViewProxy) -> some View {
-        Button {
-            // Sayfa üstte açılırken okunan yer kaymasın: eski ilk balon tutulur.
-            let anchor = session.visibleEntries.first?.id
-            store.loadEarlier(meta.id)
-            if let anchor {
-                DispatchQueue.main.async { proxy.scrollTo(anchor, anchor: .top) }
-            }
-        } label: {
-            Text("Load earlier messages (\(session.hiddenCount))")
-                .font(Theme.Typography.ui(.label))
-                .foregroundStyle(Theme.accentPrimary)
-                .padding(.horizontal, Theme.Spacing.lg)
-                .padding(.vertical, Theme.Spacing.xs)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func jumpToBottomButton(proxy: ScrollViewProxy) -> some View {
-        Button {
-            withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
-        } label: {
-            Label("Jump to bottom", systemImage: "arrow.down")
-                .font(Theme.Typography.ui(.label, weight: .semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .padding(.horizontal, Theme.Spacing.lg)
-                .padding(.vertical, Theme.Spacing.xs)
-                .background(Theme.bgElevated)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Theme.border, lineWidth: Theme.Stroke.hairline))
-        }
-        .buttonStyle(.plain)
-        .padding(.bottom, Theme.Spacing.md)
-    }
-
-    /// Chat açıkken yazılan tuşlar görünmeyen terminale (Claude prompt'una)
-    /// düşmesin: klavye odağı pencereye bırakılır. Bir tur sonra — kart seçimi
-    /// terminale odak isteğini aynı turda verir.
-    private func releaseTerminalKeyboard() {
+    /// Yazılan tuşlar görünmeyen terminale (Claude prompt'una) düşmesin:
+    /// composer yazılabiliyorsa odak onda, değilse pencereye bırakılır. Bir tur
+    /// sonra — kart seçimi terminale odak isteğini aynı turda verir.
+    private func reclaimKeyboard() {
         DispatchQueue.main.async {
             guard let window = NSApp.keyWindow, !(window.firstResponder is NSText) else { return }
-            window.makeFirstResponder(nil)
+            if store.composerAvailability(meta.id).acceptsInput {
+                store.focusComposer(meta.id)
+            } else {
+                window.makeFirstResponder(nil)
+            }
         }
     }
-}
 
-/// Balon başına parse edilmiş markdown — satır her yeniden çizildiğinde
-/// (hover, arama) aynı metin yeniden parse edilmesin.
-@MainActor
-final class TerminalChatDocumentCache {
-    private var documents: [String: MarkdownDocument] = [:]
+    // MARK: - Sürükle-bırak
 
-    func document(for entry: TerminalChatEntry, parser: any MarkdownParsing) -> MarkdownDocument {
-        if let cached = documents[entry.id] { return cached }
-        let document = parser.parse(entry.text)
-        documents[entry.id] = document
-        return document
+    /// Bırakılan görsel dosyaları composer'a eklenir (yalnız yazılabilirken).
+    private func dropImages(_ providers: [NSItemProvider]) -> Bool {
+        guard store.composerAvailability(meta.id).acceptsInput else { return false }
+        let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !fileProviders.isEmpty else { return false }
+        let id = meta.id
+        for provider in fileProviders {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, PasteboardImages.isImageFile(url) else { return }
+                let path = url.path
+                Task { @MainActor in store.addAttachments(paths: [path], to: id) }
+            }
+        }
+        return true
     }
 }
-
-#if DEBUG
-#Preview("Terminal chat") {
-    let shell = ShellContext.preview()
-    return TerminalChatRow(
-        entry: TerminalChatEntry(id: "1", author: .assistant, text: "Merhaba **dünya**\n\n```swift\nlet a = 1\n```", timestamp: .now),
-        highlight: nil,
-        isCurrentMatch: false,
-        documents: TerminalChatDocumentCache()
-    )
-    .padding(Theme.Spacing.xxl)
-    .background(Theme.bgSurface)
-    .environment(\.shell, shell)
-}
-#endif
