@@ -88,6 +88,8 @@ public final class TerminalChatStore {
     @ObservationIgnored let terminals: TerminalListStore
     @ObservationIgnored let images: any TerminalChatImageServicing
     @ObservationIgnored let scheduler: any KeystrokeScheduling
+    /// Karar 195: `claudeChatViewByDefault` ayarının aynası.
+    @ObservationIgnored private var opensByDefault = false
 
     public init(
         source: any TerminalChatTranscriptSourcing,
@@ -111,14 +113,34 @@ public final class TerminalChatStore {
 
     // MARK: - Görünüm
 
-    /// Header düğmesi: terminal ⇄ chat. Kapanınca satırlar ve bekleyen balonlar
-    /// bırakılır (bellek) ve klavye odağı terminale döner; arama sorgusu ve
-    /// composer taslağı korunur.
+    /// Config aynasının tek yazarı — bootstrap ve `configDidChange` buradan geçer.
+    public func applyOpensByDefault(_ enabled: Bool) {
+        opensByDefault = enabled
+    }
+
+    /// Karar 195: ayar açıkken, doğarken Claude oturum kimliği taşıyan terminal
+    /// (New Claude, model kısayolu, resume) chat görünümüyle açılır. Kimliği
+    /// sonradan öğrenilen terminal (düz shell'de elle başlatılan claude) açılmaz;
+    /// kullanıcının o terminal için verdiği karar ezilmez. Klavyeyi görünüm
+    /// alır — yalnız kart aktifse.
+    public func terminalSpawned(_ meta: TerminalMeta) {
+        guard opensByDefault, meta.claudeSessionID != nil, sessions[meta.id] == nil else { return }
+        pruneClosedTerminals()
+        var session = Session()
+        session.isOpen = true
+        sessions[meta.id] = session
+    }
+
+    /// Header düğmesi: terminal ⇄ chat. Açılınca kart seçilir (klavye o kartın
+    /// composer'ına gider); kapanınca satırlar ve bekleyen balonlar bırakılır
+    /// (bellek) ve klavye odağı terminale döner; arama sorgusu ve composer
+    /// taslağı korunur.
     public func toggle(_ id: TerminalID) {
         pruneClosedTerminals()
         var session = sessions[id] ?? Session()
         session.isOpen.toggle()
         if session.isOpen {
+            if terminals.activeTerminalID != id { terminals.focus(id) }
             composer(for: id).requestFocus()
         } else {
             session.records = []

@@ -46,6 +46,80 @@ final class TerminalChatStoreTests: XCTestCase {
         XCTAssertEqual(service.focusCalls.last, id, "kapanınca klavye terminale döner")
     }
 
+    /// Header düğmesi aktif olmayan kartta basılırsa kart seçilir: klavye
+    /// o kartın composer'ına gider (karar 195).
+    func testOpeningSelectsTheCard() {
+        let other = spawn(claudeSessionID: nil)
+        XCTAssertEqual(terminals.activeTerminalID, other)
+        let (store, _) = makeStore([])
+
+        store.toggle(id)
+
+        XCTAssertEqual(terminals.activeTerminalID, id)
+    }
+
+    // MARK: - Varsayılan görünüm (karar 195)
+
+    @discardableResult
+    private func spawn(claudeSessionID: String?) -> TerminalID {
+        let meta = TerminalMeta(
+            id: TerminalID(), name: "c", repoPath: "/repo", createdAt: Date(), claudeSessionID: claudeSessionID
+        )
+        terminals.apply(.spawned(meta))
+        return meta.id
+    }
+
+    private func wiredStore(opensByDefault: Bool) -> TerminalChatStore {
+        let (store, _) = makeStore([])
+        store.applyOpensByDefault(opensByDefault)
+        terminals.onSpawned = { [weak store] in store?.terminalSpawned($0) }
+        return store
+    }
+
+    func testClaudeTerminalOpensInChatWhenDefaultIsOn() {
+        let store = wiredStore(opensByDefault: true)
+
+        let claude = spawn(claudeSessionID: "sid")
+
+        XCTAssertTrue(store.isOpen(claude))
+    }
+
+    func testDefaultOffLeavesTheTerminalView() {
+        let store = wiredStore(opensByDefault: false)
+
+        let claude = spawn(claudeSessionID: "sid")
+
+        XCTAssertFalse(store.isOpen(claude))
+    }
+
+    func testTerminalWithoutClaudeSessionStaysATerminal() {
+        let store = wiredStore(opensByDefault: true)
+
+        let bash = spawn(claudeSessionID: nil)
+
+        XCTAssertFalse(store.isOpen(bash))
+    }
+
+    /// Kimliği sonradan öğrenilen (düz shell'de elle başlatılan) claude açılmaz.
+    func testAdoptedSessionDoesNotOpenChat() {
+        let store = wiredStore(opensByDefault: true)
+        let bash = spawn(claudeSessionID: nil)
+
+        terminals.apply(.claudeSessionIDChanged(bash, "sid"))
+
+        XCTAssertFalse(store.isOpen(bash))
+    }
+
+    /// Varsayılan yalnız doğuşta uygulanır: kullanıcı terminale döndüyse öyle kalır.
+    func testUserChoiceSurvivesTheDefault() {
+        let store = wiredStore(opensByDefault: true)
+        let claude = spawn(claudeSessionID: "sid")
+
+        store.toggle(claude)
+
+        XCTAssertFalse(store.isOpen(claude))
+    }
+
     func testOpeningRequestsComposerFocus() {
         let (store, _) = makeStore([])
         let before = store.composer(for: id).focusRequest

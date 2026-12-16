@@ -49,6 +49,16 @@ struct TerminalSettingsTab: SettingsTabContent {
 
     @ViewBuilder
     private var behaviorFields: some View {
+        // Karar 195
+        SettingsToggleField(
+            "Open Claude in Chat View",
+            hint: "New and restored Claude terminals start in the chat view instead of the "
+                + "terminal. The chat button in each card header still switches between the two.",
+            isOn: Binding(
+                get: { current.claudeChatViewByDefault },
+                set: { shell.settings.setClaudeChatViewByDefault($0) }
+            )
+        )
         SettingsToggleField(
             "Auto-Minimize on Send",
             hint: "Minimize a chat while the assistant works on your message; "

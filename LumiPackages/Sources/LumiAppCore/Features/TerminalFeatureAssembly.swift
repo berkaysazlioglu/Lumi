@@ -16,6 +16,9 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     private(set) var promptQueue: PromptQueueStore!
     /// Serbest terminallerin konumu (karar 108).
     private(set) var looseTerminals: LooseTerminalStore!
+    /// Kart içi chat görünümü (karar 154/192); varsayılan görünüm ayarı (karar
+    /// 195) buradan beslenir.
+    private(set) var terminalChat: TerminalChatStore!
     private var services: (any ServiceRegistry)!
     private var shared: SharedStores!
 
@@ -24,7 +27,16 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         self.shared = shared
         promptQueue = PromptQueueStore(service: services.terminal, toasts: shared.toasts)
         looseTerminals = LooseTerminalStore(config: services.config, toasts: shared.toasts)
+        terminalChat = TerminalChatStore(
+            source: services.terminalChatSource,
+            terminals: shared.terminals,
+            images: services.terminalChatImages
+        )
         wireCustomViewRemoval(shared)
+        // Karar 195: doğan Claude terminali ayar açıksa chat görünümüyle açılır.
+        shared.terminals.onSpawned = { [weak terminalChat] meta in
+            terminalChat?.terminalSpawned(meta)
+        }
     }
 
     /// Karar 135: boş kalan view silinince yerleşim kayıtları düşer; açık
@@ -110,6 +122,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         looseTerminals.load(recent: await services.config.uiState().recentLooseLocations)
         applyAppearance(config)
         shared.terminals.applyAutoMinimize(config.autoMinimizeOnSend)
+        terminalChat.applyOpensByDefault(config.claudeChatViewByDefault)
         promptQueue.start()
     }
 
@@ -134,6 +147,10 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         // Karar 24
         if old.autoMinimizeOnSend != new.autoMinimizeOnSend {
             shared.terminals.applyAutoMinimize(new.autoMinimizeOnSend)
+        }
+        // Karar 195
+        if old.claudeChatViewByDefault != new.claudeChatViewByDefault {
+            terminalChat.applyOpensByDefault(new.claudeChatViewByDefault)
         }
     }
 

@@ -85,6 +85,8 @@ final class ConfigGoldenBytesTests: XCTestCase {
             config.claudeModelShortcutsEnabled = false
             // Karar 160 additive anahtar.
             config.sidebarAgentsSortedByStatus = true
+            // Karar 195 additive anahtar.
+            config.claudeChatViewByDefault = true
             // Karar 142 additive anahtar: mod klasörü adı → açık mı.
             config.claudeMods = ["image-preview": false]
             // Karar 143 additive anahtar: hub paylaşılırken askıya alınan modların önceki değeri.
@@ -160,6 +162,7 @@ final class ConfigGoldenBytesTests: XCTestCase {
       "claudeAccounts" : [
 
       ],
+      "claudeChatViewByDefault" : true,
       "claudeModelShortcutsEnabled" : false,
       "claudeMods" : {
         "image-preview" : false

@@ -17,6 +17,12 @@ struct TerminalChatComposerView: View {
     /// Gönderimden sonra (liste dibe insin diye).
     var onSend: () -> Void = {}
 
+    @Shell private var shell
+
+    /// Karar 195: alan kendiliğinden yalnız aktif kartta odaklanır — arka
+    /// planda açılan / yeniden yazılabilir olan chat klavyeyi çalmaz.
+    private var isActiveCard: Bool { shell.terminals.activeTerminalID == meta.id }
+
     var body: some View {
         let availability = store.composerAvailability(meta.id)
         Group {
@@ -49,6 +55,7 @@ struct TerminalChatComposerView: View {
                     textColor: Theme.Chat.NS.textPrimary,
                     maxLines: Theme.Chat.composerMaxLines,
                     focusRequest: composer.focusRequest,
+                    focusesWhenShown: isActiveCard,
                     onSubmit: submit,
                     onEscape: { interrupt(isWorking: isWorking) },
                     onImages: addImages

@@ -157,6 +157,11 @@ public final class SettingsStore: StoreLifecycle {
         apply { $0.sidebarAgentsSortedByStatus = enabled }
     }
 
+    /// Karar 195: Claude terminalleri chat görünümüyle açılsın mı.
+    public func setClaudeChatViewByDefault(_ enabled: Bool) {
+        apply { $0.claudeChatViewByDefault = enabled }
+    }
+
     /// Karar 142: modun Lumi terminallerindeki Claude'a yüklenmesi.
     public func setClaudeModEnabled(_ modID: String, _ enabled: Bool) {
         apply { $0.claudeMods[modID] = enabled }

@@ -66,7 +66,7 @@ struct TerminalChatView: View {
         // Chat'e tık kartı seçer (⌘F hedefi) ama klavye terminale gitmez.
         .simultaneousGesture(TapGesture().onEnded(selectCard))
         .onDrop(of: [.fileURL], isTargeted: nil, perform: dropImages)
-        .onAppear(perform: reclaimKeyboard)
+        .onAppear(perform: reclaimKeyboardIfActive)
         .task(id: FollowKey(sessionID: meta.claudeSessionID, repoPath: meta.repoPath)) {
             guard let sessionID = meta.claudeSessionID else { return }
             await store.follow(meta.id, sessionID: sessionID, repoPath: meta.repoPath)
@@ -105,6 +105,14 @@ struct TerminalChatView: View {
     private func selectCard() {
         guard shell.terminals.activeTerminalID != meta.id else { return }
         shell.terminals.focus(meta.id)
+        reclaimKeyboard()
+    }
+
+    /// Görünüm belirdiğinde klavye yalnız kart aktifse alınır (karar 195):
+    /// arka planda doğan bir Claude terminalinin chat'i, yazılmakta olan
+    /// terminalden odağı çalmaz.
+    private func reclaimKeyboardIfActive() {
+        guard shell.terminals.activeTerminalID == meta.id else { return }
         reclaimKeyboard()
     }
 

@@ -385,6 +385,16 @@ public final class FileViewerStore {
         )
     }
 
+    /// Esc / dışarı tıklama (karar 194): açık bir kaydetme onayı varsa ondan
+    /// vazgeçer (viewer açık kalır), yoksa viewer'ı kapatır.
+    public func dismiss() {
+        if isConfirmingDiscard {
+            cancelDiscard()
+        } else {
+            close()
+        }
+    }
+
     /// Kaydedilmemiş taslak varsa önce onay sorulur (karar 110).
     public func close() {
         guard allowsTransition({ [weak self] in self?.close() }) else { return }

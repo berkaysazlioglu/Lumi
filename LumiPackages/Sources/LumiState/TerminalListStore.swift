@@ -597,6 +597,9 @@ public final class TerminalListStore: StoreLifecycle {
     /// Karar 136: aktif terminal değişti — sağ panelin hedefi (All Terminals /
     /// Custom View'da seçili terminalin checkout'u) yeniden hesaplanır.
     @ObservationIgnored public var onActiveTerminalChanged: (() -> Void)?
+    /// Karar 195: terminal listeye girdi — chat görünümünün varsayılanı
+    /// (`TerminalChatStore.terminalSpawned`) composition root'ta buna bağlanır.
+    @ObservationIgnored public var onSpawned: ((TerminalMeta) -> Void)?
 
     func apply(_ event: TerminalEvent) {
         applyToList(event)
@@ -628,6 +631,7 @@ public final class TerminalListStore: StoreLifecycle {
             terminals.append(meta)
             // Spawn eden path açıkça odaklar (store sözleşmesi)
             focus(meta.id)
+            onSpawned?(meta)
         case .exited(let id, let code):
             let name = meta(for: id)?.name ?? "Terminal"
             let wasUserClose = userClosedIDs.remove(id) != nil

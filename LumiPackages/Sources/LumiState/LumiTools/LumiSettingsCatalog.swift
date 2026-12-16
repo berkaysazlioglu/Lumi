@@ -137,6 +137,7 @@ struct LumiSetting: Sendable {
         },
         bool("claudeModelShortcutsEnabled", { $0.claudeModelShortcutsEnabled }, { $0.claudeModelShortcutsEnabled = $1 }),
         bool("sidebarAgentsSortedByStatus", { $0.sidebarAgentsSortedByStatus }, { $0.sidebarAgentsSortedByStatus = $1 }),
+        bool("claudeChatViewByDefault", { $0.claudeChatViewByDefault }, { $0.claudeChatViewByDefault = $1 }),
         LumiSetting(key: "uiScale", kind: .numberChoice(LayoutStore.uiScaleSteps.map { Double($0) }), storage: .layout(
             read: { .number(Double($0.uiScale)) },
             write: { store, value in

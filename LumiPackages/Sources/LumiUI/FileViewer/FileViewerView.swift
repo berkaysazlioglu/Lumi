@@ -36,7 +36,8 @@ struct FileViewerView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ModalOverlay(onDismiss: store.close) {
+            // Karar 194: Esc arkadaki terminale değil viewer'a gider.
+            ModalOverlay(onDismiss: store.dismiss, capturesKeyboard: true) {
                 panel
                     .frame(
                         width: geometry.size.width * Metrics.widthRatio,

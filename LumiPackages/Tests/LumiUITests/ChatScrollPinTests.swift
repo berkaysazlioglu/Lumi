@@ -1,0 +1,219 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import LumiUI
+
+/// Karar 192 eki: chat listesi dipteyken gelen içerikle birlikte kayar;
+/// kullanıcı yukarı çıkınca yerinde kalır.
+@MainActor
+final class ChatScrollPinTests: XCTestCase {
+    private final class FlippedDocument: NSView {
+        override var isFlipped: Bool { true }
+    }
+
+    private struct Fixture {
+        let window: NSWindow
+        let scrollView: NSScrollView
+        let document: NSView
+        let pin: ChatScrollPin.PinView
+
+        var offset: CGFloat { scrollView.contentView.bounds.origin.y }
+        var bottomOffset: CGFloat { document.frame.height - scrollView.contentView.bounds.height }
+
+        func grow(by delta: CGFloat) {
+            document.setFrameSize(NSSize(width: document.frame.width, height: document.frame.height + delta))
+        }
+
+        func scroll(to y: CGFloat) {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+    }
+
+    private func makeFixture(documentHeight: CGFloat = 1000) -> Fixture {
+        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let scrollView = NSScrollView(frame: frame)
+        let document = FlippedDocument(frame: NSRect(x: 0, y: 0, width: 400, height: documentHeight))
+        scrollView.documentView = document
+        window.contentView = scrollView
+        let pin = ChatScrollPin.PinView(frame: document.bounds)
+        document.addSubview(pin)
+        return Fixture(window: window, scrollView: scrollView, document: document, pin: pin)
+    }
+
+    private func drainMainQueue() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+
+    // MARK: - AppKit davranışı
+
+    func testStartsPinnedAtTheBottom() {
+        let fixture = makeFixture()
+
+        XCTAssertTrue(fixture.pin.isPinned)
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    func testFollowsContentThatGrowsWhilePinned() {
+        let fixture = makeFixture()
+
+        fixture.grow(by: 400)
+        fixture.grow(by: 250)
+
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+        XCTAssertTrue(fixture.pin.isPinned)
+    }
+
+    func testScrollingUpReleasesThePinAndKeepsThePlace() {
+        let fixture = makeFixture()
+        var reported: [Bool] = []
+        fixture.pin.onPinnedChange = { reported.append($0) }
+
+        fixture.scroll(to: 100)
+        fixture.grow(by: 400)
+
+        XCTAssertFalse(fixture.pin.isPinned)
+        XCTAssertEqual(reported, [false])
+        XCTAssertEqual(fixture.offset, 100, accuracy: 0.5, "yukarıda okurken yeni içerik yeri kaydırmaz")
+    }
+
+    func testScrollingBackToTheBottomPinsAgain() {
+        let fixture = makeFixture()
+        fixture.scroll(to: 100)
+
+        fixture.scroll(to: fixture.bottomOffset - 10)
+        fixture.grow(by: 400)
+
+        XCTAssertTrue(fixture.pin.isPinned, "dibe eşik kadar yaklaşmak yeter")
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    func testPinRequestJumpsToTheBottomAndFollowsAgain() {
+        let fixture = makeFixture()
+        fixture.scroll(to: 100)
+
+        fixture.pin.pin()
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+
+        fixture.grow(by: 400)
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    /// Kartın küçülmesi kaydırma değildir: sabit liste dipte kalır.
+    func testResizingTheVisibleAreaKeepsThePin() {
+        let fixture = makeFixture()
+
+        fixture.scrollView.setFrameSize(NSSize(width: 400, height: 180))
+        fixture.scrollView.tile()
+
+        XCTAssertTrue(fixture.pin.isPinned)
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    // MARK: - Hesap
+
+    func testDistanceAndBottomOrigin() {
+        let visible = CGRect(x: 0, y: 600, width: 400, height: 300)
+        XCTAssertEqual(
+            ChatScrollPin.distanceToBottom(documentHeight: 1000, visible: visible, bottomInset: 0, isFlipped: true),
+            100
+        )
+        XCTAssertEqual(
+            ChatScrollPin.bottomOriginY(
+                documentHeight: 1000, visibleHeight: 300, insets: NSEdgeInsetsZero, isFlipped: true
+            ),
+            700
+        )
+        XCTAssertEqual(
+            ChatScrollPin.bottomOriginY(
+                documentHeight: 120, visibleHeight: 300, insets: NSEdgeInsetsZero, isFlipped: true
+            ),
+            0,
+            "görünen alandan kısa içerik en üstte durur"
+        )
+    }
+
+    // MARK: - SwiftUI ScrollView ile
+
+    @Observable
+    final class Rows {
+        var count = 40
+    }
+
+    private struct List: View {
+        let rows: Rows
+        let onPinnedChange: (Bool) -> Void
+
+        var body: some View {
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(0..<rows.count, id: \.self) { index in
+                        Text("row \(index)").frame(height: 30)
+                    }
+                }
+                .background { ChatScrollPin(pinRequest: 0, onPinnedChange: onPinnedChange) }
+            }
+            .defaultScrollAnchor(.bottom)
+        }
+    }
+
+    private func scrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView { return scrollView }
+        for subview in view.subviews {
+            if let found = scrollView(in: subview) { return found }
+        }
+        return nil
+    }
+
+    private func distanceToBottom(_ scrollView: NSScrollView) -> CGFloat {
+        ChatScrollPin.distanceToBottom(
+            documentHeight: scrollView.documentView?.frame.height ?? 0,
+            visible: scrollView.contentView.bounds,
+            bottomInset: scrollView.contentInsets.bottom,
+            isFlipped: scrollView.documentView?.isFlipped ?? true
+        )
+    }
+
+    /// Gerçek SwiftUI `ScrollView`'unda: bileşen kaydırma görünümünü bulur,
+    /// dipteyken eklenen satırlarla kayar, yukarıdayken yerinde kalır.
+    func testFollowsAppendedRowsInASwiftUIScrollView() throws {
+        let rows = Rows()
+        var pinned = true
+        let frame = NSRect(x: 0, y: 0, width: 300, height: 300)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: List(rows: rows, onPinnedChange: { pinned = $0 }))
+        host.frame = frame
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        host.layoutSubtreeIfNeeded()
+        drainMainQueue()
+
+        let scrollView = try XCTUnwrap(scrollView(in: host), "SwiftUI ScrollView bir NSScrollView'dur")
+        XCTAssertLessThanOrEqual(distanceToBottom(scrollView), ChatScrollPin.bottomTolerance)
+
+        rows.count = 80
+        drainMainQueue()
+        host.layoutSubtreeIfNeeded()
+        drainMainQueue()
+        XCTAssertGreaterThan(scrollView.documentView?.frame.height ?? 0, 300 * 4, "içerik büyüdü")
+        XCTAssertLessThanOrEqual(distanceToBottom(scrollView), ChatScrollPin.bottomTolerance, "dipte kaldı")
+        XCTAssertTrue(pinned)
+
+        // Yukarı çık: yeni satırlar artık yeri kaydırmaz.
+        let clip = scrollView.contentView
+        let isFlipped = scrollView.documentView?.isFlipped ?? true
+        let upY = isFlipped ? clip.bounds.origin.y - 600 : clip.bounds.origin.y + 600
+        clip.scroll(to: NSPoint(x: 0, y: upY))
+        scrollView.reflectScrolledClipView(clip)
+        drainMainQueue()
+        XCTAssertFalse(pinned)
+
+        rows.count = 120
+        drainMainQueue()
+        host.layoutSubtreeIfNeeded()
+        drainMainQueue()
+        XCTAssertGreaterThan(distanceToBottom(scrollView), 600, "okunan yerde kaldı")
+    }
+}

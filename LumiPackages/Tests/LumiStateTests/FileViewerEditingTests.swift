@@ -107,6 +107,31 @@ final class FileViewerEditingTests: XCTestCase {
         XCTAssertFalse(store.isConfirmingDiscard)
     }
 
+    /// Karar 194: Esc açık onaydan vazgeçer; viewer ve taslak yerinde kalır.
+    func testDismissCancelsAnOpenDiscardPromptInsteadOfClosing() async {
+        let (store, _, _) = await makeStore()
+        await store.presentView(repoPath: "/repo", filePath: "a.swift")
+        store.updateDraft("mine\n")
+
+        store.dismiss()
+        XCTAssertTrue(store.isConfirmingDiscard, "taslak varken ilk Esc onayı açar")
+
+        store.dismiss()
+        XCTAssertFalse(store.isConfirmingDiscard, "ikinci Esc onaydan vazgeçer")
+        XCTAssertTrue(store.isPresented)
+        XCTAssertEqual(store.draft, "mine\n")
+    }
+
+    /// Karar 194: taslak yokken Esc viewer'ı kapatır.
+    func testDismissClosesWhenNothingIsUnsaved() async {
+        let (store, _, _) = await makeStore()
+        await store.presentView(repoPath: "/repo", filePath: "a.swift")
+
+        store.dismiss()
+
+        XCTAssertFalse(store.isPresented)
+    }
+
     func testCancelKeepsDraftAndViewer() async {
         let (store, _, _) = await makeStore()
         await store.presentView(repoPath: "/repo", filePath: "a.swift")

@@ -4,11 +4,9 @@ import SwiftUI
 
 /// Chat'in kaydırılan satır listesi (karar 154, 192): ortalı dar okuma sütunu,
 /// üstte `Load earlier messages`, sonda bekleyen balonlar ve terminal
-/// çalışırken `Working…`. Alttayken yeni mesajla birlikte kayar, yukarıdayken
-/// `Jump to bottom` çıkar.
+/// çalışırken `Working…`. Alttayken yeni içerikle birlikte kayar (dibe sabit —
+/// `ChatScrollPin`), yukarıdayken `Jump to bottom` çıkar.
 struct TerminalChatMessageList: View {
-    private static let bottomID = "terminal-chat-bottom"
-
     let meta: TerminalMeta
     let session: TerminalChatStore.Session
     let store: TerminalChatStore
@@ -17,6 +15,7 @@ struct TerminalChatMessageList: View {
     let scrollToBottomRequest: Int
 
     @State private var isAtBottom = true
+    @State private var jumpRequest = 0
 
     var body: some View {
         GeometryReader { geometry in
@@ -29,17 +28,20 @@ struct TerminalChatMessageList: View {
                         .padding(.top, Theme.Spacing.xl)
                         .padding(.bottom, Theme.Spacing.lg)
                         .frame(maxWidth: .infinity)
+                        .background {
+                            ChatScrollPin(
+                                pinRequest: scrollToBottomRequest &+ jumpRequest,
+                                onPinnedChange: { isAtBottom = $0 }
+                            )
+                        }
                 }
                 .defaultScrollAnchor(.bottom)
                 .overlay(alignment: .bottom) {
-                    if !isAtBottom { jumpToBottomButton(proxy: proxy) }
+                    if !isAtBottom { jumpToBottomButton }
                 }
                 .onChange(of: session.currentMatchID) { _, id in
                     guard let id else { return }
                     withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(id, anchor: .center) }
-                }
-                .onChange(of: scrollToBottomRequest) {
-                    withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                 }
             }
         }
@@ -59,11 +61,6 @@ struct TerminalChatMessageList: View {
             if meta.status == .working {
                 workingRow
             }
-            Color.clear
-                .frame(height: Theme.Stroke.hairline)
-                .id(Self.bottomID)
-                .onAppear { isAtBottom = true }
-                .onDisappear { isAtBottom = false }
         }
     }
 
@@ -116,9 +113,9 @@ struct TerminalChatMessageList: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func jumpToBottomButton(proxy: ScrollViewProxy) -> some View {
+    private var jumpToBottomButton: some View {
         Button {
-            withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+            jumpRequest &+= 1
         } label: {
             Label("Jump to bottom", systemImage: "arrow.down")
                 .font(Theme.Chat.meta.weight(.medium))

@@ -15,8 +15,11 @@ struct ComposerTextView: NSViewRepresentable {
     let font: NSFont
     var textColor: NSColor = Theme.NS.textPrimary
     let maxLines: Int
-    /// Her artışta alan odaklanır (görünür olunca da bir kez odaklanır).
+    /// Her artışta alan odaklanır.
     var focusRequest = 0
+    /// Görünür olunca bir kez odaklanır. Arka plandaki bir kartın alanı
+    /// klavyeyi aktif terminalden almasın diye kapatılabilir (karar 195).
+    var focusesWhenShown = true
     let onSubmit: () -> Void
     let onEscape: () -> Bool
     /// Doluysa panodaki / bırakılan görseller metin yerine buraya gider.
@@ -33,7 +36,7 @@ struct ComposerTextView: NSViewRepresentable {
         textView.insertionPointColor = textColor
         textView.string = text
         textView.onImages = onImages
-        scrollView.focusWhenShown = true
+        scrollView.focusWhenShown = focusesWhenShown
         context.coordinator.lastFocusRequest = focusRequest
         return scrollView
     }

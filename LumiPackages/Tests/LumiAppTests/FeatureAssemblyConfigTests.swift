@@ -293,6 +293,21 @@ final class FeatureAssemblyConfigTests: XCTestCase {
         XCTAssertFalse(shared.terminals.autoMinimizeOnSend)
     }
 
+    /// Karar 195: `claudeChatViewByDefault` chat store'una yansır — açıldıktan
+    /// sonra doğan Claude terminali chat görünümüyle açılır.
+    func testChatViewDefaultChangeMirrorsIntoChatStore() {
+        let assembly = build(TerminalFeatureAssembly())
+        let change = changed { $0.claudeChatViewByDefault = true }
+
+        assembly.configDidChange(old: change.old, new: change.new)
+        let meta = TerminalMeta(
+            id: TerminalID(), name: "c", repoPath: "/repo", createdAt: Date(), claudeSessionID: "sid"
+        )
+        shared.terminals.onSpawned?(meta)
+
+        XCTAssertTrue(assembly.terminalChat.isOpen(meta.id))
+    }
+
     // MARK: - 7. sessionTrigger → SessionScheduleAssembly
 
     func testSessionTriggerChangeReschedules() {
