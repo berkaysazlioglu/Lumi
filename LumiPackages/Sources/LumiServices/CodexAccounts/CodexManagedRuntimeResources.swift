@@ -34,23 +34,12 @@ struct CodexManagedRuntimeResources {
         try output.write(to: hooksURL, options: .atomic)
 
         let hooksPath = home.resolvingSymlinksInPath().appendingPathComponent("hooks.json").path
-        let entries = enabled ? CodexHookSettings.events.compactMap { event -> CodexHookTrust.Entry? in
-            guard let label = CodexHookTrust.eventLabels[event],
-                  let group = applied?.groupIndex[event] else { return nil }
-            return CodexHookTrust.Entry(
-                key: CodexHookTrust.key(hooksPath: hooksPath, label: label, group: group),
-                hash: CodexHookTrust.trustedHash(
-                    label: label, command: command, timeoutSeconds: CodexHookSettings.timeoutSeconds
-                )
-            )
-        } : []
+        let entries = applied.map {
+            CodexHookSettings.trustEntries(hooksPath: hooksPath, command: command, groupIndex: $0.groupIndex)
+        } ?? []
         let configURL = home.appendingPathComponent("config.toml")
         let sourceConfig = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let owned = Set(CodexHookTrust.eventLabels.values.map {
-            CodexHookTrust.trustedHash(
-                label: $0, command: command, timeoutSeconds: CodexHookSettings.timeoutSeconds
-            )
-        })
+        let owned = CodexHookSettings.ownedHashes(command: command)
         let (result, changed) = CodexConfigTomlEditor.apply(
             to: sourceConfig, desired: entries, ownedHashes: owned
         )

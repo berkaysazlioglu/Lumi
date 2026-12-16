@@ -58,7 +58,9 @@ public final class AgentHookServer: AgentHookServing, @unchecked Sendable {
         switch AgentHookRequestRouter.route(request, token: token) {
         case .accepted(let event):
             DiagLog.shared.log("hook", "recv accepted: kind=\(event.kind) tool=\(event.toolName ?? "-") path=\(request.path)")
-            broadcaster.send(event)
+            // Karar 189: Codex onayını kendi onay ajanı veriyorsa insan beklenmez
+            // (sınırlı rollout kuyruğu okuması; listener queue'sunda, pool dışında).
+            broadcaster.send(CodexApprovalsReviewerReader.enrich(event))
             return HTTPRequestParser.response(status: 200, reason: "OK")
         case .rejected(let status, let reason):
             DiagLog.shared.log("hook", "recv rejected: \(status) \(reason) path=\(request.path)")

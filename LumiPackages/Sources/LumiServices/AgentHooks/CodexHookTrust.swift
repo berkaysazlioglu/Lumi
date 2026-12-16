@@ -19,6 +19,7 @@ enum CodexHookTrust {
         "SubagentStart": "subagent_start",
         "SubagentStop": "subagent_stop",
         "Stop": "stop",
+        "Interrupt": "interrupt",
     ]
 
     struct Entry: Equatable, Sendable {

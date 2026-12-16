@@ -310,8 +310,8 @@ final class TerminalSession {
     func applyHookEvent(_ event: AgentHookEvent) {
         guard !isTerminated else { return }
         ioQueue.async { [weak self, pipeline, claudeArguments] in
-            pipeline.processHookEvent(event)
-            guard event.isLead, let sessionID = event.sessionID else { return }
+            // Karar 189: Codex'in geçici thread'lerinin olayları düşer, kimliği de değiştirmez.
+            guard pipeline.processHookEvent(event), event.isLead, let sessionID = event.sessionID else { return }
             switch event.provider {
             case .codex: hopToMain { self?.applyCodexSessionID(sessionID) }
             case .claude:

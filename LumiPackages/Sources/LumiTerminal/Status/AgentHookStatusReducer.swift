@@ -8,6 +8,8 @@ enum AgentHookEffect: Equatable {
     case working
     /// Turn bitti, ajan girdi bekliyor → `working` ise `waiting-*`.
     case turnEnded
+    /// Turn hatayla bitti (OSC 7501 `error`, karar 189) → `error`.
+    case turnFailed
     /// Oturum sınırı (`SessionStart`): ne çalışıyor ne bekliyor → `idle`.
     case sessionIdle
     /// Ajan süreci çıktı (`SessionEnd`): `idle` + sağlayıcı kimliği düşer,
@@ -41,6 +43,8 @@ final class AgentHookStatusReducer {
     private(set) var workingSubagents: Set<String> = []
     /// Bekleyen karar (izin/soru): hangi araç ve hangi ajan sordu.
     private var pendingDecision: (toolName: String?, agentID: String?)?
+    /// Codex'in açık engellemeyen soruları (karar 189).
+    private var asyncQuestions = CodexAsyncQuestions()
 
     var isRunning: Bool { isLeadRunning || !workingSubagents.isEmpty }
 
@@ -48,10 +52,17 @@ final class AgentHookStatusReducer {
     /// allowlist'i). `compact` turn ortasında ateşler; tanınmayan kaynak
     /// fail-closed düşer — canlı turn idle'a çekilmez.
     private static let idleSessionSources: Set<String> = ["startup", "resume", "clear"]
+    /// Codex'te `fork` da yeni bir dinlenen oturumdur (Orca `applyCodexSessionStart`).
+    private static let codexIdleSessionSources: Set<String> = ["startup", "resume", "clear", "fork"]
 
     func reduce(_ event: AgentHookEvent) -> [AgentHookEffect] {
         isBound = true
         provider = event.provider
+        guard event.provider != .codex else { return reduceCodex(event) }
+        return reduceCommon(event)
+    }
+
+    private func reduceCommon(_ event: AgentHookEvent) -> [AgentHookEffect] {
         switch event.kind {
         case .sessionStart:
             return reduceSessionStart(event)
@@ -92,7 +103,8 @@ final class AgentHookStatusReducer {
             isLeadRunning = false
             pendingDecision = nil
             return [.decisionResolved] + runningEffect()
-        case .unknown:
+        case .interrupt, .unknown:
+            // `Interrupt` yalnız Codex'tedir (`reduceCodex`).
             return []
         }
     }
@@ -220,5 +232,103 @@ final class AgentHookStatusReducer {
         isLeadRunning = false
         workingSubagents.removeAll()
         pendingDecision = nil
+        asyncQuestions.clear()
+    }
+
+    // MARK: - Codex (karar 189, Orca `normalizeCodexEvent` / `codexHookEventState`)
+
+    /// Bekletilen geçici-thread başlangıcı gerçek bir yeni konuşmaydı
+    /// (`CodexThreadFilter.startNewThread`): oturum sıfırlanır, turn başlar.
+    func reduceCodexNewThreadPrompt(_ event: AgentHookEvent) -> [AgentHookEffect] {
+        isBound = true
+        provider = event.provider
+        resetAll()
+        isLeadRunning = true
+        return [.decisionResolved, .working]
+    }
+
+    /// Ctrl+] odaktaki açık soruyu atladı (Orca `codexRowAfterQuestionSkip`).
+    /// Codex sorunun arkasında çalışmaya devam eder; yalnız soru bekletiyordu.
+    func skipCodexAsyncQuestion() -> [AgentHookEffect] {
+        guard isBound, provider == .codex, asyncQuestions.skipFocused(), !asyncQuestions.isOpen else { return [] }
+        isLeadRunning = true
+        return (pendingDecision == nil ? [.decisionResolved] : []) + runningEffect()
+    }
+
+    private func reduceCodex(_ event: AgentHookEvent) -> [AgentHookEffect] {
+        let wasAsking = asyncQuestions.isOpen
+        let leadWasLive = isLeadRunning
+        let effects = reduceCodexEvent(event)
+        trackCodexAsyncQuestions(event, leadWasLive: leadWasLive)
+        return adjustForAsyncQuestions(effects, wasAsking: wasAsking)
+    }
+
+    private func reduceCodexEvent(_ event: AgentHookEvent) -> [AgentHookEffect] {
+        switch event.kind {
+        case .sessionStart:
+            return reduceCodexSessionStart(event)
+        case .interrupt where event.isLead:
+            // Esc ile kesilen turn'ün tek hook'u; hüküm iptaldir.
+            isLeadRunning = false
+            pendingDecision = nil
+            return [.decisionResolved] + runningEffect()
+        case .interrupt, .userPromptSubmit where !event.isLead, .stop where !event.isLead:
+            // Orca alt ajan olayını "çalışıyor" diye kadroya yazar; çocuk
+            // `SubagentStop` ile düşer.
+            noteSubagentActivity(event)
+            return runningEffect()
+        case .postToolUse where event.isLead, .postToolUseFailure where event.isLead:
+            // Codex'te liderin her PostToolUse'u lideri `working`e döndürür:
+            // bekleyen kararı araç adından bağımsız kapatır.
+            isLeadRunning = true
+            return resolveDecisionIfSameActor(event) + runningEffect()
+        case .permissionRequest where event.isApprovalAutoReviewed:
+            // Codex'in onay ajanı karar veriyor: insan beklenmiyor (Orca STA-7698).
+            noteSubagentActivity(event)
+            if event.isLead { isLeadRunning = true }
+            return resolveDecisionIfSameActor(event) + runningEffect()
+        default:
+            return reduceCommon(event)
+        }
+    }
+
+    private func reduceCodexSessionStart(_ event: AgentHookEvent) -> [AgentHookEffect] {
+        guard event.isLead else { return [] }
+        // Alt ajanın kendi oturumu: kimliği kadrodadır.
+        if let sessionID = event.sessionID, workingSubagents.contains(sessionID) { return [] }
+        let isIdleSource = event.source.map(Self.codexIdleSessionSources.contains) ?? false
+        // Compact ve tanınmayan başlangıç mevcut işi yeniden söyler, turn açmaz/kapatmaz.
+        if event.source == "compact" || (!isIdleSource && isLeadRunning) { return [] }
+        resetAll()
+        return [.decisionResolved, .sessionIdle]
+    }
+
+    private func trackCodexAsyncQuestions(_ event: AgentHookEvent, leadWasLive: Bool) {
+        guard event.isLead else { return }
+        switch event.kind {
+        case .stop, .interrupt:
+            asyncQuestions.clear()
+        case .postToolUse where event.toolName == CodexHookFields.asyncQuestionTool && leadWasLive:
+            if let callID = event.toolUseID, let count = event.asyncQuestionCount {
+                asyncQuestions.open(callID: callID, questionCount: count)
+            }
+        case .userPromptSubmit:
+            asyncQuestions.answer(event.asyncQuestionReplies)
+        default:
+            break
+        }
+    }
+
+    /// Açık soru varken Codex çalışsa da kullanıcı bekleniyor: "karar bekliyor"
+    /// bayrağı soru kapanana kadar inmez.
+    private func adjustForAsyncQuestions(_ effects: [AgentHookEffect], wasAsking: Bool) -> [AgentHookEffect] {
+        guard !effects.isEmpty else { return effects }
+        guard asyncQuestions.isOpen else {
+            guard wasAsking, pendingDecision == nil, !effects.contains(.decisionResolved) else { return effects }
+            return [.decisionResolved] + effects
+        }
+        var adjusted = effects.filter { $0 != .decisionResolved }
+        if !adjusted.contains(.decisionRequested) { adjusted.insert(.decisionRequested, at: 0) }
+        return adjusted
     }
 }

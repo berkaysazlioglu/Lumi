@@ -6,15 +6,43 @@ import LumiKit
 enum CodexHookSettings {
     /// Orca `CODEX_EVENTS`: Pre/PostToolUse canlı araç bilgisini, PermissionRequest
     /// karar bekleme sinyalini besler (hook karar vermez, Codex kendi onay
-    /// arayüzünü gösterir).
+    /// arayüzünü gösterir). `Interrupt` (Codex 0.150+, karar 189) Esc ile kesilen
+    /// turn'ün ateşlediği tek hook'tur; eski Codex bilinmeyen anahtarı yok sayar.
     static let events = [
         "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest",
-        "PostToolUse", "SubagentStart", "SubagentStop", "Stop",
+        "PostToolUse", "SubagentStart", "SubagentStop", "Stop", "Interrupt",
     ]
     static let timeoutSeconds = 10
+    /// Codex'in olay başına üst sınırı: `Interrupt` / `SessionEnd` en fazla 3 sn
+    /// (aşan değer açılışta uyarı doğurur — Orca `normalizeCodexHookTimeoutSec`).
+    static let shortEventTimeoutCap = 3
+    private static let shortTimeoutEvents: Set<String> = ["Interrupt", "SessionEnd"]
 
-    static func managedHook(command: String) -> [String: Any] {
-        ["type": "command", "command": command, "timeout": timeoutSeconds]
+    static func timeout(for event: String) -> Int {
+        let base = max(1, timeoutSeconds)
+        return shortTimeoutEvents.contains(event) ? min(shortEventTimeoutCap, base) : base
+    }
+
+    static func managedHook(command: String, event: String) -> [String: Any] {
+        ["type": "command", "command": command, "timeout": timeout(for: event)]
+    }
+
+    /// Yönetilen grupların `config.toml` güven kayıtları (`hooks.json` yolu çözülmüş).
+    static func trustEntries(hooksPath: String, command: String, groupIndex: [String: Int]) -> [CodexHookTrust.Entry] {
+        events.compactMap { event in
+            guard let label = CodexHookTrust.eventLabels[event], let group = groupIndex[event] else { return nil }
+            return CodexHookTrust.Entry(
+                key: CodexHookTrust.key(hooksPath: hooksPath, label: label, group: group),
+                hash: CodexHookTrust.trustedHash(label: label, command: command, timeoutSeconds: timeout(for: event))
+            )
+        }
+    }
+
+    /// Lumi'nin bu komutla üretebileceği bütün güven hash'leri (eski kayıt süpürmesi).
+    static func ownedHashes(command: String) -> Set<String> {
+        Set(CodexHookTrust.eventLabels.map { event, label in
+            CodexHookTrust.trustedHash(label: label, command: command, timeoutSeconds: timeout(for: event))
+        })
     }
 
     static func isLumiCommand(_ command: String) -> Bool {
@@ -38,10 +66,13 @@ enum CodexHookSettings {
                     return existing != command
                 }
             }
+            let desired = managedHook(command: command, event: event)
+            // Zaman aşımı değişen (eski) grubumuz yeniden yazılır: hash'i ona bağlıdır.
+            next.removeAll { isOurGroup($0, command: command) && !isGroup($0, holding: desired) }
             if let index = next.firstIndex(where: { isOurGroup($0, command: command) }) {
                 indices[event] = index
             } else {
-                next.append(["hooks": [managedHook(command: command)]])
+                next.append(["hooks": [desired]])
                 indices[event] = next.count - 1
             }
             if !NSArray(array: next).isEqual(to: current) {
@@ -71,6 +102,11 @@ enum CodexHookSettings {
             }
         }
         return (["hooks": hooks], changed)
+    }
+
+    private static func isGroup(_ group: [String: Any], holding hook: [String: Any]) -> Bool {
+        guard let entries = group["hooks"] as? [[String: Any]], entries.count == 1 else { return false }
+        return NSDictionary(dictionary: entries[0]).isEqual(to: hook)
     }
 
     private static func isOurGroup(_ group: [String: Any], command: String) -> Bool {

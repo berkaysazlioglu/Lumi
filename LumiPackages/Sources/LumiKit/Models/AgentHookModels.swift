@@ -47,6 +47,8 @@ public enum AgentHookEventKind: Sendable, Equatable, Hashable {
     case subagentStop
     case teammateIdle
     case postCompact
+    /// Codex 0.150+: Esc ile kesilen turn'ün ateşlediği TEK hook (karar 189).
+    case interrupt
     case unknown(String)
 
     public init(name: String) {
@@ -64,6 +66,7 @@ public enum AgentHookEventKind: Sendable, Equatable, Hashable {
         case "SubagentStop": self = .subagentStop
         case "TeammateIdle": self = .teammateIdle
         case "PostCompact": self = .postCompact
+        case "Interrupt": self = .interrupt
         default: self = .unknown(name)
         }
     }
@@ -100,6 +103,19 @@ public struct AgentHookEvent: Sendable, Equatable {
     public let toolInput: String?
     /// Hook'tan `tool_use_id` — prompt itemId stabilitesi için.
     public let toolUseID: String?
+    /// `transcript_path` (Codex rollout'u). Karar 189: onay hakemi okuması.
+    public let transcriptPath: String?
+    /// `transcript_path` açıkça JSON `null`: Codex'in geçici thread'i
+    /// (`/side` sohbeti, gizli başlık/özet thread'i) — ana turn'ü süremez.
+    public let isTranscriptPathNull: Bool
+    /// Codex `request_user_input_async` cevap zarfı (`UserPromptSubmit`);
+    /// `nil` = zarf değil (düz mesaj açık soruları cevaplar ya da bırakır).
+    public let asyncQuestionReplies: [CodexAsyncQuestionReply]?
+    /// `request_user_input_async` çağrısının soru sayısı (`PostToolUse`).
+    public let asyncQuestionCount: Int?
+    /// Codex `PermissionRequest`'ini Codex'in kendi onay ajanı (`auto_review`)
+    /// karara bağlıyor: insan beklenmiyor. Sunucu rollout'tan doldurur.
+    public var isApprovalAutoReviewed: Bool
     public let receivedAt: Date
 
     public init(
@@ -117,6 +133,11 @@ public struct AgentHookEvent: Sendable, Equatable {
         runningBackgroundAgentIDs: [String]? = nil,
         toolInput: String? = nil,
         toolUseID: String? = nil,
+        transcriptPath: String? = nil,
+        isTranscriptPathNull: Bool = false,
+        asyncQuestionReplies: [CodexAsyncQuestionReply]? = nil,
+        asyncQuestionCount: Int? = nil,
+        isApprovalAutoReviewed: Bool = false,
         receivedAt: Date = Date()
     ) {
         self.provider = provider
@@ -133,6 +154,11 @@ public struct AgentHookEvent: Sendable, Equatable {
         self.runningBackgroundAgentIDs = runningBackgroundAgentIDs
         self.toolInput = toolInput
         self.toolUseID = toolUseID
+        self.transcriptPath = transcriptPath
+        self.isTranscriptPathNull = isTranscriptPathNull
+        self.asyncQuestionReplies = asyncQuestionReplies
+        self.asyncQuestionCount = asyncQuestionCount
+        self.isApprovalAutoReviewed = isApprovalAutoReviewed
         self.receivedAt = receivedAt
     }
 
@@ -184,6 +210,7 @@ extension AgentHookEvent {
         guard let object = try? JSONSerialization.jsonObject(with: body),
               let dict = object as? [String: Any],
               let name = string(dict["hook_event_name"]) else { return nil }
+        let toolName = string(dict["tool_name"]) ?? string(dict["name"])
         return AgentHookEvent(
             provider: provider,
             terminalID: terminalID,
@@ -192,7 +219,7 @@ extension AgentHookEvent {
             agentID: string(dict["agent_id"]),
             teammateName: string(dict["teammate_name"]),
             // Codex bazı sürümlerde `name` kullanır (Orca `extractCodexToolFields`).
-            toolName: string(dict["tool_name"]) ?? string(dict["name"]),
+            toolName: toolName,
             source: string(dict["source"]),
             trigger: string(dict["trigger"]),
             isInterrupt: dict["is_interrupt"] as? Bool ?? false,
@@ -200,6 +227,10 @@ extension AgentHookEvent {
             runningBackgroundAgentIDs: runningAgentTasks(dict["background_tasks"]),
             toolInput: serializedToolInput(dict["tool_input"]),
             toolUseID: string(dict["tool_use_id"]),
+            transcriptPath: string(dict["transcript_path"]),
+            isTranscriptPathNull: dict["transcript_path"] is NSNull,
+            asyncQuestionReplies: CodexHookFields.asyncQuestionReplies(prompt: dict["prompt"] as? String),
+            asyncQuestionCount: CodexHookFields.asyncQuestionCount(toolName: toolName, toolInput: dict["tool_input"]),
             receivedAt: receivedAt
         )
     }

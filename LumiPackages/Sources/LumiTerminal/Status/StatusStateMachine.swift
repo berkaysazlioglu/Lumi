@@ -2,8 +2,9 @@ import LumiKit
 
 /// 6 durumlu, provider-agnostic terminal durum makinesi (birebir port).
 /// Saf mantıktır; io queue'ya confine edilerek kullanılır, kendi senkronizasyonu yoktur.
-/// Girdileri hook etkileri ve (hook'suz Claude'da) OSC başlığıdır; Codex'in
-/// çıktı sessizliği / Enter sezgileri karar 176 ile kalktı.
+/// Girdileri hook etkileri, Codex'in OSC 7501 raporu (karar 189) ve (hook'suz
+/// Claude'da) OSC başlığıdır; Codex'in çıktı sessizliği / Enter sezgileri
+/// karar 176 ile kalktı.
 final class StatusStateMachine {
     private(set) var status: TerminalStatus = .idle
     private var focused = false
@@ -21,6 +22,12 @@ final class StatusStateMachine {
             guard status == .working else { return }
             transition(to: isEffectivelyFocused ? .waitingFocused : .waitingUnseen)
         }
+    }
+
+    /// Turn hatayla bitti (OSC 7501 `error`, karar 189). Bir sonraki
+    /// `working` ya da oturum sınırı hatayı kaldırır.
+    func onTurnFailed() {
+        transition(to: .error)
     }
 
     func onFocus() {
