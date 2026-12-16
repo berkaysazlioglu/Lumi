@@ -133,6 +133,7 @@ public final class TerminalSessionManager: TerminalServicing {
             codexSessionID: codexSessionID,
             codexHome: provider == .codex ? effectiveEnvironment["CODEX_HOME"] : nil,
             claudeConfigDirectory: claudeDirectory,
+            launchedClaudeDirectly: Self.launchesClaudeDirectly(prepared.command),
             provider: provider,
             environment: effectiveEnvironment,
             hookEndpoint: hookEndpoint,
@@ -206,6 +207,34 @@ public final class TerminalSessionManager: TerminalServicing {
     public func setClaudeConfigDirectory(_ path: String?) {
         Self.logger.log("claude account \(path == nil ? "system default" : "managed", privacy: .public)")
         claudeConfigDirectory = path
+    }
+
+    /// Karar 191: kartın hesabı değiştirilebilsin diye — yalnız `claude …` ile
+    /// başlayan komut (sarmalanmış `source … && claude` özel model launch'ı değil).
+    nonisolated static func launchesClaudeDirectly(_ command: String?) -> Bool {
+        command?.split(whereSeparator: \.isWhitespace).first.map(String.init) == AgentProvider.claude.launchCommand
+    }
+
+    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?) async throws {
+        guard let session = session(for: id) else { throw LumiError.terminalNotFound(id) }
+        guard session.meta.canSwitchClaudeAccount else {
+            throw LumiError.claudeAccountFailed(
+                operation: "switch", detail: "this terminal's Claude was not started by Lumi"
+            )
+        }
+        let command = ClaudeAccountSwitchCommand.make(
+            configDirectory: claudeConfigDirectory,
+            userConfigDirectory: ClaudeConfigDirectoryEnvironment.userConfigDirectory(in: ProcessInfo.processInfo.environment),
+            sessionID: session.meta.claudeSessionID,
+            arguments: session.meta.claudeLaunchArguments ?? []
+        )
+        Self.logger.log("restart claude \(LumiLog.short(id), privacy: .public)")
+        guard await session.restartClaude(command: command, claudeConfigDirectory: claudeConfigDirectory) else {
+            throw LumiError.claudeAccountFailed(
+                operation: "switch", detail: "Claude did not exit in time; the terminal keeps its current account"
+            )
+        }
+        broadcaster.send(.claudeAccountChanged(id, claudeConfigDirectory))
     }
 
     /// Spawn başına değer seçimi ezer; boş dize System default demektir.

@@ -152,8 +152,8 @@ struct TerminalCardHeader: View {
             )
             TerminalIdentityIcon(provider: meta.provider, size: style.titleSize)
                 .terminalAccountHelp(meta.claudeConfigDir, store: shell.claudeAccounts)
-            // Karar 190: yeni terminallerin hesabından farklı bir hesapla çalışıyor.
-            TerminalAccountMarker(configDirectory: meta.claudeConfigDir, size: style.titleSize)
+            // Karar 190/191: terminalin hesabı — değiştirilebilir terminalde kontrol.
+            TerminalAccountMarker(meta: meta, size: style.titleSize)
             if let badge = shell.terminals.cardBadges[meta.id] {
                 Badge(text: badge, color: Theme.accentPrimary, shape: .capsule)
                     .help("Working on task \(badge)")

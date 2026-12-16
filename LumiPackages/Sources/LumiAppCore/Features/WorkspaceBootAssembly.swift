@@ -111,7 +111,7 @@ final class WorkspaceBootAssembly: FeatureAssembly {
         switch event {
         // Karar 140: sağlayıcı da girer — resume kapısı (`provider`) ona bakar.
         case .spawned, .exited, .codexSessionIDChanged, .claudeSessionIDChanged, .providerChanged,
-             .claudeLaunchArgumentsChanged:
+             .claudeLaunchArgumentsChanged, .claudeAccountChanged:
             return true
         case .statusChanged, .titleChanged, .awaitingDecisionChanged, .bell,
              .writeFailed, .stalled, .viewFocused, .linkActivated, .interruptInferred:

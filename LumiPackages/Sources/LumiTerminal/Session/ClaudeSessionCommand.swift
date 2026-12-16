@@ -58,9 +58,16 @@ public enum ClaudeSessionCommand {
     /// Karar 141: `arguments` koşan claude'dan okunan bayraklardır; kayıt
     /// dosyadan geldiği için beyaz listeden yeniden geçer ve her biri tırnaklanır.
     /// Taze claude'a düşüş de aynı bayraklarla açılır.
-    public static func resumeCommand(sessionID: String, arguments: [String] = []) -> String {
-        let flags = ClaudeLaunchArguments.filter(arguments).map { " " + quotedIfNeeded($0) }.joined()
-        return "claude\(flags) --resume \(sessionID) || claude\(flags) --session-id \(sessionID) || claude\(flags)"
+    /// - Parameter launcher: `claude`'u başlatan önek (karar 191: hesabın
+    ///   ortamıyla `env … claude`).
+    public static func resumeCommand(sessionID: String, arguments: [String] = [], launcher: String = "claude") -> String {
+        let claude = launcher + flagsSuffix(arguments)
+        return "\(claude) --resume \(sessionID) || \(claude) --session-id \(sessionID) || \(claude)"
+    }
+
+    /// Beyaz listeden geçmiş bayraklar, her biri önünde boşlukla.
+    public static func flagsSuffix(_ arguments: [String]) -> String {
+        ClaudeLaunchArguments.filter(arguments).map { " " + quotedIfNeeded($0) }.joined()
     }
 
     /// `--model opus` okunur kalsın: yalnız kabuğa özel karakter taşıyan

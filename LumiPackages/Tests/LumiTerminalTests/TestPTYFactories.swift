@@ -187,7 +187,12 @@ final class FakePTY: PTYControlling, @unchecked Sendable {
         lock.unlock()
     }
 
-    var processID: Int32? { nil }
+    /// Karar 191: shell'in pid'i (ön plan grubu buna eşitse claude çıkmıştır).
+    var processID: Int32? {
+        get { lock.withLock { shellPID } }
+        set { lock.withLock { shellPID = newValue } }
+    }
+    private var shellPID: Int32?
     /// Karar 141: testin "ön planda koşan claude"u.
     var foregroundProcessGroup: Int32? {
         get { lock.withLock { foregroundGroup } }

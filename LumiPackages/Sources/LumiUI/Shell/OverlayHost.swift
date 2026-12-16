@@ -43,6 +43,8 @@ public extension OverlayID {
     /// Karar 56: Claude hesabı silme onayı (geri alınamaz).
     static let removeClaudeAccountDialog = OverlayID("removeClaudeAccountDialog")
     static let removeCodexAccountDialog = OverlayID("removeCodexAccountDialog")
+    /// Karar 191: çalışan terminalin Claude hesabını değiştirme onayı.
+    static let switchTerminalAccountDialog = OverlayID("switchTerminalAccountDialog")
     /// Karar 57: terminalde tıklanan link/path için eylem popover'ı.
     static let terminalLinkActions = OverlayID("terminalLinkActions")
     /// Karar 118: `Restart to Update` onayı (Cancel / Install on Quit / Restart Now).

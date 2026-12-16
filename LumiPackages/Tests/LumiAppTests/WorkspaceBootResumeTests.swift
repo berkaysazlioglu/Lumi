@@ -132,6 +132,11 @@ final class WorkspaceBootResumeTests: XCTestCase {
 
     // MARK: - Karar 190: konuşma doğduğu hesapla geri açılır
 
+    /// Karar 191: terminal başına hesap değişimi resume listesini yeniden yazdırır.
+    func testAccountChangeCheckpointsTheResumeList() {
+        XCTAssertTrue(WorkspaceBootAssembly.affectsResumeSessions(.claudeAccountChanged(TerminalID(), "/w/home")))
+    }
+
     func testClaudeEntryCarriesTheTerminalsAccount() {
         let meta = TerminalMeta(
             id: TerminalID(), name: "Claude", repoPath: "/repo", createdAt: .distantPast,

@@ -63,6 +63,13 @@ public protocol TerminalSessionControlling: AnyObject, Sendable {
     /// (boş dize = System default, bkz. `ClaudeConfigDirectoryEnvironment`).
     /// Çalışan terminaller etkilenmez.
     func setClaudeConfigDirectory(_ path: String?)
+    /// Karar 191: terminaldeki claude'u durdurur (shell ön plana dönene kadar
+    /// Ctrl+C) ve aynı konuşmayı (`--resume <id>` + korunan bayraklar) verilen
+    /// hesabın ortamıyla yeniden başlatır; başarıda terminalin hesabı
+    /// `claudeConfigDirectory` olur (`.claudeAccountChanged`, `nil` = System
+    /// default). Terminal değiştirilebilir değilse ya da claude süresinde
+    /// çıkmazsa fırlatır ve terminal eski hesabıyla çalışmaya devam eder.
+    func restartClaude(id: TerminalID, claudeConfigDirectory: String?) async throws
     /// Karar 45: sunucudan gelen hook olayını ilgili oturumun durum
     /// makinesine iletir. Tanınmayan terminal kimliği sessizce düşer (kapanmış
     /// terminalin geç gelen hook'u).

@@ -91,7 +91,10 @@ public final class FakeTerminalService: TerminalServicing {
             createdAt: Date(),
             task: task,
             claudeSessionID: UUID().uuidString,
-            claudeConfigDir: Self.resolvedClaudeConfigDir(override: environment, selected: claudeConfigDirectory)
+            claudeConfigDir: Self.resolvedClaudeConfigDir(override: environment, selected: claudeConfigDirectory),
+            // Karar 191: gerçek manager'ın kuralı — yalnız `claude …` ile başlayan komut.
+            launchedClaudeDirectly: command?.split(separator: " ").first == "claude",
+            provider: AgentProvider.detect(launchCommand: command)
         )
         spawnedMetas.append(meta)
         spawnCalls.append((repoPath, task, command, environment))
@@ -141,6 +144,21 @@ public final class FakeTerminalService: TerminalServicing {
     public func setClaudeConfigDirectory(_ path: String?) {
         claudeConfigDirectory = path
         claudeConfigDirectoryCalls.append(path)
+    }
+
+    /// Karar 191: hesap değiştirme çağrıları; `failClaudeRestarts` açıkken
+    /// claude "çıkmadı" sayılır ve terminal eski hesabıyla kalır.
+    public var failClaudeRestarts = false
+    public private(set) var claudeRestarts: [(id: TerminalID, configDirectory: String?)] = []
+
+    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?) async throws {
+        claudeRestarts.append((id, claudeConfigDirectory))
+        if failClaudeRestarts {
+            throw LumiError.claudeAccountFailed(operation: "switch", detail: "fake: claude did not exit")
+        }
+        guard let index = spawnedMetas.firstIndex(where: { $0.id == id }) else { throw LumiError.terminalNotFound(id) }
+        spawnedMetas[index].claudeConfigDir = claudeConfigDirectory
+        broadcaster.send(.claudeAccountChanged(id, claudeConfigDirectory))
     }
 
     /// Gerçek manager'ın kuralı: spawn başına değer seçimi ezer, boş dize System default.

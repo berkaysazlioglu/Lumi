@@ -53,6 +53,12 @@ final class ClaudeAccountsAssembly: FeatureAssembly, ShellContributing {
             isPresented: { $0.dialogs.removeClaudeAccountDialog != nil },
             makeView: { AnyView(RemoveClaudeAccountDialogOverlay()) }
         ))
+        registries.overlays.register(OverlayDescriptor(
+            id: .switchTerminalAccountDialog,
+            layer: .dialog,
+            isPresented: { $0.dialogs.switchTerminalAccountDialog != nil },
+            makeView: { AnyView(SwitchTerminalAccountDialogOverlay()) }
+        ))
     }
 
     func start() async {

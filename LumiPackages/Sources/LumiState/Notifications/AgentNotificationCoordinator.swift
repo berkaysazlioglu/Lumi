@@ -86,7 +86,7 @@ public final class AgentNotificationCoordinator {
             statuses[id] = nil
             notifications.terminalRemoved(id)
         case .spawned, .titleChanged, .providerChanged, .codexSessionIDChanged, .claudeSessionIDChanged,
-             .claudeLaunchArgumentsChanged, .bell, .writeFailed, .viewFocused, .stalled, .linkActivated:
+             .claudeLaunchArgumentsChanged, .claudeAccountChanged, .bell, .writeFailed, .viewFocused, .stalled, .linkActivated:
             break
         }
     }
