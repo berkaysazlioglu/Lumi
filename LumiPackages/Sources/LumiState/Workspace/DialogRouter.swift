@@ -86,6 +86,22 @@ public struct RemoveClaudeAccountDialogState: Equatable, Sendable {
     }
 }
 
+/// Karar 191: çalışan (ya da karar bekleyen) terminalin Claude hesabını
+/// değiştirme onayı — yeniden başlatma süren turn'ü keser.
+public struct SwitchTerminalAccountDialogState: Equatable, Sendable {
+    public let terminalID: TerminalID
+    public let terminalTitle: String
+    public let target: ClaudeAccountSelection
+    public let targetLabel: String
+
+    public init(terminalID: TerminalID, terminalTitle: String, target: ClaudeAccountSelection, targetLabel: String) {
+        self.terminalID = terminalID
+        self.terminalTitle = terminalTitle
+        self.target = target
+        self.targetLabel = targetLabel
+    }
+}
+
 public struct RemoveCodexAccountDialogState: Equatable, Sendable {
     public let account: CodexAccount
     public let isActive: Bool
@@ -196,6 +212,7 @@ public enum ActiveDialog: Equatable, Sendable {
     case closeProjectSessions(CloseProjectSessionsDialogState)
     case deleteAgentSession(DeleteAgentSessionDialogState)
     case removeClaudeAccount(RemoveClaudeAccountDialogState)
+    case switchTerminalAccount(SwitchTerminalAccountDialogState)
     case removeCodexAccount(RemoveCodexAccountDialogState)
     case quit(terminalCount: Int)
     /// Karar 118: `Restart to Update` onayı.
@@ -230,7 +247,7 @@ public enum ActiveDialog: Equatable, Sendable {
         case .repoSelector, .sidebarProjectSelector, .createWorkspace, .quickCommands, .favoriteFiles, .projectAppearance, .settings,
              .onboarding, .closeTab,
              .deleteWorkspace, .closeProjectSessions, .deleteAgentSession, .removeClaudeAccount, .removeCodexAccount,
-             .quit, .installUpdate, .removeProjectPath, .regenerateMobileToken: true
+             .switchTerminalAccount, .quit, .installUpdate, .removeProjectPath, .regenerateMobileToken: true
         }
     }
 }
@@ -279,6 +296,11 @@ public final class DialogRouter {
 
     public var deleteAgentSessionDialog: DeleteAgentSessionDialogState? {
         guard case .deleteAgentSession(let state) = active else { return nil }
+        return state
+    }
+
+    public var switchTerminalAccountDialog: SwitchTerminalAccountDialogState? {
+        guard case .switchTerminalAccount(let state) = active else { return nil }
         return state
     }
 

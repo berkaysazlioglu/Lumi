@@ -113,6 +113,67 @@ public final class ClaudeAccountStore {
         return terminals.filter { $0.claudeConfigDir == directory }.count
     }
 
+    // MARK: - Karar 191: terminal başına hesap
+
+    /// Kart header'ındaki hesap kontrolü görünür mü: en az bir yönetilen hesap
+    /// var ve terminalin claude'u Lumi'nin doğrudan açtığı claude (Bash,
+    /// Codex, elle başlatılmış ya da özel model launch'ı değil).
+    public func canSwitchAccount(of meta: TerminalMeta) -> Bool {
+        showsTerminalAccounts && meta.canSwitchClaudeAccount
+    }
+
+    /// Terminalin şu anki hesabı seçim diliyle (silinmiş hesabın home'u `nil`).
+    public func terminalSelection(of meta: TerminalMeta) -> ClaudeAccountSelection? {
+        guard let directory = meta.claudeConfigDir else { return .systemDefault }
+        return account(forConfigDirectory: directory).map { .account($0.id) }
+    }
+
+    /// Hedef kullanılamıyorsa nedeni (menü satırı devre dışı + açıklama).
+    public func switchUnavailableReason(_ selection: ClaudeAccountSelection) -> String? {
+        guard case let .account(id) = selection else { return nil }
+        if let cliIssue { return cliIssue }
+        guard accounts.contains(where: { $0.id == id }), snapshot.configDirectories[id] != nil else {
+            return "This account's folder is not available"
+        }
+        switch snapshot.status(of: id) {
+        case .ready: return nil
+        case .settingUp: return "Still being set up"
+        case .needsReauthentication: return "Sign in again in Settings ▸ Accounts"
+        }
+    }
+
+    public func label(for selection: ClaudeAccountSelection) -> String {
+        switch selection {
+        case .systemDefault: return systemDefaultEmail.map { "\($0) (System default)" } ?? Self.systemDefaultLabel
+        case let .account(id): return accounts.first { $0.id == id }?.email ?? "Removed account"
+        }
+    }
+
+    /// Terminalin claude'unu hedef hesapla yeniden başlatır. Global seçim
+    /// (`activeClaudeAccountId`) DEĞİŞMEZ. Hedef hazır değilse ya da claude
+    /// çıkmazsa terminal eski hesabıyla sürer ve hata gösterilir.
+    @discardableResult
+    public func switchTerminal(
+        _ id: TerminalID, to selection: ClaudeAccountSelection, in terminals: TerminalListStore
+    ) async -> Bool {
+        guard let meta = terminals.liveMeta(id), canSwitchAccount(of: meta) else { return false }
+        if terminalSelection(of: meta) == selection { return true }
+        if let reason = switchUnavailableReason(selection) {
+            toasts.show(.error, title: "Can't switch account", message: reason)
+            return false
+        }
+        let directory = selection.accountID.flatMap { snapshot.configDirectories[$0] }
+        do {
+            try await terminals.restartClaude(id, claudeConfigDirectory: directory)
+        } catch {
+            _ = toasts.reporting { throw error }
+            return false
+        }
+        toasts.show(.success, title: "Terminal account: \(label(for: selection))",
+                    message: "Claude restarted in the same conversation.")
+        return true
+    }
+
     // MARK: - Eylemler
 
     public func load() async {

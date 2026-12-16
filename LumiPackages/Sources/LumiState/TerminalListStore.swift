@@ -503,6 +503,23 @@ public final class TerminalListStore: StoreLifecycle {
         focus(visible[next].id)
     }
 
+    // MARK: - Karar 191: terminal başına Claude hesabı
+
+    /// Servisin meta'sı (bayraklar ve oturum kimliği oradadır) — yoksa store'unki.
+    public func liveMeta(_ id: TerminalID) -> TerminalMeta? {
+        service.terminals.first { $0.id == id } ?? terminals.first { $0.id == id }
+    }
+
+    /// Turn sürüyor ya da karar bekliyor: yeniden başlatma onu keser.
+    public func isBusyForRestart(_ id: TerminalID) -> Bool {
+        awaitingDecisionIDs.contains(id) || liveMeta(id)?.status == .working
+    }
+
+    /// Terminalin claude'unu verilen hesapla yeniden başlatır (kart yerinde kalır).
+    public func restartClaude(_ id: TerminalID, claudeConfigDirectory: String?) async throws {
+        try await service.restartClaude(id: id, claudeConfigDirectory: claudeConfigDirectory)
+    }
+
     // MARK: - Teşhis izi (karar 83)
 
     nonisolated static func ids(_ metas: [TerminalMeta]) -> String {
@@ -528,6 +545,8 @@ public final class TerminalListStore: StoreLifecycle {
             return "claudeSessionID \(LumiLog.short(id))"
         case .claudeLaunchArgumentsChanged(let id):
             return "claudeLaunchArguments \(LumiLog.short(id))"
+        case .claudeAccountChanged(let id, _):
+            return "claudeAccount \(LumiLog.short(id))"
         case .awaitingDecisionChanged(let id, let awaiting):
             return "awaitingDecision \(LumiLog.short(id)) \(awaiting)"
         case .interruptInferred(let id):
@@ -578,7 +597,7 @@ public final class TerminalListStore: StoreLifecycle {
         case .spawned, .exited, .codexSessionIDChanged, .claudeSessionIDChanged:
             return true
         case .statusChanged, .titleChanged, .providerChanged, .awaitingDecisionChanged, .bell,
-             .claudeLaunchArgumentsChanged,
+             .claudeLaunchArgumentsChanged, .claudeAccountChanged,
              .writeFailed, .stalled, .viewFocused, .linkActivated, .interruptInferred:
             return false
         }
@@ -621,6 +640,9 @@ public final class TerminalListStore: StoreLifecycle {
         case .claudeLaunchArgumentsChanged:
             // Karar 141: bayraklar yalnız resume'un işi (servis meta'sından okunur).
             break
+        case .claudeAccountChanged(let id, let directory):
+            // Karar 191: kart yerinde kalır, yalnız hesabı değişir.
+            update(id) { $0.claudeConfigDir = directory }
         case .awaitingDecisionChanged(let id, let awaiting):
             if awaiting {
                 awaitingDecisionIDs.insert(id)

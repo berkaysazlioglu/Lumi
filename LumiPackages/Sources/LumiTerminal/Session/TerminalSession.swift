@@ -83,6 +83,7 @@ final class TerminalSession {
         codexSessionID: String? = nil,
         codexHome: String? = nil,
         claudeConfigDirectory: String? = nil,
+        launchedClaudeDirectly: Bool = false,
         provider: AgentProvider? = nil,
         environment: [String: String] = [:],
         hookEndpoint: AgentHookEndpoint? = nil,
@@ -106,6 +107,7 @@ final class TerminalSession {
             codexSessionID: codexSessionID,
             codexHome: codexHome,
             claudeConfigDir: claudeConfigDirectory,
+            launchedClaudeDirectly: launchedClaudeDirectly,
             provider: provider
         )
 
@@ -306,6 +308,38 @@ final class TerminalSession {
 
     func write(_ text: String) {
         write(Data(text.utf8))
+    }
+
+    // MARK: - Karar 191: Claude'u başka hesapla yeniden başlat
+
+    /// Shell ön plana dönene (claude çıkana) kadar Ctrl+C gönderir, sonra
+    /// `command`'ı yazar ve terminalin hesabını günceller. Claude süresinde
+    /// çıkmazsa hiçbir şey yazmadan `false` döner — terminal eski hesabıyla
+    /// sürer. Claude Code boş girdide iki Ctrl+C ile çıkar; çalışırken ilki
+    /// turn'ü keser (UI bu yüzden onay ister).
+    func restartClaude(
+        command: String,
+        claudeConfigDirectory: String?,
+        timeout: Duration = .seconds(8),
+        pollInterval: Duration = .milliseconds(300)
+    ) async -> Bool {
+        guard !isTerminated, let shell = pty.processID else { return false }
+        let deadline = ContinuousClock.now + timeout
+        while await foregroundProcessGroup() != shell {
+            guard ContinuousClock.now < deadline, !isTerminated else { return false }
+            write("\u{3}")
+            try? await Task.sleep(for: pollInterval)
+        }
+        meta.claudeConfigDir = claudeConfigDirectory
+        write(command + "\r")
+        return true
+    }
+
+    /// `tcgetpgrp` PTY'nin io queue'sunda okunur.
+    private func foregroundProcessGroup() async -> Int32? {
+        await withCheckedContinuation { continuation in
+            ioQueue.async { [pty] in continuation.resume(returning: pty.foregroundProcessGroup) }
+        }
     }
 
     /// Karar 45: hook sunucusundan gelen olay, diğer tüm durum sinyalleriyle

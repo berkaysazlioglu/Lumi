@@ -274,7 +274,7 @@ struct AgentRow: View {
                 HStack(spacing: Theme.Spacing.sm) {
                     AgentActivityIcon(state: agent.state, size: .caption)
                     TerminalIdentityIcon(provider: agent.meta.provider, size: .caption)
-                    TerminalAccountMarker(configDirectory: agent.meta.claudeConfigDir)
+                    TerminalAccountMarker(meta: agent.meta)
                     Text(agent.meta.displayTitle)
                         .font(Theme.Typography.captionMono)
                         .foregroundStyle(titleColor(isHovering: isHovering))
@@ -316,10 +316,18 @@ struct AgentRow: View {
         [.action("Focus Session", icon: "scope", action: onSelect)]
             // Karar 135
             + CustomViewMenuItems.items(for: agent.meta.id, shell: shell, dismiss: { showsMenu = false })
+            + accountMenuItems
             + [
                 .divider,
                 .action("Close Session", icon: "xmark", isDestructive: true) { shell.terminals.close(agent.meta.id) },
             ]
+    }
+
+    /// Karar 191: terminalin Claude hesabını değiştiren alt menü.
+    private var accountMenuItems: [PopoverMenu.Item] {
+        guard shell.claudeAccounts.canSwitchAccount(of: agent.meta) else { return [] }
+        let items = TerminalAccountMenu.items(for: agent.meta, shell: shell, dismiss: { showsMenu = false })
+        return [.submenu("Claude Account", icon: "person.crop.circle", items: items)]
     }
 
     /// Karar 135: ajan bir ya da daha çok Custom View'ın üyesiyse soluk view
