@@ -16,14 +16,19 @@ struct TerminalChatSearchBar: View {
     var body: some View {
         HStack(spacing: Theme.Spacing.xs) {
             field
-            SearchOptionToggle(glyph: "Aa", help: "Case sensitive", isOn: Binding(
-                get: { search.query.isCaseSensitive },
-                set: { _ in store.toggleSearchCaseSensitive(terminalID) }
-            ))
+            SearchOptionToggle(
+                glyph: "Aa",
+                help: "Case sensitive",
+                isOn: Binding(
+                    get: { search.query.isCaseSensitive },
+                    set: { _ in store.toggleSearchCaseSensitive(terminalID) }
+                ),
+                activeColor: Theme.Chat.accent
+            )
             Text(search.statusText)
                 .font(Theme.Typography.mono(.caption))
                 .monospacedDigit()
-                .foregroundStyle(Theme.textMuted)
+                .foregroundStyle(Theme.Chat.textMuted)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, Theme.Spacing.xxs)
@@ -40,7 +45,8 @@ struct TerminalChatSearchBar: View {
                 store.closeSearch(terminalID)
             }
         }
-        .searchBarChrome()
+        .searchBarChrome(.chat)
+        .environment(\.iconButtonTint, TerminalChatPalette.iconTint)
         .onAppear(perform: focusFieldIfRequested)
         .onChange(of: search.focusRequest) { focusFieldIfRequested() }
     }
@@ -52,7 +58,7 @@ struct TerminalChatSearchBar: View {
         ))
         .textFieldStyle(.plain)
         .font(Theme.Typography.ui(.body))
-        .foregroundStyle(Theme.textPrimary)
+        .foregroundStyle(Theme.Chat.textPrimary)
         .frame(maxWidth: .infinity)
         .focused($isFieldFocused)
         .accessibilityLabel("Search chat")

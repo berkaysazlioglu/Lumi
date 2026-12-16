@@ -185,6 +185,10 @@ public final class TerminalSessionManager: TerminalServicing {
         session(for: id)?.processID
     }
 
+    public func isClaudeInForeground(_ id: TerminalID) async -> Bool? {
+        await session(for: id)?.isClaudeInForeground()
+    }
+
     public func setAgentHookEndpoint(_ endpoint: AgentHookEndpoint?) {
         Self.logger.log("agent hook endpoint \(endpoint == nil ? "cleared" : "set", privacy: .public)")
         hookEndpoint = endpoint

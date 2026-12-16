@@ -27,6 +27,10 @@ public protocol TerminalSessionControlling: AnyObject, Sendable {
     /// PTY çocuk sürecinin pid'i (Resource Manager alt ağaç toplamı için);
     /// oturum yoksa ya da süreç bitmişse `nil`.
     func processID(for id: TerminalID) -> Int32?
+    /// Karar 192: terminalin ön plan süreç grubu claude mı (`tcgetpgrp` +
+    /// argv — karar 141'in okuyucusu). `nil` = bilinmiyor (okunamadı, fake).
+    /// Chat composer'ı metni PTY'ye yazmadan hemen önce sorar.
+    func isClaudeInForeground(_ id: TerminalID) async -> Bool?
     func killAll()
     func resize(id: TerminalID, cols: Int, rows: Int)
 
@@ -163,6 +167,9 @@ public extension TerminalViewProviding {
 }
 
 public extension TerminalSessionControlling {
+    /// Ön plan süreci okunamayan implementasyonlar (fake'ler, önizleme).
+    func isClaudeInForeground(_ id: TerminalID) async -> Bool? { nil }
+
     /// Emülatörü olmayan implementasyonlar (fake'ler, önizleme) düz snapshot'a düşer.
     func serializeScreenState(_ id: TerminalID) -> (data: Data, cols: Int, rows: Int) {
         serializeScrollback(id)

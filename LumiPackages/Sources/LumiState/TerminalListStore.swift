@@ -170,6 +170,20 @@ public final class TerminalListStore: StoreLifecycle {
         }
     }
 
+    /// Dosya yollarını sürükle-bırakla aynı biçimde (quote'lu, CR'sız) yazar —
+    /// Claude Code görsel yolunu `[Image #N]` eki yapar (karar 192, karar 143 ek).
+    @discardableResult
+    public func insertFilePaths(_ paths: [String], into id: TerminalID) -> Bool {
+        toasts.reporting {
+            try self.service.write(id: id, text: ShellQuoting.joinedPaths(paths))
+        }
+    }
+
+    /// Karar 192: ön planda claude koşuyor mu; `nil` = okunamadı.
+    public func isClaudeInForeground(_ id: TerminalID) async -> Bool? {
+        await service.isClaudeInForeground(id)
+    }
+
     public func isMinimized(_ id: TerminalID) -> Bool {
         minimizedIDs.contains(id)
     }

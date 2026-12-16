@@ -17,27 +17,12 @@ public struct TranscriptChatSource: ChatTranscriptSourcing {
     }
 
     public func stream(sessionID: String, repoPath: String) -> AsyncStream<ChatMirrorEvent> {
-        AsyncStream { continuation in
-            let task = Task { [pollInterval] in
-                let file = Self.transcriptURL(home: self.home, sessionID: sessionID, repoPath: repoPath)
-                var offset: UInt64 = 0
-                var index = 0
-                var sentSnapshot = false
-                while !Task.isCancelled {
-                    let (messages, newOffset, newIndex) = self.readAppended(file, from: offset, index: index)
-                    offset = newOffset
-                    index = newIndex
-                    if !sentSnapshot {
-                        continuation.yield(.snapshot(messages))
-                        sentSnapshot = true
-                    } else if !messages.isEmpty {
-                        continuation.yield(.append(messages))
-                    }
-                    try? await Task.sleep(for: pollInterval)
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        let file = Self.transcriptURL(home: home, sessionID: sessionID, repoPath: repoPath)
+        let decoder = self.decoder
+        return TranscriptTail.stream(file: file, pollInterval: pollInterval) { lines, isSnapshot in
+            let messages = Self.decode(lines, decoder: decoder)
+            if isSnapshot { return .snapshot(messages) }
+            return messages.isEmpty ? nil : .append(messages)
         }
     }
 
@@ -63,24 +48,18 @@ public struct TranscriptChatSource: ChatTranscriptSourcing {
         return home.appendingPathComponent(".claude/projects/\(encoded)/\(sessionID).jsonl")
     }
 
-    /// Offset'ten itibaren tam satırları okuyup decode eder; yeni offset + index döner.
+    /// Offset'ten itibaren tam satırları okuyup decode eder (yarım son satır
+    /// bir sonraki okumaya kalır — `TranscriptTail`).
     private func readAppended(_ file: URL, from offset: UInt64, index: Int) -> ([ChatMessage], UInt64, Int) {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return ([], offset, index) }
-        defer { try? handle.close() }
-        do { try handle.seek(toOffset: offset) } catch { return ([], offset, index) }
-        guard let data = try? handle.readToEnd(), !data.isEmpty else { return ([], offset, index) }
-        // Son newline'a kadar tam satırlar; yarım son satır bir sonraki poll'a kalsın.
-        guard let lastNL = data.lastIndex(of: 0x0A) else { return ([], offset, index) }
-        let complete = data[..<data.index(after: lastNL)]
-        var messages: [ChatMessage] = []
-        var idx = index
-        for lineData in complete.split(separator: 0x0A) {
-            guard let obj = try? JSONSerialization.jsonObject(with: Data(lineData)),
-                  let record = obj as? [String: Any] else { idx += 1; continue }
-            if let msg = decoder.decode(record, index: idx) { messages.append(msg) }
-            idx += 1
+        let read = TranscriptTail.readLines(file, from: offset, index: index)
+        return (Self.decode(read.lines, decoder: decoder), read.offset, read.index)
+    }
+
+    private static func decode(_ lines: [TranscriptLine], decoder: ClaudeTranscriptChatDecoder) -> [ChatMessage] {
+        lines.compactMap { line in
+            guard let record = (try? JSONSerialization.jsonObject(with: line.data)) as? [String: Any] else { return nil }
+            return decoder.decode(record, index: line.index)
         }
-        return (messages, offset + UInt64(complete.count), idx)
     }
 }
 

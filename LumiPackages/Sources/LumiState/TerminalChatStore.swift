@@ -2,17 +2,18 @@ import Foundation
 import LumiKit
 import Observation
 
-/// Terminal kartlarının chat görünümü (karar 154): kart header'ındaki düğme
-/// terminalin üstüne, o Claude oturumunun transkriptinden okunan balonları
-/// getirir — kullanıcının yazdıkları sağda, Claude'un cevapları solda.
+/// Terminal kartlarının chat görünümü (karar 154, 192): kart header'ındaki
+/// düğme terminalin üstüne, o Claude oturumunun transkriptinden okunan
+/// satırları getirir — kullanıcı balonları sağda, Claude'un cevapları solda,
+/// araç çağrıları soluk tek satırda, görseller küçük resim olarak.
 ///
-/// Salt okunur bir görünümdür: mesaj göndermez, PTY'ye dokunmaz. Transkript
-/// yalnız görünüm ekrandayken takip edilir (`follow` görünümün `.task`'ından
-/// koşar ve onunla iptal olur).
+/// Transkript yalnız görünüm ekrandayken takip edilir (`follow` görünümün
+/// `.task`'ından koşar ve onunla iptal olur). Mesaj gönderme
+/// `TerminalChatStore+Composer`'dadır, arama `+Search`'te.
 @MainActor
 @Observable
 public final class TerminalChatStore {
-    /// Bir seferde çizilen balon sayısı; eskiler `Load earlier` ile açılır.
+    /// Bir seferde çizilen satır sayısı; eskiler `Load earlier` ile açılır.
     public nonisolated static let pageSize = 200
 
     public struct Search: Equatable {
@@ -38,7 +39,14 @@ public final class TerminalChatStore {
 
     public struct Session: Equatable {
         public var isOpen = false
+        /// Ham transkript kayıtları — satırlar bunlardan türer (araç grubu sonradan büyür).
+        public var records: [TerminalTranscriptRecord] = []
+        /// Transkriptten türeyen satırlar (bekleyen mesajlar hariç).
         public var entries: [TerminalChatEntry] = []
+        /// Gönderilmiş, transkripte henüz düşmemiş mesajlar.
+        public var pending: [TerminalChatPending] = []
+        /// Takip edilen Claude oturumu (`/clear` sonrası değişir).
+        public var followedSessionID: String?
         /// İlk anlık görüntü geldi mi (gelmeden "boş sohbet" denmez).
         public var isLoaded = false
         public var visibleLimit = TerminalChatStore.pageSize
@@ -46,9 +54,14 @@ public final class TerminalChatStore {
 
         public init() {}
 
-        /// Çizilen kuyruk — son `visibleLimit` balon.
+        /// Çizilen kuyruk — son `visibleLimit` satır.
         public var visibleEntries: ArraySlice<TerminalChatEntry> {
             entries.suffix(visibleLimit)
+        }
+
+        /// Listenin sonunda soluk çizilen bekleyen balonlar.
+        public var pendingEntries: [TerminalChatEntry] {
+            TerminalChatPendingEchoes.entries(for: pending)
         }
 
         public var hiddenCount: Int { max(0, entries.count - visibleLimit) }
@@ -66,14 +79,26 @@ public final class TerminalChatStore {
         }
     }
 
-    public private(set) var sessions: [TerminalID: Session] = [:]
+    public internal(set) var sessions: [TerminalID: Session] = [:]
+    /// Composer durumu terminal başına ayrı bir gözlemlenebilir nesnededir:
+    /// tuş vuruşu mesaj listesini yeniden çizdirmez.
+    @ObservationIgnored var composers: [TerminalID: TerminalChatComposer] = [:]
 
-    @ObservationIgnored private let source: any ChatTranscriptSourcing
-    @ObservationIgnored private let terminals: TerminalListStore
+    @ObservationIgnored let source: any TerminalChatTranscriptSourcing
+    @ObservationIgnored let terminals: TerminalListStore
+    @ObservationIgnored let images: any TerminalChatImageServicing
+    @ObservationIgnored let scheduler: any KeystrokeScheduling
 
-    public init(source: any ChatTranscriptSourcing, terminals: TerminalListStore) {
+    public init(
+        source: any TerminalChatTranscriptSourcing,
+        terminals: TerminalListStore,
+        images: any TerminalChatImageServicing,
+        scheduler: any KeystrokeScheduling = LiveKeystrokeScheduler()
+    ) {
         self.source = source
         self.terminals = terminals
+        self.images = images
+        self.scheduler = scheduler
     }
 
     public func session(for id: TerminalID) -> Session? {
@@ -86,14 +111,19 @@ public final class TerminalChatStore {
 
     // MARK: - Görünüm
 
-    /// Header düğmesi: terminal ⇄ chat. Kapanınca balonlar bırakılır (bellek)
-    /// ve klavye odağı terminale döner; arama sorgusu korunur.
+    /// Header düğmesi: terminal ⇄ chat. Kapanınca satırlar ve bekleyen balonlar
+    /// bırakılır (bellek) ve klavye odağı terminale döner; arama sorgusu ve
+    /// composer taslağı korunur.
     public func toggle(_ id: TerminalID) {
         pruneClosedTerminals()
         var session = sessions[id] ?? Session()
         session.isOpen.toggle()
-        if !session.isOpen {
+        if session.isOpen {
+            composer(for: id).requestFocus()
+        } else {
+            session.records = []
             session.entries = []
+            session.pending = []
             session.isLoaded = false
             session.visibleLimit = Self.pageSize
             session.search.isOpen = false
@@ -105,8 +135,13 @@ public final class TerminalChatStore {
     }
 
     /// Transkripti takip eder; çağıran görev iptal edilene kadar dönmez.
-    /// `/clear` sonrası görünüm yeni oturum kimliğiyle yeniden çağırır (karar 94).
+    /// `/clear` sonrası görünüm yeni oturum kimliğiyle yeniden çağırır (karar 94);
+    /// önceki oturuma gönderilmiş bekleyen balonlar o zaman düşer.
     public func follow(_ id: TerminalID, sessionID: String, repoPath: String) async {
+        guard sessions[id] != nil else { return }
+        if sessions[id]?.followedSessionID != sessionID { sessions[id]?.pending = [] }
+        sessions[id]?.followedSessionID = sessionID
+        sessions[id]?.records = []
         sessions[id]?.entries = []
         sessions[id]?.isLoaded = false
         sessions[id]?.visibleLimit = Self.pageSize
@@ -117,120 +152,56 @@ public final class TerminalChatStore {
         }
     }
 
-    /// Görünümdeki en eski balonun üstündeki bir sayfa daha açılır.
+    /// Görünümdeki en eski satırın üstündeki bir sayfa daha açılır.
     public func loadEarlier(_ id: TerminalID) {
         guard let session = sessions[id], session.hiddenCount > 0 else { return }
         sessions[id]?.visibleLimit = session.visibleLimit + Self.pageSize
     }
 
-    private func apply(_ event: ChatMirrorEvent, to id: TerminalID) {
+    /// Görselin diskteki dosyası (özgün ya da transkriptten önbelleğe yazılan).
+    public func imageFile(for image: TerminalChatImage) async -> URL? {
+        await images.file(for: image)
+    }
+
+    private func apply(_ event: TerminalChatTranscriptEvent, to id: TerminalID) {
+        guard var session = sessions[id] else { return }
         switch event {
-        case .snapshot(let messages):
-            sessions[id]?.entries = TerminalChatTranscript.entries(from: messages)
-            sessions[id]?.isLoaded = true
-        case .append(let messages):
-            let known = Set(sessions[id]?.entries.map(\.id) ?? [])
-            let fresh = TerminalChatTranscript.entries(from: messages).filter { !known.contains($0.id) }
+        case .snapshot(let records):
+            session.records = records
+            session.isLoaded = true
+        case .append(let records):
+            let known = Set(session.records.map(\.id))
+            let fresh = records.filter { !known.contains($0.id) }
             guard !fresh.isEmpty else { return }
-            sessions[id]?.entries.append(contentsOf: fresh)
+            session.records.append(contentsOf: fresh)
         }
+        session.entries = TerminalChatTimeline.entries(from: session.records)
+        session.pending = TerminalChatPendingEchoes.retiring(session.pending, entries: session.entries)
+        sessions[id] = session
         refreshMatches(for: id, keepingCurrent: true)
-    }
-
-    // MARK: - Arama
-
-    /// ⌘F: çubuğu açar; açıksa alanı yeniden odaklar.
-    public func openSearch(_ id: TerminalID) {
-        guard isOpen(id) else { return }
-        sessions[id]?.search.focusRequest += 1
-        guard sessions[id]?.search.isOpen == false else { return }
-        sessions[id]?.search.isOpen = true
-        refreshMatches(for: id, keepingCurrent: false)
-    }
-
-    public func didFocusSearchField(_ id: TerminalID) {
-        guard let request = sessions[id]?.search.focusRequest else { return }
-        sessions[id]?.search.handledFocusRequest = request
-    }
-
-    /// Esc / ✕: vurgular kalkar, sorgu korunur.
-    public func closeSearch(_ id: TerminalID) {
-        guard sessions[id]?.search.isOpen == true else { return }
-        sessions[id]?.search.isOpen = false
-        sessions[id]?.search.matchIndices = []
-        sessions[id]?.search.current = nil
-    }
-
-    public func setSearchText(_ text: String, for id: TerminalID) {
-        guard sessions[id]?.search.query.text != text else { return }
-        sessions[id]?.search.query.text = text
-        refreshMatches(for: id, keepingCurrent: false)
-    }
-
-    public func toggleSearchCaseSensitive(_ id: TerminalID) {
-        sessions[id]?.search.query.isCaseSensitive.toggle()
-        refreshMatches(for: id, keepingCurrent: false)
-    }
-
-    /// Enter / ⌘G — bir sonraki (daha yeni) eşleşen balon; sondan başa sarar.
-    public func nextMatch(_ id: TerminalID) {
-        stepMatch(id, offset: 1)
-    }
-
-    /// ⇧Enter / ⇧⌘G — bir önceki (daha eski) eşleşen balon; baştan sona sarar.
-    public func previousMatch(_ id: TerminalID) {
-        stepMatch(id, offset: -1)
-    }
-
-    private func stepMatch(_ id: TerminalID, offset: Int) {
-        guard let search = sessions[id]?.search, search.isOpen, !search.matchIndices.isEmpty else { return }
-        let count = search.matchIndices.count
-        let current = search.current ?? (offset > 0 ? count - 1 : 0)
-        sessions[id]?.search.current = (current + offset + count) % count
-        revealCurrentMatch(id)
-    }
-
-    /// Eşleşmeleri yeniden hesaplar. `keepingCurrent`: yeni mesaj geldiğinde
-    /// seçili balon aynı kalır; yeni sorguda en yeni eşleşme seçilir (kullanıcı
-    /// sohbetin sonundadır).
-    private func refreshMatches(for id: TerminalID, keepingCurrent: Bool) {
-        guard let session = sessions[id], session.search.isOpen else { return }
-        let previousEntry = session.search.current.flatMap { current in
-            session.search.matchIndices.indices.contains(current) ? session.search.matchIndices[current] : nil
-        }
-        let matches = session.search.query.matchIndices(in: session.entries)
-        sessions[id]?.search.matchIndices = matches
-        if keepingCurrent, let previousEntry, let kept = matches.firstIndex(of: previousEntry) {
-            sessions[id]?.search.current = kept
-        } else {
-            sessions[id]?.search.current = matches.isEmpty ? nil : matches.count - 1
-        }
-        revealCurrentMatch(id)
-    }
-
-    /// Seçili eşleşme `Load earlier`'ın arkasındaysa pencere ona kadar açılır.
-    private func revealCurrentMatch(_ id: TerminalID) {
-        guard let session = sessions[id], let current = session.search.current,
-              session.search.matchIndices.indices.contains(current) else { return }
-        let needed = session.entries.count - session.search.matchIndices[current]
-        if needed > session.visibleLimit { sessions[id]?.visibleLimit = needed }
     }
 
     /// Kapanmış terminallerin kayıtları düşer.
     private func pruneClosedTerminals() {
         sessions = sessions.filter { terminals.meta(for: $0.key) != nil }
+        composers = composers.filter { terminals.meta(for: $0.key) != nil }
     }
 }
 
 public extension TerminalChatStore {
     /// Transkripti olmayan bağlamlar (önizleme, kabuk testleri).
     convenience init(terminals: TerminalListStore) {
-        self.init(source: InertChatTranscriptSource(), terminals: terminals)
+        self.init(source: InertTerminalChatSource(), terminals: terminals, images: InertTerminalChatImages())
     }
 }
 
-private struct InertChatTranscriptSource: ChatTranscriptSourcing {
-    func stream(sessionID: String, repoPath: String) -> AsyncStream<ChatMirrorEvent> {
+private struct InertTerminalChatSource: TerminalChatTranscriptSourcing {
+    func stream(sessionID: String, repoPath: String) -> AsyncStream<TerminalChatTranscriptEvent> {
         AsyncStream { $0.finish() }
     }
+}
+
+private struct InertTerminalChatImages: TerminalChatImageServicing {
+    func file(for image: TerminalChatImage) async -> URL? { nil }
+    func storeAttachment(_ data: Data) async throws -> URL { throw CancellationError() }
 }

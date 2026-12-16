@@ -53,7 +53,8 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var agentHookInstaller: any AgentHookInstalling
     public var chatSessions: any ChatSessionServicing = FakeChatSessionService()
     public var terminalTranscripts: any TerminalTranscriptReading = FakeTerminalTranscripts()
-    public var terminalChatSource: any ChatTranscriptSourcing = FakeChatTranscriptSource(events: [])
+    public var terminalChatSource: any TerminalChatTranscriptSourcing = FakeTerminalChatSource(events: [])
+    public var terminalChatImages: any TerminalChatImageServicing = FakeTerminalChatImages()
     public var promptLibrary: any PromptLibraryPersisting = FakePromptLibraryFile()
     public var promptSource: any PromptSourceReading = FakePromptSource()
     public var promptTagger: any PromptTagging = FakePromptTagger()

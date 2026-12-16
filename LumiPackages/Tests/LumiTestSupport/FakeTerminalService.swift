@@ -113,6 +113,13 @@ public final class FakeTerminalService: TerminalServicing {
         processIDs[id]
     }
 
+    /// Karar 192: ön plan claude kapısı; yazılmamış terminal `nil` (bilinmiyor).
+    public var claudeForeground: [TerminalID: Bool] = [:]
+
+    public func isClaudeInForeground(_ id: TerminalID) async -> Bool? {
+        claudeForeground[id]
+    }
+
     // MARK: Karar 45 — hook kablosu
     public private(set) var hookEndpoints: [AgentHookEndpoint?] = []
     public private(set) var appliedHookEvents: [AgentHookEvent] = []

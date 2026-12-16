@@ -58,7 +58,10 @@ struct MarkdownDocumentView: View {
 struct MarkdownRenderContext {
     let highlighter: any SyntaxHighlighting
     var size: Theme.Typography.Size = .base
-    var textColor: Color = Theme.textPrimary
+    /// Karar 192: renk/çizgi seçenekleri — FileViewer `.document`, chat `.chat`.
+    var style: MarkdownStyle = .document
+    /// Metin rengi; alıntı içinde ikincil renge iner. `nil` = `style.text`.
+    var textColorOverride: Color?
     var listDepth = 0
     /// Karar 152: chat aramasının metin içi vurgusu.
     var highlight: MarkdownTextHighlight?
@@ -71,8 +74,12 @@ struct MarkdownRenderContext {
         return highlight?.apply(to: text) ?? text
     }
 
+    var textColor: Color { textColorOverride ?? style.text }
+
     func inlineStyle(size: Theme.Typography.Size? = nil, weight: Font.Weight = .regular) -> MarkdownInlineRenderer.Style {
-        MarkdownInlineRenderer.Style(size: size ?? self.size, weight: weight, color: textColor)
+        var inline = MarkdownInlineRenderer.Style(size: size ?? self.size, weight: weight, color: textColor)
+        inline.palette = MarkdownInlineRenderer.Palette(style: style)
+        return inline
     }
 }
 
@@ -125,19 +132,20 @@ private struct MarkdownBlockView: View {
                 code: code,
                 highlighter: context.highlighter,
                 size: context.size,
+                style: context.style,
                 showsCopy: context.showsCodeCopy
             )
         case .table(let table):
             MarkdownTableView(table: table, context: context)
         case .thematicBreak:
             Rectangle()
-                .fill(Theme.border)
+                .fill(context.style.rule)
                 .frame(height: Theme.scaled(2))
                 .padding(.vertical, Theme.Spacing.sm)
         case .html(let html):
             Text(html)
                 .font(Theme.Typography.mono(context.size.stepped(-1)))
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(context.style.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
@@ -145,7 +153,7 @@ private struct MarkdownBlockView: View {
 
     private func prose(_ inlines: [MarkdownInline]) -> some View {
         Text(context.attributed(inlines, style: context.inlineStyle()))
-            .lineSpacing(Theme.Spacing.xs)
+            .lineSpacing(context.style.proseLineSpacing)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
     }
@@ -153,14 +161,14 @@ private struct MarkdownBlockView: View {
     private func heading(level: Int, content: [MarkdownInline]) -> some View {
         let size = MarkdownRowFormatting.headingSize(level, base: context.size)
         var style = context.inlineStyle(size: size, weight: level <= 2 ? .bold : .semibold)
-        if level <= 2 { style.color = Theme.accentPrimary }
-        if level >= 6 { style.color = Theme.textSecondary }
+        if level <= 2 { style.color = context.style.headingAccent }
+        if level >= 6 { style.color = context.style.secondaryText }
         return VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text(context.attributed(content, style: style))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-            if level <= 2 {
-                Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline)
+            if level <= 2, context.style.showsHeadingRule {
+                Rectangle().fill(context.style.rule).frame(height: Theme.Stroke.hairline)
             }
         }
         .padding(.top, level <= 2 ? Theme.Spacing.md : Theme.Spacing.xs)
@@ -169,11 +177,11 @@ private struct MarkdownBlockView: View {
 
     private func quote(_ children: [MarkdownBlock]) -> some View {
         var nested = context
-        nested.textColor = Theme.textSecondary
+        nested.textColorOverride = context.style.secondaryText
         return HStack(alignment: .top, spacing: Theme.Spacing.lg) {
             Rectangle()
-                .fill(Theme.accentPrimary.opacity(0.5))
-                .frame(width: Theme.scaled(3))
+                .fill(context.style.quoteBar)
+                .frame(width: context.style.quoteBarWidth)
             MarkdownBlocksView(blocks: children, context: nested, spacing: Theme.Spacing.md)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -207,17 +215,17 @@ private struct MarkdownListView: View {
         if let isChecked = item.checkbox {
             Image(systemName: isChecked ? "checkmark.square.fill" : "square")
                 .font(Theme.Typography.ui(context.size))
-                .foregroundStyle(isChecked ? Theme.accentPrimary : Theme.textSecondary)
+                .foregroundStyle(isChecked ? context.style.checkbox : context.style.secondaryText)
                 .accessibilityLabel(isChecked ? "Completed" : "Not completed")
         } else if let start = list.startIndex {
             Text("\(start + index).")
                 .font(Theme.Typography.ui(context.size))
                 .monospacedDigit()
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(context.style.secondaryText)
         } else {
             Text(MarkdownListMarker.bullet(depth: context.listDepth))
                 .font(Theme.Typography.ui(context.size, weight: .bold))
-                .foregroundStyle(Theme.accentCyan)
+                .foregroundStyle(context.style.bullet)
         }
     }
 }
@@ -242,6 +250,7 @@ private struct MarkdownCodeBlockView: View {
     let code: String
     let highlighter: any SyntaxHighlighting
     let size: Theme.Typography.Size
+    var style: MarkdownStyle = .document
     var showsCopy = false
 
     /// Vurgu hangi kod için üretildiyse onunla tutulur: Both'ta kod değişince
@@ -256,7 +265,7 @@ private struct MarkdownCodeBlockView: View {
                 } else {
                     Text(code)
                         .font(Theme.Typography.mono(size.stepped(-1)))
-                        .foregroundStyle(Theme.textPrimary)
+                        .foregroundStyle(style.text)
                 }
             }
             .lineSpacing(Theme.Spacing.xxs)
@@ -265,14 +274,14 @@ private struct MarkdownCodeBlockView: View {
             .padding(Theme.Spacing.lg)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.bgDeep)
+        .background(style.codeBlockBackground)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
         .overlay(alignment: .topTrailing) {
             HStack(spacing: Theme.Spacing.xs) {
                 if let language {
                     Text(language.lowercased())
                         .font(Theme.Typography.mono(.caption, weight: .semibold))
-                        .foregroundStyle(Theme.textMuted)
+                        .foregroundStyle(style.codeLanguage)
                         .allowsHitTesting(false)
                 }
                 if showsCopy {
@@ -283,7 +292,7 @@ private struct MarkdownCodeBlockView: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.md)
-                .strokeBorder(Theme.border, lineWidth: Theme.Stroke.hairline)
+                .strokeBorder(style.codeBlockBorder, lineWidth: Theme.Stroke.hairline)
                 .allowsHitTesting(false)
         )
         .task(id: code) {
@@ -305,15 +314,19 @@ private struct MarkdownCodeBlockView: View {
 
 /// GFM tablosu: başlık satırı kalın + yükseltilmiş zemin, satırlar zebra,
 /// hücreler ızgara çizgili ve sütun hizalı. Sütun genişliği içeriğe göre
-/// paylaştırılır (`MarkdownTableLayout`); tablo kabı zorla doldurmaz.
+/// paylaştırılır (`MarkdownTableLayout`); tablo kabı zorla doldurmaz. Chat
+/// stilinde (karar 192) yalnız satır arası ince çizgiler kalır.
 private struct MarkdownTableView: View {
     let table: MarkdownTable
     let context: MarkdownRenderContext
 
+    private var style: MarkdownStyle { context.style }
+    private var isGrid: Bool { style.tableRules == .grid }
+
     var body: some View {
         MarkdownTableLayout(columnCount: table.columnCount) {
             ForEach(0..<table.columnCount, id: \.self) { column in
-                cell(table.header[column], column: column, weight: .semibold, background: Theme.bgElevated)
+                cell(table.header[column], column: column, weight: .semibold, background: style.tableHeaderBackground)
             }
             ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
                 ForEach(0..<table.columnCount, id: \.self) { column in
@@ -321,14 +334,14 @@ private struct MarkdownTableView: View {
                         row[column],
                         column: column,
                         weight: .regular,
-                        background: index.isMultiple(of: 2) ? Theme.bgSurface : Theme.bgDeep.opacity(0.5)
+                        background: index.isMultiple(of: 2) ? style.tableRowBackground : style.tableStripeBackground
                     )
                 }
             }
         }
         .overlay(
             Rectangle()
-                .strokeBorder(Theme.border, lineWidth: Theme.Stroke.hairline)
+                .strokeBorder(isGrid ? style.rule : .clear, lineWidth: Theme.Stroke.hairline)
                 .allowsHitTesting(false)
         )
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -348,10 +361,15 @@ private struct MarkdownTableView: View {
             .padding(.horizontal, Theme.Spacing.lg)
             .padding(.vertical, Theme.Spacing.sm)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-            .background(background)
+            .background(isGrid ? background : .clear)
+            .overlay(alignment: .bottom) {
+                if !isGrid {
+                    Rectangle().fill(style.rule).frame(height: Theme.Stroke.hairline).allowsHitTesting(false)
+                }
+            }
             .overlay(
                 Rectangle()
-                    .strokeBorder(Theme.border, lineWidth: Theme.Stroke.hairline)
+                    .strokeBorder(isGrid ? style.rule : .clear, lineWidth: Theme.Stroke.hairline)
                     .allowsHitTesting(false)
             )
     }

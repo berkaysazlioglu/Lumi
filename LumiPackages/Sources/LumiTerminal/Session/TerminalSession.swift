@@ -305,6 +305,17 @@ final class TerminalSession {
         write(Data(text.utf8))
     }
 
+    /// Karar 192: chat composer'ının gönderim kapısı — okuma PTY'nin io
+    /// queue'sunda, main actor beklemeden yapılır.
+    func isClaudeInForeground() async -> Bool? {
+        guard !isTerminated else { return false }
+        return await withCheckedContinuation { continuation in
+            ioQueue.async { [claudeArguments] in
+                continuation.resume(returning: claudeArguments.isClaudeInForeground())
+            }
+        }
+    }
+
     /// Karar 45: hook sunucusundan gelen olay, diğer tüm durum sinyalleriyle
     /// aynı serial io queue'da uygulanır — OSC ve hook birbirini yarıştırmaz.
     func applyHookEvent(_ event: AgentHookEvent) {
@@ -558,5 +569,11 @@ private final class ClaudeArgumentsProbe: @unchecked Sendable {
 
     func reset() {
         isCaptured = false
+    }
+
+    /// Karar 192: ön plan süreç grubunun lideri claude mı; okunamazsa `nil`.
+    func isClaudeInForeground() -> Bool? {
+        guard let group = pty.foregroundProcessGroup, let argv = read(group) else { return nil }
+        return ClaudeLaunchArguments.resumable(fromProcessArguments: argv) != nil
     }
 }

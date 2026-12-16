@@ -1,0 +1,214 @@
+import AppKit
+import LumiKit
+import SwiftUI
+
+/// Chat mesaj kutusunun metin alanı — uzak chat (karar 143 ek) ve terminal
+/// chat'i (karar 192) paylaşır.
+///
+/// SwiftUI'nin dikey `TextField`'ı yerine sarılmış bir `NSTextView`: ↩ gönderir, ⇧↩ / ⌥↩
+/// alt satıra iner, IME kompozisyonu sürerken ↩ göndermez, ⌘A tümünü seçer, yapıştırma
+/// düz metindir ve çok satırlı yapıştırma anında yerleşir (dikey `TextField` her satırda
+/// yeniden ölçüldüğü için birkaç satırlık yapıştırmada saniyelerce donuyordu).
+/// Yüksekliği 1…`maxLines` satır arasında içerikle büyür, sonra kayar.
+struct ComposerTextView: NSViewRepresentable {
+    @Binding var text: String
+    let font: NSFont
+    var textColor: NSColor = Theme.NS.textPrimary
+    let maxLines: Int
+    /// Her artışta alan odaklanır (görünür olunca da bir kez odaklanır).
+    var focusRequest = 0
+    let onSubmit: () -> Void
+    let onEscape: () -> Bool
+    /// Doluysa panodaki / bırakılan görseller metin yerine buraya gider.
+    var onImages: (([PasteboardImages.Item]) -> Void)?
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeNSView(context: Context) -> ComposerScrollView {
+        let scrollView = ComposerScrollView(maxLines: maxLines)
+        let textView = scrollView.textView
+        textView.delegate = context.coordinator
+        textView.font = font
+        textView.textColor = textColor
+        textView.insertionPointColor = textColor
+        textView.string = text
+        textView.onImages = onImages
+        scrollView.focusWhenShown = true
+        context.coordinator.lastFocusRequest = focusRequest
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: ComposerScrollView, context: Context) {
+        context.coordinator.parent = self
+        let textView = scrollView.textView
+        textView.onImages = onImages
+        if textView.font != font {
+            textView.font = font
+            scrollView.invalidateIntrinsicContentSize()
+        }
+        if textView.textColor != textColor {
+            textView.textColor = textColor
+            textView.insertionPointColor = textColor
+        }
+        if context.coordinator.lastFocusRequest != focusRequest {
+            context.coordinator.lastFocusRequest = focusRequest
+            scrollView.focusSoon()
+        }
+        // Gönderim taslağı boşaltır; yazım sırasında metin zaten aynıdır.
+        guard textView.string != text, !textView.hasMarkedText() else { return }
+        textView.string = text
+        scrollView.invalidateIntrinsicContentSize()
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: ComposerTextView
+        var lastFocusRequest = 0
+
+        init(parent: ComposerTextView) {
+            self.parent = parent
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            parent.text = textView.string
+            (textView.enclosingScrollView as? ComposerScrollView)?.invalidateIntrinsicContentSize()
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // IME kompozisyonu: ↩ adayı onaylar, mesajı göndermez.
+            guard !textView.hasMarkedText() else { return false }
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                // ⇧↩ alt satır; düz ↩ gönderir (⌥↩ zaten `insertNewlineIgnoringFieldEditor`).
+                if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                    textView.insertNewlineIgnoringFieldEditor(nil)
+                } else {
+                    parent.onSubmit()
+                }
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                return parent.onEscape()
+            default:
+                return false
+            }
+        }
+    }
+}
+
+/// ⌘V ve sürükle-bırakta görseli metin yerine eke çeviren metin görünümü.
+final class ComposerNSTextView: NSTextView {
+    var onImages: (([PasteboardImages.Item]) -> Void)?
+
+    override func paste(_ sender: Any?) {
+        if let onImages {
+            let items = PasteboardImages.items(from: .general)
+            if !items.isEmpty {
+                onImages(items)
+                return
+            }
+        }
+        super.paste(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if let onImages {
+            let items = PasteboardImages.items(from: sender.draggingPasteboard)
+            if !items.isEmpty {
+                onImages(items)
+                return true
+            }
+        }
+        return super.performDragOperation(sender)
+    }
+}
+
+/// `NSTextView`'ı taşıyan kaydırma kabı. Yüksekliği içeriğe göre büyür, `maxLines`'tan
+/// sonra kayar; SwiftUI `fixedSize(vertical:)` ile `intrinsicContentSize`'ı okur.
+final class ComposerScrollView: LumiScrollView {
+    let textView: ComposerNSTextView
+    let maxLines: Int
+    /// Pencereye ilk girişte odağı al (chat açılınca doğrudan yazılabilsin).
+    var focusWhenShown = false
+    private var lastHeight: CGFloat = 0
+
+    init(maxLines: Int) {
+        self.maxLines = maxLines
+        // TextKit 1: `layoutManager` ölçümü TextKit 2'yi sessizce geri düşürürdü.
+        textView = ComposerNSTextView(usingTextLayoutManager: false)
+        super.init(frame: .zero)
+        drawsBackground = false
+        borderType = .noBorder
+        hasVerticalScroller = true
+        hasHorizontalScroller = false
+        autohidesScrollers = true
+        configureTextView()
+        documentView = textView
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func configureTextView() {
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.drawsBackground = false
+        textView.textColor = Theme.NS.textPrimary
+        textView.insertionPointColor = Theme.NS.textPrimary
+        textView.textContainerInset = .zero
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.textContainer?.widthTracksTextView = true
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.isAutomaticLinkDetectionEnabled = false
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: fittingTextHeight)
+    }
+
+    /// Metnin bu genişlikteki yüksekliği, 1…`maxLines` satıra kırpılmış.
+    private var fittingTextHeight: CGFloat {
+        let lineHeight = textView.layoutManager?.defaultLineHeight(for: textView.font ?? .systemFont(ofSize: NSFont.systemFontSize))
+            ?? NSFont.systemFontSize
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer else {
+            return lineHeight
+        }
+        layoutManager.ensureLayout(for: container)
+        let used = ceil(layoutManager.usedRect(for: container).height)
+        return min(max(used, lineHeight), lineHeight * CGFloat(maxLines))
+    }
+
+    override func layout() {
+        super.layout()
+        // Genişlik değişince satır kırılımı ve dolayısıyla yükseklik değişir.
+        let height = fittingTextHeight
+        if height != lastHeight {
+            lastHeight = height
+            invalidateIntrinsicContentSize()
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard focusWhenShown, window != nil else { return }
+        focusWhenShown = false
+        focusSoon()
+    }
+
+    /// Bir tur sonra odaklan — aynı turda kart seçimi terminale odak isteyebilir.
+    func focusSoon() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            window.makeFirstResponder(self.textView)
+        }
+    }
+}
