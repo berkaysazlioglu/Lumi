@@ -73,7 +73,6 @@ enum TerminalAccountMenu {
             if let reason, choice != current { items.append(.note(reason)) }
         }
         items += [
-            .note("Claude restarts in the same conversation."),
             .divider,
             .action("Manage Accounts…", icon: "gearshape") {
                 dismiss()
@@ -85,18 +84,11 @@ enum TerminalAccountMenu {
 }
 
 extension ShellContext {
-    /// Karar 191: terminalin hesabını değiştirir. Turn sürüyorsa ya da karar
-    /// bekliyorsa (yeniden başlatma onu keser) önce onay sorulur.
+    /// Karar 191 (+ eki): terminalin hesabını değiştirmek HER ZAMAN dialogdan
+    /// geçer (devam / yeni oturum). Terminalin mevcut hesabı seçilirse no-op.
     func requestTerminalAccountSwitch(_ id: TerminalID, to selection: ClaudeAccountSelection) {
-        guard let meta = terminals.liveMeta(id), claudeAccounts.terminalSelection(of: meta) != selection else { return }
-        guard terminals.isBusyForRestart(id) else {
-            Task { await claudeAccounts.switchTerminal(id, to: selection, in: terminals) }
-            return
-        }
-        dialogs.present(.switchTerminalAccount(SwitchTerminalAccountDialogState(
-            terminalID: id, terminalTitle: meta.displayTitle,
-            target: selection, targetLabel: claudeAccounts.label(for: selection)
-        )))
+        guard let dialog = claudeAccounts.switchDialog(for: id, to: selection, in: terminals) else { return }
+        dialogs.present(.switchTerminalAccount(dialog))
     }
 }
 

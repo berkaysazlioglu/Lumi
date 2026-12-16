@@ -320,6 +320,7 @@ final class TerminalSession {
     func restartClaude(
         command: String,
         claudeConfigDirectory: String?,
+        newSessionID: String? = nil,
         timeout: Duration = .seconds(8),
         pollInterval: Duration = .milliseconds(300)
     ) async -> Bool {
@@ -331,6 +332,10 @@ final class TerminalSession {
             try? await Task.sleep(for: pollInterval)
         }
         meta.claudeConfigDir = claudeConfigDirectory
+        if let newSessionID {
+            // Karar 191 eki: yeni oturum — kimlik spawn'daki gibi Lumi'nindir.
+            meta.claudeSessionID = newSessionID
+        }
         write(command + "\r")
         return true
     }

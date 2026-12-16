@@ -20,6 +20,17 @@ final class ClaudeAccountSwitchCommandTests: XCTestCase {
         XCTAssertFalse(command.contains("fix the bug"), "ilk prompt tekrar gönderilmez")
     }
 
+    func testNewSessionNeverResumesAndCarriesTheNewIDAndFlags() {
+        let command = ClaudeAccountSwitchCommand.newSession(
+            configDirectory: "/p/home", userConfigDirectory: nil,
+            sessionID: "22222222-2222-3333-4444-555555555555", arguments: ["--model", "opus", "first prompt"]
+        )
+        XCTAssertEqual(command, "\(unsets) CLAUDE_CONFIG_DIR='/p/home' LUMI_CLAUDE_INJECTED_CONFIG_DIR='/p/home' "
+            + "claude --model opus --session-id 22222222-2222-3333-4444-555555555555")
+        XCTAssertFalse(command.contains("--resume"))
+        XCTAssertFalse(command.contains("first prompt"))
+    }
+
     func testSystemDefaultRestoresTheUsersOwnConfigDirectory() {
         let withValue = ClaudeAccountSwitchCommand.make(
             configDirectory: nil, userConfigDirectory: "/Users/me/.claude-custom", sessionID: nil, arguments: []

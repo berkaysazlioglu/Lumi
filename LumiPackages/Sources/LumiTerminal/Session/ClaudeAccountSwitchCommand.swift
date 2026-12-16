@@ -11,6 +11,20 @@ import LumiKit
 /// home'unda aynı dosyalardır, karar 190); bayraklar karar 141 beyaz
 /// listesinden geçer. Kimlik yoksa taze claude açılır.
 public enum ClaudeAccountSwitchCommand {
+    /// Karar 191 eki: yeni oturum — `--resume` yok, Lumi'nin ürettiği kimlik
+    /// `--session-id` ile verilir (Lumi oturumu baştan bilir: resume listesi,
+    /// telefon chat'i, chat görünümü yeni transcript'e geçer).
+    public static func newSession(
+        configDirectory: String?,
+        userConfigDirectory: String?,
+        sessionID: String,
+        arguments: [String]
+    ) -> String {
+        environmentPrefix(configDirectory: configDirectory, userConfigDirectory: userConfigDirectory)
+            + AgentProvider.claude.launchCommand + ClaudeSessionCommand.flagsSuffix(arguments)
+            + " --session-id \(sessionID)"
+    }
+
     public static func make(
         configDirectory: String?,
         userConfigDirectory: String?,

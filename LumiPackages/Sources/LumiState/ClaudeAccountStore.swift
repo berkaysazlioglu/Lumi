@@ -149,12 +149,27 @@ public final class ClaudeAccountStore {
         }
     }
 
+    /// Karar 191 eki: geçiş dialogunun içeriği — devam edilecek konuşma var mı,
+    /// yeni oturum sunulur mu (task'e bağlı terminalde hayır), turn sürüyor mu.
+    public func switchDialog(
+        for id: TerminalID, to selection: ClaudeAccountSelection, in terminals: TerminalListStore
+    ) -> SwitchTerminalAccountDialogState? {
+        guard let meta = terminals.liveMeta(id), canSwitchAccount(of: meta),
+              terminalSelection(of: meta) != selection else { return nil }
+        return SwitchTerminalAccountDialogState(
+            terminalID: id, terminalTitle: meta.displayTitle, target: selection, targetLabel: label(for: selection),
+            canContinue: meta.claudeSessionID != nil, isTaskBound: terminals.isTaskBound(id),
+            isBusy: terminals.isBusyForRestart(id)
+        )
+    }
+
     /// Terminalin claude'unu hedef hesapla yeniden başlatır. Global seçim
     /// (`activeClaudeAccountId`) DEĞİŞMEZ. Hedef hazır değilse ya da claude
     /// çıkmazsa terminal eski hesabıyla sürer ve hata gösterilir.
     @discardableResult
     public func switchTerminal(
-        _ id: TerminalID, to selection: ClaudeAccountSelection, in terminals: TerminalListStore
+        _ id: TerminalID, to selection: ClaudeAccountSelection, continuesSession: Bool = true,
+        in terminals: TerminalListStore
     ) async -> Bool {
         guard let meta = terminals.liveMeta(id), canSwitchAccount(of: meta) else { return false }
         if terminalSelection(of: meta) == selection { return true }
@@ -164,13 +179,13 @@ public final class ClaudeAccountStore {
         }
         let directory = selection.accountID.flatMap { snapshot.configDirectories[$0] }
         do {
-            try await terminals.restartClaude(id, claudeConfigDirectory: directory)
+            try await terminals.restartClaude(id, claudeConfigDirectory: directory, continuesSession: continuesSession)
         } catch {
             _ = toasts.reporting { throw error }
             return false
         }
         toasts.show(.success, title: "Terminal account: \(label(for: selection))",
-                    message: "Claude restarted in the same conversation.")
+                    message: continuesSession ? "Claude continues the same conversation." : "Claude started a new session.")
         return true
     }
 

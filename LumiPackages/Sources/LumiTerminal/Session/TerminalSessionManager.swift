@@ -215,25 +215,37 @@ public final class TerminalSessionManager: TerminalServicing {
         command?.split(whereSeparator: \.isWhitespace).first.map(String.init) == AgentProvider.claude.launchCommand
     }
 
-    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?) async throws {
+    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?, continuesSession: Bool) async throws {
         guard let session = session(for: id) else { throw LumiError.terminalNotFound(id) }
         guard session.meta.canSwitchClaudeAccount else {
             throw LumiError.claudeAccountFailed(
                 operation: "switch", detail: "this terminal's Claude was not started by Lumi"
             )
         }
-        let command = ClaudeAccountSwitchCommand.make(
-            configDirectory: claudeConfigDirectory,
-            userConfigDirectory: ClaudeConfigDirectoryEnvironment.userConfigDirectory(in: ProcessInfo.processInfo.environment),
-            sessionID: session.meta.claudeSessionID,
-            arguments: session.meta.claudeLaunchArguments ?? []
-        )
-        Self.logger.log("restart claude \(LumiLog.short(id), privacy: .public)")
-        guard await session.restartClaude(command: command, claudeConfigDirectory: claudeConfigDirectory) else {
+        let userDirectory = ClaudeConfigDirectoryEnvironment.userConfigDirectory(in: ProcessInfo.processInfo.environment)
+        let arguments = session.meta.claudeLaunchArguments ?? []
+        let resumable = continuesSession ? session.meta.claudeSessionID : nil
+        let newSessionID = resumable == nil ? UUID().uuidString.lowercased() : nil
+        let command = if let newSessionID {
+            ClaudeAccountSwitchCommand.newSession(
+                configDirectory: claudeConfigDirectory, userConfigDirectory: userDirectory,
+                sessionID: newSessionID, arguments: arguments
+            )
+        } else {
+            ClaudeAccountSwitchCommand.make(
+                configDirectory: claudeConfigDirectory, userConfigDirectory: userDirectory,
+                sessionID: resumable, arguments: arguments
+            )
+        }
+        Self.logger.log("restart claude \(LumiLog.short(id), privacy: .public) new=\(newSessionID != nil)")
+        guard await session.restartClaude(
+            command: command, claudeConfigDirectory: claudeConfigDirectory, newSessionID: newSessionID
+        ) else {
             throw LumiError.claudeAccountFailed(
                 operation: "switch", detail: "Claude did not exit in time; the terminal keeps its current account"
             )
         }
+        if let newSessionID { broadcaster.send(.claudeSessionIDChanged(id, newSessionID)) }
         broadcaster.send(.claudeAccountChanged(id, claudeConfigDirectory))
     }
 

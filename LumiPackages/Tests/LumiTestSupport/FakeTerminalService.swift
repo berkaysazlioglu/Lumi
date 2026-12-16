@@ -149,15 +149,20 @@ public final class FakeTerminalService: TerminalServicing {
     /// Karar 191: hesap değiştirme çağrıları; `failClaudeRestarts` açıkken
     /// claude "çıkmadı" sayılır ve terminal eski hesabıyla kalır.
     public var failClaudeRestarts = false
-    public private(set) var claudeRestarts: [(id: TerminalID, configDirectory: String?)] = []
+    public private(set) var claudeRestarts: [(id: TerminalID, configDirectory: String?, continuesSession: Bool)] = []
 
-    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?) async throws {
-        claudeRestarts.append((id, claudeConfigDirectory))
+    public func restartClaude(id: TerminalID, claudeConfigDirectory: String?, continuesSession: Bool) async throws {
+        claudeRestarts.append((id, claudeConfigDirectory, continuesSession))
         if failClaudeRestarts {
             throw LumiError.claudeAccountFailed(operation: "switch", detail: "fake: claude did not exit")
         }
         guard let index = spawnedMetas.firstIndex(where: { $0.id == id }) else { throw LumiError.terminalNotFound(id) }
         spawnedMetas[index].claudeConfigDir = claudeConfigDirectory
+        if !continuesSession || spawnedMetas[index].claudeSessionID == nil {
+            let fresh = UUID().uuidString.lowercased()
+            spawnedMetas[index].claudeSessionID = fresh
+            broadcaster.send(.claudeSessionIDChanged(id, fresh))
+        }
         broadcaster.send(.claudeAccountChanged(id, claudeConfigDirectory))
     }
 

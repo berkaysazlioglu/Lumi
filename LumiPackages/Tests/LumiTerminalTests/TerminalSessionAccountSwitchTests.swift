@@ -46,6 +46,21 @@ final class TerminalSessionAccountSwitchTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("env claude --resume s-1\r"))
     }
 
+    func testANewSessionTakesItsIDOnlyAfterClaudeExits() async throws {
+        let pty = FakePTY()
+        pty.processID = 100
+        pty.foregroundProcessGroup = 100
+        let session = try makeSession(pty)
+
+        let restarted = await session.restartClaude(
+            command: "env claude --session-id s-2", claudeConfigDirectory: nil, newSessionID: "s-2",
+            timeout: .seconds(1), pollInterval: .milliseconds(20)
+        )
+
+        XCTAssertTrue(restarted)
+        XCTAssertEqual(session.meta.claudeSessionID, "s-2")
+    }
+
     func testClaudeThatNeverExitsLeavesTheTerminalUntouched() async throws {
         let pty = FakePTY()
         pty.processID = 100
@@ -53,12 +68,13 @@ final class TerminalSessionAccountSwitchTests: XCTestCase {
         let session = try makeSession(pty)
 
         let restarted = await session.restartClaude(
-            command: "env claude", claudeConfigDirectory: "/w/home",
+            command: "env claude", claudeConfigDirectory: "/w/home", newSessionID: "s-2",
             timeout: .milliseconds(80), pollInterval: .milliseconds(20)
         )
 
         XCTAssertFalse(restarted)
         XCTAssertNil(session.meta.claudeConfigDir, "hesap değişmez")
+        XCTAssertEqual(session.meta.claudeSessionID, "s-1", "oturum kimliği değişmez")
         let text = await written(pty)
         XCTAssertFalse(text.contains("env claude"), "komut yazılmaz")
     }

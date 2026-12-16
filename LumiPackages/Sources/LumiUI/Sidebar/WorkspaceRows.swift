@@ -274,7 +274,6 @@ struct AgentRow: View {
                 HStack(spacing: Theme.Spacing.sm) {
                     AgentActivityIcon(state: agent.state, size: .caption)
                     TerminalIdentityIcon(provider: agent.meta.provider, size: .caption)
-                    TerminalAccountMarker(meta: agent.meta)
                     Text(agent.meta.displayTitle)
                         .font(Theme.Typography.captionMono)
                         .foregroundStyle(titleColor(isHovering: isHovering))

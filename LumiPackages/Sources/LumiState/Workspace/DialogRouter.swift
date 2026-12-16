@@ -86,20 +86,35 @@ public struct RemoveClaudeAccountDialogState: Equatable, Sendable {
     }
 }
 
-/// Karar 191: çalışan (ya da karar bekleyen) terminalin Claude hesabını
-/// değiştirme onayı — yeniden başlatma süren turn'ü keser.
+/// Karar 191 (+ eki): terminalin Claude hesabını değiştirme dialogu — her
+/// geçişte sorulur: aynı konuşmaya devam mı, yeni oturum mu.
 public struct SwitchTerminalAccountDialogState: Equatable, Sendable {
     public let terminalID: TerminalID
     public let terminalTitle: String
     public let target: ClaudeAccountSelection
     public let targetLabel: String
+    /// Devam edilecek konuşma var mı (oturum kimliği biliniyor).
+    public let canContinue: Bool
+    /// Task'e bağlı terminal — yeni oturum task bağlamını koparacağı için sunulmaz.
+    public let isTaskBound: Bool
+    /// Turn sürüyor ya da karar bekliyor — geçiş onu durdurur.
+    public let isBusy: Bool
 
-    public init(terminalID: TerminalID, terminalTitle: String, target: ClaudeAccountSelection, targetLabel: String) {
+    public init(
+        terminalID: TerminalID, terminalTitle: String, target: ClaudeAccountSelection, targetLabel: String,
+        canContinue: Bool = true, isTaskBound: Bool = false, isBusy: Bool = false
+    ) {
         self.terminalID = terminalID
         self.terminalTitle = terminalTitle
         self.target = target
         self.targetLabel = targetLabel
+        self.canContinue = canContinue
+        self.isTaskBound = isTaskBound
+        self.isBusy = isBusy
     }
+
+    /// `New Session` sunulur mu (task'e bağlı ve devam edilebilir terminalde hayır).
+    public var offersNewSession: Bool { !(isTaskBound && canContinue) }
 }
 
 public struct RemoveCodexAccountDialogState: Equatable, Sendable {

@@ -136,4 +136,46 @@ final class TerminalAccountSwitchTests: XCTestCase {
         service.replaceSpawnedMeta(working)
         XCTAssertTrue(terminals.isBusyForRestart(meta.id))
     }
+
+    // MARK: - Karar 191 eki: devam / yeni oturum
+
+    func testContinueKeepsTheConversationAndNewSessionGetsALumiOwnedID() async throws {
+        let meta = try spawn("claude")
+        let original = try XCTUnwrap(meta.claudeSessionID)
+
+        _ = await accounts.switchTerminal(meta.id, to: .account("work"), continuesSession: true, in: terminals)
+        XCTAssertEqual(service.claudeRestarts.last?.continuesSession, true)
+        XCTAssertEqual(terminals.liveMeta(meta.id)?.claudeSessionID, original, "aynı konuşma")
+
+        _ = await accounts.switchTerminal(meta.id, to: .systemDefault, continuesSession: false, in: terminals)
+        XCTAssertEqual(service.claudeRestarts.last?.continuesSession, false)
+        let fresh = try XCTUnwrap(terminals.liveMeta(meta.id)?.claudeSessionID)
+        XCTAssertNotEqual(fresh, original, "yeni oturumun kimliği Lumi'nin")
+        await waitUntil { terminals.terminals.first { $0.id == meta.id }?.claudeSessionID == fresh }
+        XCTAssertEqual(terminals.terminals.first { $0.id == meta.id }?.claudeSessionID, fresh,
+                       "store kopyası (chat görünümü, telefon köprüsü) yeni oturuma geçer")
+    }
+
+    func testAFailedNewSessionChangesNeitherAccountNorConversation() async throws {
+        let meta = try spawn("claude")
+        service.failClaudeRestarts = true
+
+        _ = await accounts.switchTerminal(meta.id, to: .account("work"), continuesSession: false, in: terminals)
+
+        XCTAssertEqual(terminals.liveMeta(meta.id)?.claudeSessionID, meta.claudeSessionID)
+        XCTAssertNil(terminals.liveMeta(meta.id)?.claudeConfigDir)
+    }
+
+    func testDialogStateReflectsConversationTaskAndBusyState() throws {
+        let meta = try spawn("claude")
+        let dialog = try XCTUnwrap(accounts.switchDialog(for: meta.id, to: .account("work"), in: terminals))
+        XCTAssertTrue(dialog.canContinue)
+        XCTAssertTrue(dialog.offersNewSession)
+        XCTAssertFalse(dialog.isBusy)
+        XCTAssertNil(accounts.switchDialog(for: meta.id, to: .systemDefault, in: terminals), "aynı hesap no-op")
+
+        terminals.setCardBadge("DEMO-1", for: meta.id)
+        let taskDialog = try XCTUnwrap(accounts.switchDialog(for: meta.id, to: .account("work"), in: terminals))
+        XCTAssertFalse(taskDialog.offersNewSession, "yeni oturum task bağlamını koparır")
+    }
 }

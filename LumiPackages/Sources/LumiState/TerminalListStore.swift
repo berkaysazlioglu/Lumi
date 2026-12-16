@@ -516,9 +516,14 @@ public final class TerminalListStore: StoreLifecycle {
     }
 
     /// Terminalin claude'unu verilen hesapla yeniden başlatır (kart yerinde kalır).
-    public func restartClaude(_ id: TerminalID, claudeConfigDirectory: String?) async throws {
-        try await service.restartClaude(id: id, claudeConfigDirectory: claudeConfigDirectory)
+    public func restartClaude(_ id: TerminalID, claudeConfigDirectory: String?, continuesSession: Bool) async throws {
+        try await service.restartClaude(
+            id: id, claudeConfigDirectory: claudeConfigDirectory, continuesSession: continuesSession
+        )
     }
+
+    /// Task'e bağlı terminal (karar 137): yeni oturum task'in bağlamını koparır.
+    public func isTaskBound(_ id: TerminalID) -> Bool { cardBadges[id] != nil }
 
     // MARK: - Teşhis izi (karar 83)
 
