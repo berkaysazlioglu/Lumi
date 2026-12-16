@@ -35,6 +35,9 @@ final class OverlayRegistryTests: XCTestCase {
         registry.register(descriptor(.fileViewer) { $0.fileViewer.isPresented })
         registry.register(descriptor(.settings) { $0.dialogs.isSettingsOpen })
         registry.register(descriptor(.toasts) { !$0.toasts.toasts.isEmpty })
+        registry.register(descriptor(.appUpdateCard) {
+            $0.appUpdate.isCardVisible && !$0.dialogs.isInputBlockingOverlayOpen
+        })
         registry.register(descriptor(.closeTabDialog) { $0.dialogs.closeTabDialog != nil })
         registry.register(descriptor(.quitDialog) { $0.dialogs.quitDialogTerminalCount != nil })
         return registry

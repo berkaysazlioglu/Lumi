@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Sağ alttaki güncelleme kartı (karar 118; Orca `UpdateCard` paritesi).
 ///
-/// Toast yığınının EN ALTINDA durur (`ToastOverlayHost`): geçici toast'lar
-/// kartın üstüne dizilir, kartı örtmez. İki hâli vardır:
+/// Kendi overlay'inde (`AppUpdateCardOverlay`) sağ altta durur; toast'lar
+/// karar 188'den beri sağ üsttedir, kartı örtmez. İki hâli vardır:
 /// - **Hazır:** sürüm indirilip doğrulandı → `Restart` onay
 ///   dialogunu açar (kurulum kendiliğinden asla yapılmaz).
 /// - **Elle indirme:** bu kopya bulunduğu yerden kendini güncelleyemiyor →

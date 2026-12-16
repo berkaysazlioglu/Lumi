@@ -2,7 +2,9 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Sağ-alt toast yığını (tip rengiyle sol stripe, max 5, 5sn).
+/// Sağ-üst toast yığını (tip rengiyle sol stripe, max 5, 5sn — karar 188).
+/// En yeni toast köşeye, yani EN ÜSTE dizilir (`stackOrder`); top bar'ın
+/// altına inme payını taşıyıcı (`ToastOverlayHost`) verir.
 /// Bell toast'una tıklama terminali (minimize ise restore edip) odaklar.
 /// Tam görsel parite (blur, progress bar, animasyon parametreleri) Faz 6'da.
 public struct ToastOverlay: View {
@@ -16,12 +18,19 @@ public struct ToastOverlay: View {
 
     public var body: some View {
         VStack(alignment: .trailing, spacing: Theme.Spacing.md) {
-            ForEach(store.toasts) { toast in
+            ForEach(Self.stackOrder(store.toasts)) { toast in
                 toastCard(toast)
             }
         }
         .padding(Theme.Spacing.xl)
         .animation(Theme.Motion.standardOut, value: store.toasts)
+    }
+
+    /// Yığının yukarıdan aşağı çizim sırası (karar 188): store toast'ları
+    /// eskiden yeniye tutar; yığın sağ üst köşeye bağlı olduğu için en yeni
+    /// köşeye en yakın, yani en üstte durur (sağ altta en alttaydı).
+    static func stackOrder(_ toasts: [ToastStore.Toast]) -> [ToastStore.Toast] {
+        toasts.reversed()
     }
 
     private func toastCard(_ toast: ToastStore.Toast) -> some View {
@@ -105,7 +114,7 @@ public struct ToastOverlay: View {
     store.show(.error, title: "Commit failed", message: "nothing added to commit")
     store.show(.bell, title: "Terminal 2", message: "waiting for input", terminalID: TerminalID())
     return ToastOverlay(store: store)
-        .frame(width: 480, height: 240, alignment: .bottomTrailing)
+        .frame(width: 480, height: 240, alignment: .topTrailing)
         .background(Theme.bgDeep)
 }
 #endif

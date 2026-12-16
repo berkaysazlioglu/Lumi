@@ -69,30 +69,37 @@ public struct SettingsOverlay: View {
     }
 }
 
+/// Uygulama içi bildirimler (karar 188): pencerenin SAĞ ÜST köşesinde, top
+/// bar'ın altında. Overlay kabuğun tamamını kapladığı için bar payı burada
+/// verilir (`PanelRevealOverlay` deseni); focus mode'da bar gizli olduğundan
+/// pay sıfırdır.
 public struct ToastOverlayHost: View {
     @Shell private var shell
 
     public init() {}
 
     public var body: some View {
-        // Karar 118: güncelleme kartı yığının EN ALTINDA — geçici toast'lar
-        // kartın üstüne dizilir, onu örtmez (Orca `NotificationCardStack`).
-        VStack(alignment: .trailing, spacing: 0) {
-            // Terminale bağlı toast (bell, karar 145 "Claude finished") terminale
-            // GİDER: başka checkout'ta ya da Tasks/Remote'tayken yalnız odak
-            // vermek kartı ekrana getirmiyordu.
-            ToastOverlay(store: shell.toasts) { terminalID in
-                shell.switchToTerminal(terminalID)
-            }
-            // Modal açıkken kart scrim'in üstünde kalmasın (onay dialogu dahil).
-            if shell.appUpdate.isCardVisible, !shell.dialogs.isInputBlockingOverlayOpen {
-                // Karar 118: pencerenin sağ alt köşesine sabit — hiçbir panele
-                // bağlı değil (sağ yuva açılıp kapanınca yer değiştirmez).
-                AppUpdateCard()
-                    .padding([.horizontal, .bottom], Theme.Spacing.xl)
-            }
+        // Terminale bağlı toast (bell, karar 145 "Claude finished") terminale
+        // GİDER: başka checkout'ta ya da Tasks/Remote'tayken yalnız odak
+        // vermek kartı ekrana getirmiyordu.
+        ToastOverlay(store: shell.toasts) { terminalID in
+            shell.switchToTerminal(terminalID)
         }
-        .animation(Theme.Motion.standardOut, value: shell.appUpdate.isCardVisible)
+        .padding(.top, shell.layout.isFocusMode ? 0 : TopBarMetrics.height + Theme.Stroke.hairline)
+    }
+}
+
+/// `Update Ready` kartı (karar 118) bir bildirim değil, alt bardaki
+/// `Update ready` segmentiyle eşleşen kalıcı karttır: toast'lar sağ üste
+/// taşınınca (karar 188) kendi overlay'inde SAĞ ALTTA kaldı. Pencerenin
+/// köşesine sabittir — hiçbir panele bağlı değil (sağ yuva açılıp kapanınca
+/// yer değiştirmez). Modal açıkken sunulmaz (descriptor'ın `isPresented`'ı).
+public struct AppUpdateCardOverlay: View {
+    public init() {}
+
+    public var body: some View {
+        AppUpdateCard()
+            .padding([.horizontal, .bottom], Theme.Spacing.xl)
     }
 }
 
