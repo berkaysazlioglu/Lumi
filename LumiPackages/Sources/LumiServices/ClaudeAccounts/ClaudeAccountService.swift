@@ -79,7 +79,8 @@ public actor ClaudeAccountService: ClaudeAccountServicing {
         var directories: [String: String] = [:]
         for account in accounts {
             statuses[account.id] = await status(of: account.id)
-            directories[account.id] = locations.configDirectory(account.id)
+            // Yalnız güvenilir home'lar terminale verilebilir.
+            if locations.isTrusted(account.id) { directories[account.id] = locations.configDirectory(account.id) }
         }
         return ClaudeAccountsSnapshot(
             accounts: accounts,
@@ -146,11 +147,16 @@ public actor ClaudeAccountService: ClaudeAccountServicing {
         return await accounts()
     }
 
+    /// Seçili hesabın home'u — hesap "hazır" olmasa da (kimlik bilgisi düşmüş):
+    /// o terminalde Claude oturum açmayı ister ve açılan oturum yine o hesabın
+    /// dizinine yazılır. System default'a sessizce düşmek, şirket hesabı
+    /// seçiliyken kişisel hesapla çalışmak olurdu. Yalnız güvenilmeyen
+    /// (symlink'li, varsayılan home'la çakışan) home verilmez.
     public func selectedConfigDirectory() async -> String? {
         let value = await config.config()
         guard let id = value.claudeAccountSelection.accountID,
               value.claudeAccounts.contains(where: { $0.id == id }),
-              await status(of: id) == .ready else { return nil }
+              locations.isTrusted(id) else { return nil }
         return locations.configDirectory(id)
     }
 
@@ -158,7 +164,9 @@ public actor ClaudeAccountService: ClaudeAccountServicing {
         guard let persisted else { return await selectedConfigDirectory() }
         if persisted == ClaudeConfigDirectoryEnvironment.systemDefaultOverride { return nil }
         let ids = await config.config().claudeAccounts.map(\.id)
-        if let id = locations.accountID(forConfigDirectory: persisted, among: ids), await status(of: id) == .ready {
+        // Konuşma doğduğu hesapta kalır (hazır olmasa da — aynı gerekçe).
+        if let id = locations.accountID(forConfigDirectory: persisted, among: ids), locations.isTrusted(id),
+           let home = locations.home(id), ClaudeProfileFiles.isDirectory(home) {
             return locations.configDirectory(id)
         }
         return await selectedConfigDirectory()

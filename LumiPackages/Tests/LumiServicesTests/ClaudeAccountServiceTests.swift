@@ -206,8 +206,23 @@ final class ClaudeAccountServiceTests: XCTestCase {
         } catch {}
         let status = await service.accounts().status(of: account.id)
         XCTAssertEqual(status, .needsReauthentication)
-        let selected = await service.selectedConfigDirectory()
-        XCTAssertNil(selected)
+    }
+
+    /// Seçili hesap sonradan kimlik bilgisini kaybetse de yeni süreçler
+    /// System default'a (kişisel hesaba) sessizce düşmez.
+    func testASelectedAccountThatLosesItsLoginStaysPinned() async throws {
+        let account = try await add("me@company.dev", token: "work")
+        let service = makeService()
+        await service.prepareAtLaunch()
+        _ = try await service.select(.account(account.id))
+        await keychain.seed(nil, service: scoped(account), account: user)
+
+        let fresh = makeService()
+        await fresh.prepareAtLaunch()
+        let selected = await fresh.selectedConfigDirectory()
+        XCTAssertEqual(selected, sandbox.locations.configDirectory(account.id))
+        let resumed = await fresh.resolvedResumeConfigDirectory(sandbox.locations.configDirectory(account.id))
+        XCTAssertEqual(resumed, sandbox.locations.configDirectory(account.id))
     }
 
     func testSystemDefaultEmailComesFromTheFileTheCliActuallyReads() async throws {

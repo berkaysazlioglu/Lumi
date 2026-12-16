@@ -58,10 +58,12 @@ public final class ClaudeAccountStore {
         snapshot.status(of: account.id)
     }
 
-    /// Topbar/popover etiketi: seçili hesabın e-postası; System default'ta
-    /// Mac'teki login'in e-postası, o da okunamazsa "System default".
+    /// Topbar/popover etiketi: seçili hesabın e-postası (yeniden oturum açması
+    /// gerekiyorsa bunu da söyler); System default'ta Mac'teki login'in
+    /// e-postası, o da okunamazsa "System default".
     public var activeLabel: String {
-        activeAccount?.email ?? systemDefaultEmail ?? Self.systemDefaultLabel
+        guard let account = activeAccount else { return systemDefaultEmail ?? Self.systemDefaultLabel }
+        return snapshot.status(of: account.id) == .needsReauthentication ? "\(account.email) (sign in again)" : account.email
     }
 
     public static let systemDefaultLabel = "System default"
@@ -74,10 +76,11 @@ public final class ClaudeAccountStore {
     /// doğrulama aynı akıştır — ikisinde de iptal sunulur.
     public var isSigningIn: Bool { activity == .adding || isReauthenticating }
 
-    /// Yeni terminallerin hesabı: seçili hesap HAZIRSA onun home'u.
+    /// Yeni terminallerin hesabı: seçili hesabın home'u. Hesap yeniden oturum
+    /// açmak zorunda olsa da o home verilir — System default'a sessizce düşmek
+    /// iki hesabı karıştırmak olurdu (o terminalde Claude login ister).
     public var launchDirectory: String? {
-        guard let id = selection.accountID, snapshot.status(of: id) == .ready else { return nil }
-        return snapshot.configDirectories[id]
+        selection.accountID.flatMap { snapshot.configDirectories[$0] }
     }
 
     // MARK: - Terminal hesabı (karar 190 "karışmama görünür olsun")

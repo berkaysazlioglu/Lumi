@@ -167,15 +167,18 @@ final class ClaudeAccountStoreTests: XCTestCase {
         XCTAssertEqual(launchDirectories.last, .some(nil), "silinen hesabın yerine System default")
     }
 
-    func testAnAccountThatIsNotReadyNeverBecomesTheLaunchDirectory() async {
+    /// Seçili hesabın kimlik bilgisi düşse de yeni terminaller System default'a
+    /// KAYMAZ: o hesabın home'unda açılır (Claude orada login ister).
+    func testASelectedAccountThatNeedsSignInNeverFallsBackToTheSystemLogin() async {
         await service.seed(ClaudeAccountsSnapshot(
             accounts: [Self.work], selection: .account("work"),
             statuses: ["work": .needsReauthentication], configDirectories: ["work": "/w/home"]
         ))
         let store = makeStore()
         await store.load()
-        XCTAssertNil(store.launchDirectory)
-        XCTAssertEqual(launchDirectories, [nil])
+        XCTAssertEqual(store.launchDirectory, "/w/home")
+        XCTAssertEqual(launchDirectories, ["/w/home"])
+        XCTAssertEqual(store.activeLabel, "dev@company.com (sign in again)")
     }
 
     func testTerminalAccountLabelsAppearOnlyWithManagedAccounts() async {
