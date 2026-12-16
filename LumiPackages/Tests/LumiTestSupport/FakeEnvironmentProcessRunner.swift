@@ -11,6 +11,8 @@ public actor FakeEnvironmentProcessRunner: EnvironmentProcessRunning {
         public let environment: [String: String]
         public let options: ProcessLaunchOptions
         public let timeout: TimeInterval
+        public var currentDirectory: String?
+        public var standardInput: Data?
 
         public var commandLine: String { ([executable] + arguments).joined(separator: " ") }
         public var configDir: String? { environment["CLAUDE_CONFIG_DIR"] }
@@ -38,14 +40,35 @@ public actor FakeEnvironmentProcessRunner: EnvironmentProcessRunning {
     public func run(
         _ executable: String,
         arguments: [String],
+        currentDirectory: String?,
+        standardInput: Data?,
+        environment: [String: String],
+        timeout: TimeInterval
+    ) async -> ProcessOutput? {
+        var invocation = Invocation(
+            executable: executable, arguments: arguments,
+            environment: environment, options: .default, timeout: timeout
+        )
+        invocation.currentDirectory = currentDirectory
+        invocation.standardInput = standardInput
+        return await record(invocation)
+    }
+
+    public func run(
+        _ executable: String,
+        arguments: [String],
         environment: [String: String],
         options: ProcessLaunchOptions,
         timeout: TimeInterval
     ) async -> ProcessOutput? {
-        let invocation = Invocation(
+        await record(Invocation(
             executable: executable, arguments: arguments,
             environment: environment, options: options, timeout: timeout
-        )
+        ))
+    }
+
+    private func record(_ invocation: Invocation) async -> ProcessOutput? {
+        let arguments = invocation.arguments
         invocations.append(invocation)
         let command = arguments.prefix(2).joined(separator: " ")
         await sideEffects[command]?(invocation)

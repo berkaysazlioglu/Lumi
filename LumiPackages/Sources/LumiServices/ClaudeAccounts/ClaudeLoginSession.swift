@@ -1,13 +1,20 @@
 import Foundation
 import LumiKit
 
-/// Bir Claude hesabını YALITILMIŞ biçimde oturum açtırır (karar 56).
+/// Bir hesabı KENDİ profil home'unda oturum açtırır (karar 190).
 ///
-/// Akış (Orca paritesi): geçici bir `CLAUDE_CONFIG_DIR` yaratılır, orada
-/// `claude auth login --claudeai` koşar (tarayıcı açılır), ardından
-/// `claude auth status --json` ile kimlik okunur ve credentials yakalanır.
-/// Geçici dizine ait Keychain kaydı silinip kullanıcının ÖNCEKİ aktif kaydı
-/// geri yazılır — login akışı kullanıcının o anki oturumunu bozmaz.
+/// `CLAUDE_CONFIG_DIR=<home> claude auth login --claudeai` koşar; CLI kimlik
+/// bilgisini o dizinin kapsanmış Keychain kaydına (ya da `<home>/
+/// .credentials.json`'a) ve kimliği `<home>/.claude.json` ▸ `oauthAccount`'a
+/// yazar. Lumi token TAŞIMAZ — yalnız kimliği okur ve sonucu doğrular.
+///
+/// Kullanıcının kendi oturumu (düz `Claude Code-credentials` servisi) login
+/// öncesi okunur. Login sonrası o kayıt hesabın yeni kimlik bilgisiyle
+/// AYNIYSA CLI login'i yanlış yere yazmıştır: kayıt eski hâline konur ve
+/// hesap REDDEDİLİR. Kayıt başka bir değere döndüyse bu kullanıcının kendi
+/// CLI'ının token tazelemesidir ve ona DOKUNULMAZ (tek kullanımlık refresh
+/// token'ı geri almak kullanıcının oturumunu düşürürdü — karar 56'nın körlemesine
+/// geri yüklemesinin zaafı).
 struct ClaudeLoginSession: Sendable {
     /// Tarayıcıda oturum açma + onay için gereken süre (Orca: 180 sn).
     static let loginTimeout: TimeInterval = 180
@@ -15,8 +22,7 @@ struct ClaudeLoginSession: Sendable {
     static let binaryName = "claude"
 
     /// Kullanıcı tarayıcıda oturumu REDDETTİĞİNDE CLI'ın bastığı desenler
-    /// (Orca paritesi). Yakalanınca süreç hemen sonlandırılır — yoksa
-    /// `Add Account` 180 sn boyunca dönerdi.
+    /// (Orca paritesi). Yakalanınca süreç hemen sonlandırılır.
     static func isDenial(_ output: String) -> Bool {
         let text = output.lowercased()
         if text.contains("access_denied") { return true }
@@ -29,56 +35,71 @@ struct ClaudeLoginSession: Sendable {
 
     struct Result: Sendable, Equatable {
         let identity: ClaudeIdentity
-        let snapshot: ClaudeAuthSurface.Snapshot
     }
 
     private let runner: any EnvironmentProcessRunning
     private let locator: any BinaryLocating
     private let keychain: any KeychainAccessing
+    private let credentials: ClaudeHomeCredentials
     private let user: String
-    private let temporaryDirectory: URL
 
     init(
         runner: any EnvironmentProcessRunning,
         locator: any BinaryLocating,
         keychain: any KeychainAccessing,
-        user: String = ClaudeAuthLocations.keychainUser(),
-        temporaryDirectory: URL = URL(fileURLWithPath: NSTemporaryDirectory())
+        user: String = ClaudeAuthLocations.keychainUser()
     ) {
         self.runner = runner
         self.locator = locator
         self.keychain = keychain
+        self.credentials = ClaudeHomeCredentials(keychain: keychain, user: user)
         self.user = user
-        self.temporaryDirectory = temporaryDirectory
     }
 
-    func run(environment: [String: String] = ProcessInfo.processInfo.environment) async throws -> Result {
+    /// - Parameter configDir: hesabın home'u — launch'ta verilecek dizeyle AYNI.
+    func run(
+        configDir: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) async throws -> Result {
         guard let binary = await locator.locate(Self.binaryName) else {
             throw LumiError.cliNotFound(binary: Self.binaryName)
         }
-        let configDir = try makeTemporaryConfigDir()
-        // Kullanıcının düz servisteki kaydı: login sırasında CLI oraya yazarsa
-        // sonunda eski hâli geri koyabilmek için.
-        let previousLegacy = await keychain.password(
-            service: ClaudeAuthLocations.legacyKeychainService, account: user
+        let childEnvironment = ClaudeConfigDirectoryEnvironment.applying(
+            configDir, to: AgentChildEnvironment.cleaned(environment)
         )
-        // Kullanıcının mevcut kaydı OKUNAMIYORSA login'e girilmez: sonunda
-        // onu geri yazamayız ve kullanıcı kendi oturumunu kaybederdi.
-        if case let .failed(detail) = previousLegacy {
+        if let version = await ClaudeCLIVersion.probe(binary: binary, runner: runner, environment: childEnvironment),
+           !version.supportsScopedCredentials {
+            throw LumiError.claudeAccountFailed(operation: "login", detail: ClaudeCLIVersion.unsupportedDetail(version))
+        }
+        let userLogin = try await readUserLogin()
+        try await login(binary: binary, environment: childEnvironment)
+        try await verifyIsolation(configDir: configDir, userLogin: userLogin)
+        let status = await runner.run(
+            binary, arguments: ["auth", "status", "--json"], environment: childEnvironment, timeout: Self.statusTimeout
+        )
+        return Result(identity: try identity(configDir: configDir, statusJSON: status?.exitCode == 0 ? status?.stdout : nil))
+    }
+
+    // MARK: - Adımlar
+
+    /// Kullanıcının kendi kaydı OKUNAMIYORSA login'e girilmez: sonunda onu
+    /// doğrulayamaz/geri koyamazdık.
+    private func readUserLogin() async throws -> KeychainReadResult {
+        let result = await keychain.password(service: ClaudeAuthLocations.legacyKeychainService, account: user)
+        if case let .failed(detail) = result {
             throw LumiError.claudeAccountFailed(
                 operation: "login",
                 detail: "the macOS Keychain could not be read (\(detail)) — unlock it and try again"
             )
         }
-        defer { try? FileManager.default.removeItem(at: configDir) }
+        return result
+    }
 
-        var childEnvironment = environment
-        childEnvironment["CLAUDE_CONFIG_DIR"] = configDir.path
-
-        let login = await runner.run(
+    private func login(binary: String, environment: [String: String]) async throws {
+        let output = await runner.run(
             binary,
             arguments: ["auth", "login", "--claudeai"],
-            environment: childEnvironment,
+            environment: environment,
             options: ProcessLaunchOptions(
                 keepsStandardInputOpen: true,
                 shouldTerminateOnOutput: { Self.isDenial($0) },
@@ -86,126 +107,59 @@ struct ClaudeLoginSession: Sendable {
             ),
             timeout: Self.loginTimeout
         )
-        guard let login else {
-            await restoreLegacyKeychain(previousLegacy, temporaryConfigDir: configDir.path)
-            if Task.isCancelled {
-                throw LumiError.claudeAccountFailed(operation: "login", detail: "sign-in was cancelled")
-            }
-            throw LumiError.claudeAccountFailed(
-                operation: "login", detail: "sign-in timed out or was cancelled"
-            )
+        guard let output else {
+            let detail = Task.isCancelled ? "sign-in was cancelled" : "sign-in timed out or was cancelled"
+            throw LumiError.claudeAccountFailed(operation: "login", detail: detail)
         }
-        guard login.exitCode == 0 else {
-            await restoreLegacyKeychain(previousLegacy, temporaryConfigDir: configDir.path)
-            let combined = login.stdout + login.stderr
+        guard output.exitCode == 0 else {
+            let combined = output.stdout + output.stderr
             throw LumiError.claudeAccountFailed(
                 operation: "login",
-                detail: Self.isDenial(combined) ? "sign-in was denied" : Self.detail(of: login)
+                detail: Self.isDenial(combined) ? "sign-in was denied" : Self.detail(of: output)
             )
         }
+    }
 
-        let status = await runner.run(
-            binary,
-            arguments: ["auth", "status", "--json"],
-            environment: childEnvironment,
-            timeout: Self.statusTimeout
-        )
-        // Yakalama temizlikten ÖNCE: geçici dizine ait keychain kaydı
-        // silindikten sonra kimlik bilgisi okunamazdı.
-        let snapshot = await capture(configDir: configDir, previousLegacy: previousLegacy)
-        await restoreLegacyKeychain(previousLegacy, temporaryConfigDir: configDir.path)
-        guard ClaudeIdentity.isValidCredentials(snapshot.credentialsJSON) else {
+    /// Kimlik bilgisi hesabın KENDİ kanallarına inmiş olmalı. Kullanıcının
+    /// kaydı hesabın kimlik bilgisini taşıyorsa sızıntıdır: geri alınır.
+    private func verifyIsolation(configDir: String, userLogin: KeychainReadResult) async throws {
+        let saved = await credentials.read(configDir: configDir).value
+        let current = await keychain.password(service: ClaudeAuthLocations.legacyKeychainService, account: user)
+        if let saved, !current.isFailure, current.value == saved, current.value != userLogin.value {
+            await restoreUserLogin(userLogin)
             throw LumiError.claudeAccountFailed(
-                operation: "login", detail: "sign-in finished but no credentials were captured"
+                operation: "login",
+                detail: "Claude Code saved this sign-in over your own login instead of the account folder; "
+                    + "your login was put back. Update Claude Code and try again."
             )
         }
-        let identity = ClaudeIdentity.resolve(
-            statusJSON: status?.exitCode == 0 ? status?.stdout : nil,
-            oauthAccountJSON: snapshot.oauthAccountJSON,
-            credentialsJSON: snapshot.credentialsJSON
-        )
+        guard ClaudeIdentity.isValidCredentials(saved) else {
+            throw LumiError.claudeAccountFailed(
+                operation: "login", detail: "sign-in finished but no credentials were saved for the account"
+            )
+        }
+    }
+
+    private func identity(configDir: String, statusJSON: String?) throws -> ClaudeIdentity {
+        let stateFile = URL(fileURLWithPath: configDir).appendingPathComponent(ClaudeProfileLocations.stateFileName)
+        let oauth = ClaudeProfileState.oauthAccount(in: stateFile).flatMap(ClaudeJSON.encode)
+        let identity = ClaudeIdentity.resolve(statusJSON: statusJSON, oauthAccountJSON: oauth, credentialsJSON: nil)
         guard identity.email != nil else {
             throw LumiError.claudeAccountFailed(
                 operation: "login", detail: "sign-in finished but the account email could not be read"
             )
         }
-        return Result(identity: identity, snapshot: snapshot)
+        return identity
     }
 
-    // MARK: - Yakalama
-
-    /// Kapsanmış (geçici dizine ait) keychain kaydı → düz servisteki DEĞİŞMİŞ
-    /// kayıt → geçici dizindeki dosya. Ortadaki adım şart: CLI eski sürümse
-    /// düz servise yazar, ama oradaki değer değişmediyse o kullanıcının kendi
-    /// eski oturumudur, yeni hesap değil.
-    private func capture(
-        configDir: URL, previousLegacy: KeychainReadResult
-    ) async -> ClaudeAuthSurface.Snapshot {
-        var credentials = await keychain.password(
-            service: ClaudeAuthLocations.scopedKeychainService(configDir: configDir.path),
-            account: user
-        ).value
-        if credentials == nil,
-           case let .found(legacy) = await keychain.password(
-               service: ClaudeAuthLocations.legacyKeychainService, account: user
-           ), legacy != previousLegacy.value {
-            credentials = legacy
-        }
-        if credentials == nil {
-            let file = configDir.appendingPathComponent(ClaudeAuthLocations.credentialsFileName)
-            credentials = FileManager.default.contents(atPath: file.path)
-                .map { String(decoding: $0, as: UTF8.self) }
-        }
-        return ClaudeAuthSurface.Snapshot(
-            credentialsJSON: credentials,
-            oauthAccountJSON: readOauthAccount(configDir: configDir)
-        )
-    }
-
-    private func readOauthAccount(configDir: URL) -> String? {
-        for name in [".claude.json", ".config.json"] {
-            let path = configDir.appendingPathComponent(name).path
-            guard let data = FileManager.default.contents(atPath: path),
-                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let value = object["oauthAccount"] else { continue }
-            return ClaudeAuthSurface.encode(value)
-        }
-        return nil
-    }
-
-    /// Login'in yan etkilerini temizler: geçici dizine ait kayıt silinir,
-    /// kullanıcının düz servisteki kaydı eski hâline döner.
-    private func restoreLegacyKeychain(
-        _ previous: KeychainReadResult, temporaryConfigDir: String
-    ) async {
-        try? await keychain.deletePassword(
-            service: ClaudeAuthLocations.scopedKeychainService(configDir: temporaryConfigDir),
-            account: user
-        )
-        let current = await keychain.password(
-            service: ClaudeAuthLocations.legacyKeychainService, account: user
-        )
-        // Şu anki değer okunamıyorsa dokunulmaz: körlemesine yazmak, araya
-        // girmiş taze bir oturumu ezebilir.
-        guard !current.isFailure, current.value != previous.value else { return }
-        if let previousValue = previous.value {
-            try? await keychain.setPassword(
-                previousValue, service: ClaudeAuthLocations.legacyKeychainService, account: user
-            )
+    /// Kullanıcının kaydını login öncesi hâline getirir (yalnız sızıntıda).
+    private func restoreUserLogin(_ previous: KeychainReadResult) async {
+        let service = ClaudeAuthLocations.legacyKeychainService
+        if let value = previous.value {
+            try? await keychain.setPassword(value, service: service, account: user)
         } else if case .missing = previous {
-            try? await keychain.deletePassword(
-                service: ClaudeAuthLocations.legacyKeychainService, account: user
-            )
+            try? await keychain.deletePassword(service: service, account: user)
         }
-    }
-
-    private func makeTemporaryConfigDir() throws -> URL {
-        let url = temporaryDirectory
-            .appendingPathComponent("lumi-claude-login-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(
-            at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
-        )
-        return url
     }
 
     private static func detail(of output: ProcessOutput) -> String {

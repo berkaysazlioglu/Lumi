@@ -105,6 +105,21 @@ public struct SystemProcessRunner: ProcessRunning, EnvironmentProcessRunning {
         )
     }
 
+    /// Karar 190: ortam + çalışma dizini + stdin birlikte.
+    public func run(
+        _ executable: String,
+        arguments: [String],
+        currentDirectory: String?,
+        standardInput: Data?,
+        environment: [String: String],
+        timeout: TimeInterval
+    ) async -> ProcessOutput? {
+        await run(
+            executable, arguments: arguments, currentDirectory: currentDirectory,
+            standardInput: standardInput, environment: Optional(environment), timeout: timeout
+        )
+    }
+
     /// Timeout veya başlatma hatasında nil döner; sessiz-fail sözleşmesi
     /// (fixProcessPath'in 5sn timeout semantiği).
     public func run(

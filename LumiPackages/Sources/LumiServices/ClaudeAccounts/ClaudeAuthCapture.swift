@@ -77,3 +77,18 @@ struct ClaudeIdentity: Sendable, Equatable {
         return value
     }
 }
+
+/// Tek başına JSON değerlerinin metin hâli (oauthAccount bloğu gibi).
+enum ClaudeJSON {
+    /// Tek başına bir değer (dict/array) olduğu için `fragmentsAllowed` gerekir.
+    static func encode(_ value: Any) -> String? {
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys]
+        ) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func decode(_ json: String) -> Any? {
+        try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed])
+    }
+}
