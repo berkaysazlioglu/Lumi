@@ -61,7 +61,7 @@ struct TerminalCardChrome<Header: View, Content: View>: View {
             RoundedRectangle(cornerRadius: Theme.Radius.lg)
                 .stroke(Theme.terminalBorderColor(.attention), lineWidth: Theme.Stroke.graph)
                 .shadow(color: Theme.warning.opacity(AttentionPulse.glowOpacity), radius: AttentionPulse.glowRadius)
-                .attentionPulse(true)
+                .attentionPulse(true, bleed: AttentionPulse.glowBleed)
                 .allowsHitTesting(false)
         }
     }

@@ -116,6 +116,7 @@ struct LumiSetting: Sendable {
             $0.terminalCursorStyle = $1
         },
         bool("terminalCursorBlink", { $0.terminalCursorBlink }, { $0.terminalCursorBlink = $1 }),
+        bool("terminalFontLigatures", { $0.terminalFontLigatures }, { $0.terminalFontLigatures = $1 }),
         LumiSetting(key: "terminalScrollSpeed", kind: .numberChoice(AppConfig.terminalScrollSpeedSteps), storage: .config(
             read: { .number($0.terminalScrollSpeed) },
             write: { config, value in

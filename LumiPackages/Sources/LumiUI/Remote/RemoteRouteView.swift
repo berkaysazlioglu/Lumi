@@ -122,7 +122,10 @@ struct RemoteSessionPane: View {
                 case .chat:
                     RemoteChatView(chat: controller.chatSession(ref), style: RemoteChatStyle(family: fontFamily))
                 case .terminal:
-                    RemoteMirrorBody(ref: ref, controller: controller, mirrors: mirrors, fontFamily: fontFamily)
+                    RemoteMirrorBody(
+                        ref: ref, controller: controller, mirrors: mirrors,
+                        fontFamily: fontFamily, fontLigatures: shell.settings.current.terminalFontLigatures
+                    )
                         .id(reloadToken)
                 }
                 if controller.linkState(ref.hubId) != .connected {
@@ -228,6 +231,7 @@ private struct RemoteMirrorBody: View {
     let controller: RemoteControllerStore
     let mirrors: any RemoteTerminalMirrorMaking
     let fontFamily: String
+    let fontLigatures: Bool
 
     @State private var mirror: (any RemoteTerminalMirroring)?
 
@@ -243,7 +247,9 @@ private struct RemoteMirrorBody: View {
     private func makeMirror() {
         guard mirror == nil else { return }
         let made = mirrors.makeMirror()
-        made.setFont(LumiFonts.mono(family: fontFamily, size: Theme.Typography.Size.base.scaledPoints))
+        made.setFont(LumiFonts.terminal(
+            family: fontFamily, size: Theme.Typography.Size.base.scaledPoints, ligatures: fontLigatures
+        ))
         let controller = controller, ref = ref
         made.onInput = { data in controller.sendInput(ref, data: data) }
         made.onPasteImage = { data in controller.pasteImage(ref, rawImage: data) }

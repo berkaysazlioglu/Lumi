@@ -3,6 +3,7 @@ import XCTest
 import LumiKit
 import LumiState
 import LumiTestSupport
+import LumiUI
 @testable import LumiAppCore
 
 /// Config yan etki diff kurallarının YENİ evi (refactor 3.3).
@@ -233,6 +234,22 @@ final class FeatureAssemblyConfigTests: XCTestCase {
         XCTAssertEqual(registry.fakeTerminal.appliedLinkActions, [false])
         XCTAssertTrue(registry.fakeTerminal.appliedFonts.isEmpty, "font'a dokunulmaz")
         XCTAssertTrue(registry.fakeTerminal.appliedCursors.isEmpty, "cursor'a dokunulmaz")
+    }
+
+    /// Karar 206: ligatür tercihi fontun parçasıdır — değişince font yeniden
+    /// kurulur; kapalıyken (varsayılan) font ligatür özelliklerini kapatır.
+    func testLigatureChangeRebuildsTheTerminalFont() {
+        LumiFonts.registerBundledFonts()
+        let assembly = build(TerminalFeatureAssembly())
+        let change = changed { $0.terminalFontLigatures = true }
+
+        assembly.configDidChange(old: change.old, new: change.new)
+        assembly.configDidChange(old: change.new, new: change.old)
+
+        let fonts = registry.fakeTerminal.appliedFonts
+        XCTAssertEqual(fonts.count, 2)
+        XCTAssertNil(fonts.first?.fontDescriptor.fontAttributes[.featureSettings], "açıkken font olduğu gibi")
+        XCTAssertNotNil(fonts.last?.fontDescriptor.fontAttributes[.featureSettings], "kapalıyken özellikler kapatılır")
     }
 
     /// Karar 197: kaydırma hızı canlı terminallere uygulanır.

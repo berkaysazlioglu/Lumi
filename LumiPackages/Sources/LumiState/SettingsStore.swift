@@ -132,6 +132,11 @@ public final class SettingsStore: StoreLifecycle {
         apply { $0.terminalFontFamily = family }
     }
 
+    /// Karar 206: terminal fontunun kod ligatürleri.
+    public func setTerminalFontLigatures(_ enabled: Bool) {
+        apply { $0.terminalFontLigatures = enabled }
+    }
+
     public func setTerminalCursorStyle(_ shape: TerminalCursorShape) {
         apply { $0.terminalCursorStyle = shape.rawValue }
     }

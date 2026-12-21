@@ -35,6 +35,10 @@ public struct AppConfig: Sendable, Equatable {
     /// başına). Değer her zaman `terminalScrollSpeedSteps`'ten biridir.
     /// Additive (karar 9): yoksa/geçersizse 1.
     public var terminalScrollSpeed: Double
+    /// Karar 206: terminal fontunun kod ligatürleri (`->`, `!=`, `=>` birleşik
+    /// çizimi). Kapalıyken satır şekillendirme yaklaşık yarı maliyetlidir.
+    /// Additive (karar 9): yoksa false.
+    public var terminalFontLigatures: Bool
     public var notifications: NotificationSettings
     /// Mesaj gönderilen (working'e geçen) terminal otomatik minimize edilir;
     /// turn bitince ya da girdi beklenince otomatik restore edilir (karar 24).
@@ -141,6 +145,7 @@ public struct AppConfig: Sendable, Equatable {
         terminalCursorStyle: TerminalCursorShape.block.rawValue,
         terminalCursorBlink: true,
         terminalScrollSpeed: defaultTerminalScrollSpeed,
+        terminalFontLigatures: false,
         notifications: .defaults,
         autoMinimizeOnSend: false,
         sessionTrigger: .defaults,
@@ -178,6 +183,7 @@ public struct AppConfig: Sendable, Equatable {
         terminalCursorStyle: String,
         terminalCursorBlink: Bool,
         terminalScrollSpeed: Double = AppConfig.defaultTerminalScrollSpeed,
+        terminalFontLigatures: Bool = false,
         notifications: NotificationSettings,
         autoMinimizeOnSend: Bool = false,
         sessionTrigger: SessionTrigger = .defaults,
@@ -214,6 +220,7 @@ public struct AppConfig: Sendable, Equatable {
         self.terminalCursorStyle = terminalCursorStyle
         self.terminalCursorBlink = terminalCursorBlink
         self.terminalScrollSpeed = terminalScrollSpeed
+        self.terminalFontLigatures = terminalFontLigatures
         self.notifications = notifications
         self.autoMinimizeOnSend = autoMinimizeOnSend
         self.sessionTrigger = sessionTrigger

@@ -263,9 +263,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyTerminalFont() {
         let config = shared.settings.current
-        let font = LumiFonts.mono(
+        let font = LumiFonts.terminal(
             family: config.terminalFontFamily,
-            size: Theme.scaledFontSize(CGFloat(config.terminalFontSize))
+            size: Theme.scaledFontSize(CGFloat(config.terminalFontSize)),
+            ligatures: config.terminalFontLigatures
         )
         composition.registry.terminal.applyFont(font)
     }

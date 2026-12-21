@@ -134,7 +134,18 @@ extension DropAwareTerminalView {
                 text: explicit.text, spans: [explicit.span], requiresExistence: isPath, isBareFilename: false
             ))
         }
-        let located = TerminalLinkLocator.hits(rowCount: terminal.rows, row: cell.row, col: cell.col) {
+        // Beslenmiş ama henüz çizilmemiş içerik: önbellek o içeriği görmedi.
+        if terminal.getUpdateRange() != nil { noteBufferChanged() }
+        linkScan.prepare(for: TerminalLinkScanCache.Key(
+            generation: bufferGeneration,
+            yDisp: terminal.buffer.yDisp,
+            cols: terminal.cols,
+            rows: terminal.rows,
+            isAlternateBuffer: terminal.isCurrentBufferAlternate
+        ))
+        let located = TerminalLinkLocator.hits(
+            rowCount: terminal.rows, row: cell.row, col: cell.col, cache: &linkScan
+        ) {
             TerminalLinkLocator.rowText(in: terminal, row: $0)
         }
         return hits + located.flatMap(pastedImageHits)

@@ -142,7 +142,8 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         // Aile ve boyut TEK NSFont'a birlikte çözülür — hangisi değişirse değişsin
         // font yeniden kurulur.
         if old.terminalFontFamily != new.terminalFontFamily
-            || old.terminalFontSize != new.terminalFontSize {
+            || old.terminalFontSize != new.terminalFontSize
+            || old.terminalFontLigatures != new.terminalFontLigatures {
             applyFont(new)
         }
         if old.terminalCursorStyle != new.terminalCursorStyle
@@ -185,9 +186,10 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     /// Karar 61: kullanıcının font boyutu ayarı arayüz ölçeğiyle ÇARPILIR —
     /// SwiftTerm SwiftUI token'larını kullanmadığı için ölçek ona ayrıca iner.
     private func applyFont(_ config: AppConfig) {
-        let font = LumiFonts.mono(
+        let font = LumiFonts.terminal(
             family: config.terminalFontFamily,
-            size: Theme.scaled(CGFloat(config.terminalFontSize))
+            size: Theme.scaled(CGFloat(config.terminalFontSize)),
+            ligatures: config.terminalFontLigatures
         )
         services.terminal.applyFont(font)
     }

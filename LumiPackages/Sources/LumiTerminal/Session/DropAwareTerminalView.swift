@@ -17,14 +17,22 @@ final class DropAwareTerminalView: TerminalView {
     /// kullanıcı fontu — bkz. `DropAwareTerminalView+GridOverride`.
     var gridOverrideState = GridOverrideState()
 
+    /// Karar 206: SwiftTerm imleci `caretView`'ı view ağacından çıkarıp ekleyerek
+    /// gizler/gösterir. Claude her karede `?25l … ?25h` yolladığı için bu, kare
+    /// başına bir çıkar-ekle ve onun tetiklediği SwiftUI layout işlemi demekti
+    /// (hosting view'ın ölçüleri geçersizleşiyor). Görünürlüğü zaten her
+    /// `updateDisplay` `terminal.cursorHidden`'a göre uzlaştırır
+    /// (`updateCursorPosition`); ara çağrı atlanır, kare içindeki gizle → göster
+    /// çifti hiçbir şey yapmaz. Metal çizicide imleci çizici boyar — orada
+    /// SwiftTerm'in kendi yolu korunur.
     override func showCursor(source: Terminal) {
         isCursorHidden = false
-        super.showCursor(source: source)
+        if isUsingMetalRenderer { super.showCursor(source: source) }
     }
 
     override func hideCursor(source: Terminal) {
         isCursorHidden = true
-        super.hideCursor(source: source)
+        if isUsingMetalRenderer { super.hideCursor(source: source) }
     }
 
     override init(frame: CGRect, font: NSFont?) {
@@ -169,6 +177,26 @@ final class DropAwareTerminalView: TerminalView {
     let linkUnderline = TerminalLinkUnderlineView()
     /// Hover durumu (`DropAwareTerminalView+Links`).
     var linkHover = TerminalLinkHoverState()
+    /// Karar 206: hover taramasının hücreden bağımsız önbelleği ve buffer'ın
+    /// içerik sayacı. Sayacı üç bağımsız işaret artırır, hiçbiri çağıranın
+    /// disiplinine kalmaz: besleme kapısı (`TerminalPresentation`), SwiftTerm'in
+    /// henüz çizilmemiş kirli satır aralığı (sorgu anında bakılır) ve o aralığın
+    /// çizime dönüşmesi (`setNeedsDisplay`).
+    var linkScan = TerminalLinkScanCache()
+    private(set) var bufferGeneration: UInt64 = 0
+
+    /// Buffer içeriği değişti (ya da değişmiş olabilir): ona bağlı önbellekler
+    /// bayatlar.
+    func noteBufferChanged() {
+        bufferGeneration &+= 1
+    }
+
+    /// SwiftTerm kirli satırları çizime böyle verir; kirli aralık bu noktada
+    /// sıfırlandığı için içerik değişimi sayaca burada işlenir.
+    override func setNeedsDisplay(_ invalidRect: NSRect) {
+        noteBufferChanged()
+        super.setNeedsDisplay(invalidRect)
+    }
 
     // MARK: - Arama (karar 144 — `DropAwareTerminalView+Search`)
 

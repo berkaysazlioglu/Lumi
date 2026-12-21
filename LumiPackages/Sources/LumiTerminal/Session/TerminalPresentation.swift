@@ -29,6 +29,7 @@ final class TerminalPresentation {
     /// SwiftTerm `feed` SENKRON parse eder — dönüş "tüketildi" demektir
     /// (design/00 Ek A §A.1-2 ack noktası).
     func feed(_ batch: Data) {
+        (view as? DropAwareTerminalView)?.noteBufferChanged()
         view.feed(byteArray: ArraySlice([UInt8](batch)))
     }
 
@@ -45,6 +46,7 @@ final class TerminalPresentation {
             hasOffscreenFeed = true
             if view.allowMouseReporting { view.selectNone() }
         }
+        (view as? DropAwareTerminalView)?.noteBufferChanged()
         view.getTerminal().feed(buffer: ArraySlice([UInt8](batch)))
     }
 

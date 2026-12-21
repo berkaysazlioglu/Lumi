@@ -57,6 +57,40 @@ struct TerminalLinkHit: Equatable {
     }
 }
 
+/// Hover taramasının hücreden BAĞIMSIZ kısmı (karar 206): satır metinleri ve
+/// hedef satırın kırılmış-yol adayları. İmleç bir satır boyunca gezerken
+/// yalnız sütun değişir; bunlar ise buffer değişene kadar aynıdır — eskiden
+/// her hücre değişiminde 20–40 satır baştan okunup kurallar baştan koşuyordu.
+///
+/// Sahibi (`DropAwareTerminalView`) her sorgudan önce `prepare(for:)` ile
+/// buffer'ın o anki kimliğini verir; kimlik değiştiyse önbellek boşalır.
+struct TerminalLinkScanCache {
+    /// Önbelleğin geçerli olduğu buffer durumu. `generation` her beslemede
+    /// artar; kaydırma, yeniden boyutlanma ve alt-buffer geçişi diğer
+    /// alanlardan görülür.
+    struct Key: Equatable {
+        let generation: UInt64
+        let yDisp: Int
+        let cols: Int
+        let rows: Int
+        let isAlternateBuffer: Bool
+    }
+
+    private(set) var key: Key?
+    fileprivate var rows: [Int: TerminalRowText?] = [:]
+    fileprivate var hardWrapped: [Int: [[TerminalRowSegment]]] = [:]
+
+    mutating func prepare(for key: Key) {
+        guard self.key != key else { return }
+        self.key = key
+        rows.removeAll(keepingCapacity: true)
+        hardWrapped.removeAll(keepingCapacity: true)
+    }
+
+    /// Test gözlemi: önbellekte tutulan satır sayısı.
+    var cachedRowCount: Int { rows.count }
+}
+
 /// Hücredeki link adaylarını bulur: satırları mantıksal satıra birleştirir,
 /// `TerminalLinkDetector`'ı koşar ve UTF-16 aralıklarını hücrelere geri eşler.
 /// Sıra "önce bunu dene" sırasıdır — hangisinin link olduğuna diskin cevabı
@@ -79,15 +113,32 @@ enum TerminalLinkLocator {
         col: Int,
         rowText read: (Int) -> TerminalRowText?
     ) -> [TerminalLinkHit] {
+        var cache = TerminalLinkScanCache()
+        return hits(rowCount: rowCount, row: target, col: col, cache: &cache, rowText: read)
+    }
+
+    /// `cache`: çağıranın sorgular arasında tuttuğu önbellek — aynı buffer
+    /// durumundaki sonraki sorgular satırları ve kırılmış-yol adaylarını
+    /// yeniden hesaplamaz. Sonuç önbellekli ve önbelleksiz yolda aynıdır.
+    static func hits(
+        rowCount: Int,
+        row target: Int,
+        col: Int,
+        cache: inout TerminalLinkScanCache,
+        rowText read: (Int) -> TerminalRowText?
+    ) -> [TerminalLinkHit] {
         // Satırlar birkaç kez sorulur; SwiftTerm okuması bir kez yapılsın.
-        var memo: [Int: TerminalRowText?] = [:]
         func rowText(_ row: Int) -> TerminalRowText? {
-            if let cached = memo[row] { return cached }
+            if let cached = cache.rows[row] { return cached }
             let line = read(row)
-            memo[row] = line
+            cache.rows[row] = line
             return line
         }
         guard let targetRow = rowText(target) else { return [] }
+        // Boş hücre hiçbir adayın içinde olamaz (her aday satırı hedef hücrenin
+        // boş olmamasını ister): komşu satırlar okunmadan çıkılır.
+        guard let unit = targetRow.cells.firstIndex(where: { $0.col <= col && col < $0.col + $0.width }),
+              !isBlank((targetRow.text as NSString).character(at: unit)) else { return [] }
         let (first, last) = joinedBounds(of: target, rowCount: rowCount, rowText: rowText)
         let softWrapped = (first ... last).compactMap { row -> TerminalRowSegment? in
             guard let line = rowText(row) else { return nil }
@@ -97,10 +148,19 @@ enum TerminalLinkLocator {
         }
         // Kırılmış yol birleşimi tahmindir: URL diske sorulmadan link sayıldığı
         // için oradan çıkan URL adayı alınmaz (`…/pull/82` + alttaki `README.md`).
-        let hardWrapped = TerminalHardWrappedPaths.candidates(target: target, rowCount: rowCount, rowText: rowText)
+        let hardWrappedLines: [[TerminalRowSegment]]
+        if let cached = cache.hardWrapped[target] {
+            hardWrappedLines = cached
+        } else {
+            hardWrappedLines = TerminalHardWrappedPaths.candidates(target: target, rowCount: rowCount, rowText: rowText)
+            cache.hardWrapped[target] = hardWrappedLines
+        }
+        let hardWrapped = hardWrappedLines
             .flatMap { hitsInLine($0, target: target, col: col, rowText: rowText) }
             .filter(\.requiresExistence)
-        let plain = [softWrapped, [TerminalRowSegment(row: target, range: 0 ..< targetRow.text.utf16.count)]]
+        // Sarılmamış satırda birleşik satır ile tek satır aynıdır: bir kez taranır.
+        let single = [TerminalRowSegment(row: target, range: 0 ..< targetRow.text.utf16.count)]
+        let plain = (softWrapped == single ? [single] : [softWrapped, single])
             .flatMap { hitsInLine($0, target: target, col: col, rowText: rowText) }
         var seen: [[TerminalLinkSpan]] = []
         return (hardWrapped + plain)

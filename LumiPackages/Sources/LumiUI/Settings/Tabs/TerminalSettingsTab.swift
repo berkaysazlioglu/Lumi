@@ -22,6 +22,16 @@ struct TerminalSettingsTab: SettingsTabContent {
                 LumiField(title: "Font Size", hint: AppConfig.terminalFontSizeHint) {
                     fontSizeStepper
                 }
+                // Karar 206
+                SettingsToggleField(
+                    "Font Ligatures",
+                    hint: "Draw sequences like -> and != as joined glyphs when the font has them. "
+                        + "Off draws terminals noticeably faster.",
+                    isOn: Binding(
+                        get: { current.terminalFontLigatures },
+                        set: { shell.settings.setTerminalFontLigatures($0) }
+                    )
+                )
                 LumiField(title: "Cursor Shape", hint: "Caret shape in every terminal") {
                     LumiSegmented(
                         options: TerminalCursorShape.allCases.map { .init(value: $0, label: $0.displayLabel) },

@@ -1,13 +1,18 @@
+import AppKit
 import SwiftUI
 
 /// Dikkat vurgusunun "nefesi" (karar 77 eki): sarı başlık ve kenarlık hiç
 /// sönmez — opaklık `floor`'a kadar açılır, sonra tekrar yoğunlaşır.
 ///
-/// Faz duvar saatinden türer ki aynı anda dikkat isteyen bütün kartlar ve
+/// Faz ortak bir saatten türer ki aynı anda dikkat isteyen bütün kartlar ve
 /// Projects satırları birlikte nefes alsın (dağınık yanıp sönme göz yorar).
-/// `repeatForever` durdurulunca yapışkan kaldığı için
-/// süre tabanlı `TimelineView` kullanılır; kapalıyken içerik düz çizilir.
-/// "Reduce motion" açıksa vurgu sabit kalır.
+///
+/// Nefes Core Animation'dadır (karar 206): opaklık animasyonu render
+/// sunucusunda koşar, kare başına SwiftUI güncellemesi yoktur. Eski 30 fps'lik
+/// `TimelineView`, tek bir kart dikkat isterken bile bütün pencereyi saniyede
+/// ~30 kez layout'tan geçiriyordu (hosting view her karede `needsLayout` olur).
+/// SwiftUI `repeatForever` de aynı döngüyü sürer ve durdurulunca yapışkan
+/// kalır. Kapalıyken ve "Reduce motion" açıkken içerik düz çizilir.
 enum AttentionPulse {
     /// Bir tam nefes (yoğun → açık → yoğun).
     static let period: TimeInterval = 2 * Theme.Motion.pulse
@@ -18,8 +23,10 @@ enum AttentionPulse {
     /// sarı hale düşer (aktif kartın sabit halesinden nabızla ayrışır).
     static let glowOpacity = 0.6
     static var glowRadius: CGFloat { Theme.scaled(8) }
-    /// Kart başına kare maliyeti düşük kalsın; nefes için 30 fps yeter.
+    /// Süre tabanlı kısa vurguların (`NewViewHighlight`, 4 sn) kare aralığı.
     static let frameInterval: TimeInterval = 1.0 / 30
+    /// Halenin çerçeve dışına taşma payı (gölge yarıçapının iki katı).
+    static var glowBleed: CGFloat { glowRadius * 2 }
 
     /// `t` anındaki opaklık: 1 → `floor` → 1, kosinüs eğrisiyle.
     static func opacity(at time: TimeInterval) -> Double {
@@ -29,24 +36,149 @@ enum AttentionPulse {
     }
 }
 
-private struct AttentionPulseModifier: ViewModifier {
+/// Yerleşimi özgün içerik belirler (gizli çizilir); aynı içerik aynı çerçevede,
+/// opaklığı Core Animation'la nefes alan bir katmanda çizilir. Böylece metnin
+/// kırpılması, hizası ve kapsayıcının tıklama alanı SwiftUI'da olduğu gibi
+/// kalır — katman olaylara kördür.
+private struct AttentionPulseView<Content: View>: View {
     let isOn: Bool
+    let bleed: CGFloat
+    let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func body(content: Content) -> some View {
+    var body: some View {
         if isOn && !reduceMotion {
-            TimelineView(.animation(minimumInterval: AttentionPulse.frameInterval)) { timeline in
-                content.opacity(AttentionPulse.opacity(at: timeline.date.timeIntervalSinceReferenceDate))
-            }
+            content
+                .hidden()
+                .overlay {
+                    AttentionPulseHost(content: content.padding(bleed))
+                        .padding(-bleed)
+                        .allowsHitTesting(false)
+                }
         } else {
             content
         }
     }
 }
 
+/// İç hosting view dış SwiftUI ağacının ortamını devralmaz; yazı kırpma, satır
+/// sınırı, renk şeması gibi değerler elle aktarılır.
+private struct AttentionPulseRoot<Content: View>: View {
+    let content: Content
+    let environment: EnvironmentValues
+
+    var body: some View {
+        content.environment(\.self, environment)
+    }
+}
+
+private struct AttentionPulseHost<Content: View>: NSViewRepresentable {
+    let content: Content
+
+    final class Coordinator {
+        var hosting: NSHostingView<AttentionPulseRoot<Content>>?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> AttentionPulseNSView {
+        let view = AttentionPulseNSView()
+        let hosting = NSHostingView(rootView: AttentionPulseRoot(content: content, environment: context.environment))
+        // İç view kendi ölçüsünü dayatmaz ve başlık çubuğu güvenli alanını
+        // uygulamaz: çerçevesi dıştaki SwiftUI yerleşiminindir.
+        hosting.sizingOptions = []
+        hosting.safeAreaRegions = []
+        view.embed(hosting)
+        context.coordinator.hosting = hosting
+        return view
+    }
+
+    func updateNSView(_ view: AttentionPulseNSView, context: Context) {
+        context.coordinator.hosting?.rootView = AttentionPulseRoot(content: content, environment: context.environment)
+    }
+
+    /// Çerçeve hep önerilen boyuttur (üstteki `overlay` özgün içeriğin ölçüsünü
+    /// önerir) — Auto Layout ölçümü yapılmaz.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AttentionPulseNSView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}
+
+/// İçeriği taşıyan katmanın opaklığı nefes alır.
+final class AttentionPulseNSView: NSView {
+    static let animationKey = "lumi.attention.pulse"
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Vurgu tıklamaları yutmaz — altındaki kart / satır tıklanır.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func embed(_ view: NSView) {
+        view.frame = bounds
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+    }
+
+    /// Katman pencereden ayrılıp geri gelince (lazy liste, sekme geçişi)
+    /// animasyon düşmüş olabilir; yeniden takılır.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateAnimation()
+    }
+
+    /// Nefes şu an koşuyor mu (test ve teşhis).
+    var isPulsing: Bool { layer?.animation(forKey: Self.animationKey) != nil }
+
+    private func updateAnimation() {
+        guard let layer else { return }
+        if window == nil {
+            layer.removeAnimation(forKey: Self.animationKey)
+        } else if !isPulsing {
+            layer.add(AttentionPulse.makeAnimation(now: layer.convertTime(CACurrentMediaTime(), from: nil)), forKey: Self.animationKey)
+        }
+    }
+}
+
+extension AttentionPulse {
+    /// Bir nefesin opaklık örnekleri (kosinüs eğrisi doğrusal parçalarla).
+    static let keyframeCount = 24
+    static var keyframes: [Double] {
+        (0...keyframeCount).map { opacity(at: period * Double($0) / Double(keyframeCount)) }
+    }
+
+    /// `now` anını içeren nefesin başlangıcı: bütün katmanlar aynı periyot
+    /// sınırından başlatılır, dolayısıyla ne zaman eklenirlerse eklensinler
+    /// aynı fazdadırlar.
+    static func cycleStart(at now: CFTimeInterval) -> CFTimeInterval {
+        (now / period).rounded(.down) * period
+    }
+
+    static func makeAnimation(now: CFTimeInterval) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: "opacity")
+        animation.values = keyframes
+        animation.calculationMode = .linear
+        animation.duration = period
+        animation.repeatCount = .infinity
+        animation.isRemovedOnCompletion = false
+        // 0, Core Animation'da "şimdi" demektir; periyot sınırı 0'a denk gelirse
+        // bir önceki sınır alınır (faz aynıdır).
+        let start = cycleStart(at: now)
+        animation.beginTime = start > 0 ? start : start - period
+        return animation
+    }
+}
+
 extension View {
-    /// `isOn` iken görünümü dikkat nabzıyla nefes aldırır.
-    func attentionPulse(_ isOn: Bool) -> some View {
-        modifier(AttentionPulseModifier(isOn: isOn))
+    /// `isOn` iken görünümü dikkat nabzıyla nefes aldırır. `bleed`: içeriğin
+    /// çerçevesinin dışına taşan çizim payı (hale) — katman o kadar geniş
+    /// tutulur ki gölge kesilmesin.
+    func attentionPulse(_ isOn: Bool, bleed: CGFloat = 0) -> some View {
+        AttentionPulseView(isOn: isOn, bleed: bleed, content: self)
     }
 }

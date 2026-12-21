@@ -54,6 +54,32 @@ public enum LumiFonts {
         return mono(size: size, weight: weight)
     }
 
+    /// Terminalin fontu (karar 206): `mono(family:size:)` + ligatür tercihi.
+    public static func terminal(family: String, size: CGFloat, ligatures: Bool) -> NSFont {
+        let font = mono(family: family, size: size)
+        return ligatures ? font : withoutLigatures(font)
+    }
+
+    /// Kapatılan OpenType özellikleri: bağlamsal alternatifler (`calt` — kod
+    /// ligatürleri bununla gelir) ve ligatür aileleri.
+    static let ligatureFeatureTags = ["calt", "liga", "clig", "dlig"]
+
+    /// Fontun ligatürleri kapalı kopyası (karar 206). Ölçüler değişmez
+    /// (monospace); yalnız `->`, `!=`, `=>` gibi diziler ayrı gliflerle çizilir.
+    /// Kazanç: CoreText her satırda bağlamsal ikame tablolarını (JetBrains
+    /// Mono'da yüzün üstünde kural) gezmez — tam ekran çizim 19,6 → 10,5 ms.
+    /// SwiftTerm'in bu fonttan türettiği kalın / italik yüzler ayarı korur.
+    public static func withoutLigatures(_ font: NSFont) -> NSFont {
+        let settings = ligatureFeatureTags.map { tag -> [String: Any] in
+            [kCTFontOpenTypeFeatureTag as String: tag, kCTFontOpenTypeFeatureValue as String: 0]
+        }
+        let descriptor = CTFontDescriptorCreateCopyWithAttributes(
+            font.fontDescriptor as CTFontDescriptor,
+            [kCTFontFeatureSettingsAttribute as String: settings] as CFDictionary
+        )
+        return CTFontCreateWithFontDescriptor(descriptor, font.pointSize, nil) as NSFont
+    }
+
     /// NSFontManager'ın 0–15 ağırlık ölçeğinde "normal" (regular) değeri.
     private static let fontManagerNormalWeight = 5
 

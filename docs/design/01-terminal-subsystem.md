@@ -197,6 +197,13 @@ Store tarafındaki tek intent kümesi (Faz 4.9): `TerminalListStore.setTerminalS
 - **`MainDeliveryScheduler`.** Bir oturumun BÜTÜN io → main sıçramaları (batch, durum, başlık, kitty kaydı, exit, hook kimliği) tek şeritten geçer; şerit FIFO'dur. `hopToMain`'in "main queue FIFO" güvencesi oturum başına aynen sürer; terminaller arası sıra garanti edilmez. Dilim bütçesi 8 ms, görünür şerit önce, gizli şerit en çok 250 ms bekler. Akış kontrolünün ack noktası değişmez (`deliver` → `noteConsumed`).
 - **`KittyImageTransmissionRewriter`.** `processOutput`'ta, coalescer'dan ÖNCE: PNG dosya aktarımı hücre kutusuna indirilmiş ham RGBA aktarımına çevrilir. `FlowController.noteProduced` emülatöre TESLİM edilecek bayt sayısını alır (dönüştürücü uzunluğu değiştirir, yarım diziyi bekletir); `prepareForExit` bekleyeni boşaltır. OSC / kitty dosya / program-status ayrıştırıcıları özgün baytları görür.
 
+### 3.7 Çizim maliyetini düşüren kurallar (karar 206)
+
+- **Font.** Terminal fontu `LumiFonts.terminal(family:size:ligatures:)` ile kurulur; `terminalFontLigatures` kapalıyken (varsayılan) OpenType `calt` / `liga` / `clig` / `dlig` kapatılır. SwiftTerm'in CoreGraphics yolu görünen her satır için `CTLine` kurar (önbelleği yalnız 8 karaktere kadar olan parçaları tutar); maliyeti belirleyen şekillendirmedir.
+- **İmleç.** `showCursor` / `hideCursor` view ağacına dokunmaz; `caretView`'ın varlığını `updateDisplay` uzlaştırır. Akıştaki her `?25l … ?25h` çifti için view çıkar-ekle yapılmaz.
+- **Link hover.** `TerminalLinkScanCache` (view başına) satır metinlerini ve kırılmış-yol adaylarını buffer durumu başına bir kez hesaplar. Anahtar: içerik sayacı (`bufferGeneration`) + `yDisp` + ızgara + alt-buffer. Sayaç besleme kapısında, sorgu anında kirli satır aralığı görülünce ve `setNeedsDisplay`'de artar.
+- **Metal.** SwiftTerm 1.20'nin Metal çizicisi kullanılmaz (ölçüm: ana thread'de CoreGraphics'ten yavaş).
+
 ## 4. Yazma yolu
 
 PTY'ye giden **tüm** byte'lar tek metodda toplanır, sonra tek serial queue'dan akar:
