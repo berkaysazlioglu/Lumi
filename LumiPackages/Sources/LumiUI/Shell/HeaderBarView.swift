@@ -34,8 +34,6 @@ struct HeaderBarView: View {
             region(.leading)
                 .frame(width: leadingWidth, alignment: .leading)
             centerRegion
-                .padding(.horizontal, TopBarMetrics.regionGap)
-                .frame(maxWidth: .infinity, alignment: .trailing)
             region(.trailing)
                 .frame(width: trailingWidth, alignment: .trailing)
         }
@@ -67,21 +65,14 @@ struct HeaderBarView: View {
     }
 
     /// Üretim bölgesi sığdığı ilk yoğunluk kademesinde çizilir
-    /// (`ToolbarDensity`): metin kırpılmaz, bölge sol parçanın üstüne taşmaz.
-    /// Sol dolgu, sol panel gizliyken (sol parça doğal genişlikte) de iki
-    /// grup arasında en az `regionGap` kalmasını ve ölçümün onu saymasını
-    /// sağlar.
+    /// (`ToolbarDensityFitter`): metin kırpılmaz, bölge sol parçanın üstüne
+    /// taşmaz. Yatay dolgu, sol panel gizliyken (sol parça doğal genişlikte)
+    /// de iki grup arasında en az `regionGap` kalmasını ve ölçümün onu
+    /// saymasını sağlar.
     private var centerRegion: some View {
-        ViewThatFits(in: .horizontal) {
-            centerRegion(.regular)
-            centerRegion(.compact)
-            centerRegion(.minimal)
+        ToolbarDensityFitter(horizontalInset: TopBarMetrics.regionGap) { density in
+            region(.center, density: density)
         }
-    }
-
-    private func centerRegion(_ density: ToolbarDensity) -> some View {
-        region(.center, density: density)
-            .environment(\.toolbarDensity, density)
     }
 
     private func region(_ region: ToolbarRegion, density: ToolbarDensity = .regular) -> some View {

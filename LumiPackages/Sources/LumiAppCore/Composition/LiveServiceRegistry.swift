@@ -33,7 +33,6 @@ final class LiveServiceRegistry: ServiceRegistry {
     let codexAccounts: any CodexAccountServicing
     let claudeMods: any ClaudeModServicing
     let git: any GitServicing
-    let plastic: any PlasticServicing
     let commitMessages: any CommitMessageGenerating
     let quickCommandGenerator: any QuickCommandGenerating
     let quickCommandScripts: any QuickCommandScriptWriting
@@ -92,7 +91,6 @@ final class LiveServiceRegistry: ServiceRegistry {
         workspaces = WorkspaceService()
         worktrees = WorktreeDiscoveryService()
         git = GitService()
-        plastic = PlasticService()
         // Karar 190: hesap servisi önce kurulur — Lumi'nin kendi `claude -p`
         // çağrıları seçili hesabın config dizininde koşar.
         let claudeAccountService = ClaudeAccountService(config: configService, paths: paths)

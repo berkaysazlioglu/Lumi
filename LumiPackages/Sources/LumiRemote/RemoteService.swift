@@ -512,7 +512,7 @@ public final class RemoteService: RemoteServicing {
 
     /// Favorites tree (karar 48–51 parite): favorited projeler → checkout'lar
     /// (original + yönetilen workspace'ler) → checkout path'ine göre gruplandırılmış ajan id'leri.
-    /// v1: original checkout'un gerçek branch'i atlanır (nil) — git/plastic store'larını
+    /// v1: original checkout'un gerçek branch'i atlanır (nil) — git store'unu
     /// RemoteService'e çekmemek için; workspace checkout'ları kendi branch'lerini taşır.
     /// Ajanlar en yeni aktiviteye göre azalan sırada sıralanır.
     private func sendProjects() async {

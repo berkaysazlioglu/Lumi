@@ -38,7 +38,6 @@ public extension ShellContext {
                 scripts: PreviewQuickCommandScripts(), launcher: PreviewQuickCommandLauncher(), toasts: shared.toasts),
             favoriteFiles: FavoriteFileStore(config: config, toasts: shared.toasts),
             git: GitStore(git: git, toasts: shared.toasts),
-            plastic: PlasticStore(service: PreviewPlasticService(), toasts: shared.toasts),
             commitAssistant: CommitMessageAssistant(generator: PreviewCommitMessageGenerator(), toasts: shared.toasts),
             agentHistory: AgentHistoryStore(
                 service: PreviewAgentHistoryService(), transfer: PreviewAgentSessionTransfer(), toasts: shared.toasts
@@ -363,17 +362,6 @@ private actor PreviewRepoService: RepoServicing {
     nonisolated func events() -> AsyncStream<RepoEvent> { AsyncStream { _ in } }
 }
 
-private struct PreviewPlasticService: PlasticServicing {
-    func checkin(workspacePath: String, message: String, files: [String]) async throws {}
-    func undo(workspacePath: String, files: [String]) async throws {}
-    func undoUnchanged(workspacePath: String) async throws {}
-    func isCLIAvailable() async -> Bool { false }
-    func workspaceInfo(workspacePath: String) async -> PlasticWorkspaceInfo? { nil }
-    func status(workspacePath: String) async -> [PlasticFileChange] { [] }
-    func recentChangesets(workspacePath: String, limit: Int) async -> [PlasticChangeset] { [] }
-    func workingTreeDiffText(workspacePath: String, changesetID: Int, changes: [PlasticFileChange]) async -> String { "" }
-}
-
 private struct PreviewQuickCommandLauncher: QuickCommandBackgroundLaunching {
     func launch(scriptPath: String, workingDirectory: String, logPath: String) async throws {}
 }
@@ -399,7 +387,7 @@ private struct PreviewGitService: GitServicing {
     func remoteURL(repoPath: String) async -> String? { "git@github.com:lumi/lumi.git" }
     func isGitHubCLIAvailable() async -> Bool { true }
     func branchSummary(repoPath: String) async -> GitBranchSummary? { GitBranchSummary(upstream: "origin/main", ahead: 2, insertions: 4612, deletions: 691) }
-    func status(repoPath: String) async -> [GitFileChange] { [] }
+    func status(repoPath: String) async -> [GitFileChange]? { [] }
     func commitFiles(repoPath: String, sha: String) async -> [CommitFile] { [] }
 
     func imagePreview(repoPath: String, file: String, sha: String?) async -> ImagePreview {

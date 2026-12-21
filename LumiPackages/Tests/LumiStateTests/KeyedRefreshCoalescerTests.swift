@@ -117,6 +117,65 @@ final class KeyedRefreshCoalescerTests: XCTestCase {
         XCTAssertEqual(coalescer?.isInFlight("b"), false)
     }
 
+    // MARK: - Alt sınır (karar 199)
+
+    private actor SleepLog {
+        private(set) var durations: [Duration] = []
+        func note(_ duration: Duration) { durations.append(duration) }
+    }
+
+    /// İlk istek hemen koşar; aralık dolmadan gelenler bekleyip TEK koşuya
+    /// çöker. `expedite` beklemeyi keser (sağ panel görünür oldu).
+    func testMinimumIntervalDefersFollowUpUntilExpedited() async {
+        let gate = Gate()
+        let log = SleepLog()
+        let coalescer = KeyedRefreshCoalescer(
+            minimumInterval: { _ in .seconds(5) },
+            sleep: { duration in
+                await log.note(duration)
+                try await Task.sleep(for: .seconds(600))
+            }
+        ) { key in gate.runs.append(key) }
+
+        coalescer.request("repo")
+        await waitUntil { gate.runs.count == 1 && !coalescer.isInFlight("repo") }
+        let sleptBeforeFirstRun = await log.durations
+        XCTAssertTrue(sleptBeforeFirstRun.isEmpty, "ilk koşu beklemez")
+
+        coalescer.request("repo")
+        coalescer.request("repo")
+        await waitUntilAsync { await log.durations.count == 1 }
+        XCTAssertEqual(gate.runs.count, 1, "aralık dolmadan ikinci koşu başlamaz")
+        XCTAssertTrue(coalescer.isInFlight("repo"))
+        let waited = await log.durations[0]
+        XCTAssertTrue(waited > .seconds(4) && waited <= .seconds(5), "kalan süre kadar beklenir")
+
+        coalescer.expedite("repo")
+        await waitUntil { gate.runs.count == 2 && !coalescer.isInFlight("repo") }
+        XCTAssertEqual(gate.runs, ["repo", "repo"], "bekleme sırasındaki istekler tek koşuya çöker")
+    }
+
+    func testZeroIntervalNeverSleeps() async {
+        let gate = Gate()
+        let log = SleepLog()
+        let coalescer = KeyedRefreshCoalescer(sleep: { await log.note($0) }) { key in gate.runs.append(key) }
+
+        coalescer.request("repo")
+        await waitUntil { gate.runs.count == 1 && !coalescer.isInFlight("repo") }
+        coalescer.request("repo")
+        await waitUntil { gate.runs.count == 2 }
+
+        let slept = await log.durations
+        XCTAssertTrue(slept.isEmpty)
+    }
+
+    private func waitUntilAsync(_ condition: @escaping () async -> Bool) async {
+        for _ in 0..<200 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
     func testIsInFlightIsFalseBeforeAnyRequest() {
         let coalescer = KeyedRefreshCoalescer { _ in }
         XCTAssertFalse(coalescer.isInFlight("repo"))

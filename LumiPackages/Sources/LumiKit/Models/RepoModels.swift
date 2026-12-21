@@ -29,22 +29,22 @@ public enum RepoSource: Sendable, Equatable, Hashable {
 
 public enum RepoEvent: Sendable, Equatable {
     case reposChanged
+    /// Çalışma ağacında dosya/dizin değişti: dosya ağacı + git durumu tazelenir.
     case fileTreeChanged(repoPath: String)
+    /// `.git` içinde depo durumu değişti (commit, checkout, fetch, stage):
+    /// dal + durum + geçmiş tazelenir, dosya ağacı taranmaz (karar 199).
+    case gitStateChanged(repoPath: String)
 }
 
 public struct ProjectCapabilities: Sendable, Equatable {
     public let isGitRepo: Bool
     public let isUnityProject: Bool
-    /// Kökte `.plastic/` dizini var (karar 46). Git ile birlikte doğru
-    /// olabilir; Source Control sekmesi o durumda Git'i gösterir.
-    public let isPlasticWorkspace: Bool
 
-    public init(isGitRepo: Bool = false, isUnityProject: Bool = false, isPlasticWorkspace: Bool = false) {
+    public init(isGitRepo: Bool = false, isUnityProject: Bool = false) {
         self.isGitRepo = isGitRepo
         self.isUnityProject = isUnityProject
-        self.isPlasticWorkspace = isPlasticWorkspace
     }
 
-    /// Source Control sekmesinin kapısı: en az bir VCS tanındı.
-    public var hasSourceControl: Bool { isGitRepo || isPlasticWorkspace }
+    /// Source Control sekmesinin kapısı (karar 201: yalnız Git).
+    public var hasSourceControl: Bool { isGitRepo }
 }

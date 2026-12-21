@@ -74,13 +74,65 @@ final class RepoFeatureAssemblyGitGateTests: XCTestCase {
         XCTAssertEqual(remote, 1, "remote yapılandırmadır; her tik'te yeniden sorulmaz")
     }
 
+    /// Karar 199: depo olayı (commit, checkout) dosya ağacını taramaz; çalışma
+    /// ağacı olayı (dosya yazımı) dal ve geçmişi yeniden okumaz.
+    func testRefreshScopeFollowsEventKind() async {
+        await git.setRemoteURL("git@github.com:lumi/lumi.git")
+        let assembly = await makeAssembly(isGitRepo: true, sleep: { _ in })
+        shared.navigation.openTab(repoPath)
+        await waitUntil("aktivasyon git panelini yüklemedi") {
+            assembly.gitStore.remoteURLs[self.repoPath] != nil
+        }
+        let treesAfterActivation = await registry.fakeRepo.fileTreeCalls.count
+        let historiesAfterActivation = await git.historyCalls.count
+
+        registry.fakeRepo.emit(.gitStateChanged(repoPath: repoPath))
+        await waitForCondition("depo olayı geçmişi tazelemedi") {
+            await self.git.historyCalls.count > historiesAfterActivation
+        }
+        let treesAfterGitEvent = await registry.fakeRepo.fileTreeCalls.count
+        XCTAssertEqual(treesAfterGitEvent, treesAfterActivation, "depo olayı dosya ağacını taramamalı")
+
+        let historiesAfterGitEvent = await git.historyCalls.count
+        let branchesAfterGitEvent = await git.branchesCallCount
+        let statusAfterGitEvent = await git.statusCallCount
+        registry.fakeRepo.emit(.fileTreeChanged(repoPath: repoPath))
+        await waitForFileTreeLoads(atLeast: treesAfterActivation + 1)
+        await waitForCondition("dosya yazımı git durumunu tazelemedi") {
+            await self.git.statusCallCount > statusAfterGitEvent
+        }
+        let histories = await git.historyCalls.count
+        let branches = await git.branchesCallCount
+        XCTAssertEqual(histories, historiesAfterGitEvent, "dosya yazımı geçmişi yeniden okumamalı")
+        XCTAssertEqual(branches, branchesAfterGitEvent, "dosya yazımı dal listesini yeniden okumamalı")
+    }
+
+    /// `git init` yalnız `.git`'e yazar: git olarak tanınmayan dizinde depo
+    /// olayı yetenek bilgisini tazelemek için taramayı da koşturur.
+    func testGitEventInUnrecognizedDirectoryRescansCapabilities() async {
+        let assembly = await makeAssembly(isGitRepo: false, sleep: { _ in })
+        shared.navigation.openTab(repoPath)
+        await waitForFileTreeLoads(atLeast: 1)
+        XCTAssertNil(assembly.gitStore.branches[repoPath])
+
+        await registry.fakeRepo.setCapabilities(ProjectCapabilities(isGitRepo: true), for: repoPath)
+        registry.fakeRepo.emit(.gitStateChanged(repoPath: repoPath))
+
+        await waitForFileTreeLoads(atLeast: 2)
+        await waitForCondition("yeni depo git panelini yüklemedi") { await self.git.branchesCallCount > 0 }
+    }
+
     // MARK: - Yardımcılar
 
-    private func makeAssembly(isGitRepo: Bool) async -> RepoFeatureAssembly {
+    private func makeAssembly(
+        isGitRepo: Bool,
+        sleep: (@Sendable (Duration) async throws -> Void)? = nil
+    ) async -> RepoFeatureAssembly {
         await registry.fakeRepo.setCapabilities(
             ProjectCapabilities(isGitRepo: isGitRepo), for: repoPath
         )
         let assembly = RepoFeatureAssembly()
+        if let sleep { assembly.toolsTargetSleep = sleep }
         assembly.build(services: registry, shared: shared)
         await assembly.start()
         return assembly

@@ -63,6 +63,29 @@ final class UnifiedDiffParserTests: XCTestCase {
         XCTAssertTrue(diff.hunks.isEmpty)
     }
 
+    /// Karar 202: binary işareti yalnız başlıkta aranır — içeriğinde bu
+    /// sözcükler geçen metin dosyası binary sayılıyordu.
+    func testBinaryMarkerInsideTextContentIsNotBinary() {
+        let raw = """
+        diff --git a/Parser.swift b/Parser.swift
+        index 111..222 100644
+        --- a/Parser.swift
+        +++ b/Parser.swift
+        @@ -1,2 +1,2 @@
+        -if raw.contains("Binary files ") { return }
+        +if header.contains("GIT binary patch") { return }
+         unchanged
+        """
+        let diff = UnifiedDiffParser.parse(raw, filePath: "Parser.swift")
+        XCTAssertFalse(diff.isBinary)
+        XCTAssertEqual(diff.hunks.first?.lines.count, 3)
+    }
+
+    func testBinaryPatchHeaderIsStillBinary() {
+        let raw = "diff --git a/i.png b/i.png\nindex 1..2 100644\nGIT binary patch\nliteral 12\n"
+        XCTAssertTrue(UnifiedDiffParser.parse(raw, filePath: "i.png").isBinary)
+    }
+
     func testNoNewlineMarkerSkipped() {
         let raw = """
         @@ -1 +1 @@

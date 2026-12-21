@@ -23,6 +23,22 @@ final class ExplorerContentSearcherTests: XCTestCase {
         try? FileManager.default.removeItem(at: outside)
     }
 
+    /// Karar 202: yol tavanı include süzgecinden SONRA uygulanır — büyük repoda
+    /// `*.swift` yalnız ağacın ilk 10 bin yoluna bakıyordu.
+    func testPathCapAppliesAfterIncludeFilter() async throws {
+        let root = try makeRoot(); defer { try? FileManager.default.removeItem(at: root) }
+        try put("needle", root.appendingPathComponent("late.swift"))
+        let noise = (0 ..< ExplorerContentSearcher.maxPaths + 50).map { "noise/\($0).txt" }
+
+        let result = try await ExplorerContentSearcher.search(
+            repoPath: root.path, paths: noise + ["late.swift"],
+            query: ExplorerContentQuery(text: "needle", includePatterns: "*.swift")
+        )
+
+        XCTAssertEqual(result.matches.map(\.path), ["late.swift"])
+        XCTAssertFalse(result.isLimited, "süzgeçten geçen tek yol tavanı aşmaz")
+    }
+
     func testCapsAtFiveHundredResults() async throws {
         let root = try makeRoot(); defer { try? FileManager.default.removeItem(at: root) }
         try put(String(repeating: "hit\n", count: 600), root.appendingPathComponent("many.txt"))

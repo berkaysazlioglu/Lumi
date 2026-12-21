@@ -46,9 +46,7 @@ public final class ShellContext {
     /// bağlamlarında nil — sunucu seçenekleri o zaman görünmez.
     public let sessionShare: SessionShareStore?
     public let git: GitStore
-    /// Plastic SCM panel store'u (karar 46).
-    public let plastic: PlasticStore
-    /// Commit mesajı üretimi (karar 47) — Git ve Plastic composer'ları paylaşır.
+    /// Commit mesajı üretimi (karar 47).
     public let commitAssistant: CommitMessageAssistant
     public let fileViewer: FileViewerStore
     public let settings: SettingsStore
@@ -107,7 +105,6 @@ public final class ShellContext {
         quickCommands: QuickCommandStore,
         favoriteFiles: FavoriteFileStore,
         git: GitStore,
-        plastic: PlasticStore,
         commitAssistant: CommitMessageAssistant,
         agentHistory: AgentHistoryStore,
         sessionShare: SessionShareStore? = nil,
@@ -146,7 +143,6 @@ public final class ShellContext {
         self.quickCommands = quickCommands
         self.favoriteFiles = favoriteFiles
         self.git = git
-        self.plastic = plastic
         self.commitAssistant = commitAssistant
         self.agentHistory = agentHistory
         self.sessionShare = sessionShare

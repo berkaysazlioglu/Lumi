@@ -32,7 +32,13 @@ struct ExplorerFileEditor {
             try FileManager.default.createDirectory(atPath: resolve(path), withIntermediateDirectories: false)
         case .move(let source, let destination):
             let from = try resolve(source)
-            let to = try resolve(destination)
+            // Hedefin SON bileşeni yazıldığı gibi kalır (karar 202): `resolve`
+            // büyük-küçük harfe duyarsız diskte var olan adı döndürür —
+            // `a.txt → A.txt` kaynağın kendisine çözülüp sessizce hiçbir şey
+            // yapmıyordu. Doğrulama aynıdır; yalnız yaprak adı korunur.
+            let resolved = try resolve(destination)
+            let typedName = (destination as NSString).lastPathComponent
+            let to = ((resolved as NSString).deletingLastPathComponent as NSString).appendingPathComponent(typedName)
             try FileManager.default.moveItem(atPath: from, toPath: to)
         }
     }

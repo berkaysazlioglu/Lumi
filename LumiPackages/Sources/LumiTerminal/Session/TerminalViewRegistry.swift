@@ -19,6 +19,8 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         /// (refactor 4.5): layout geçişi başına tam çizim, resize/animasyonda
         /// N terminal × frame maliyeti doğuruyordu.
         let onVisibilityChange: (Bool) -> Void
+        /// Karar 200: bağlı view ekranda mı (pencere örtülü / kaydırma dışı).
+        let onOnscreenChange: (Bool) -> Void
     }
 
     private var entries: [TerminalID: Entry] = [:]
@@ -38,9 +40,10 @@ public final class TerminalViewRegistry: TerminalViewProviding {
     func register(
         view: NSView,
         for id: TerminalID,
-        onVisibilityChange: @escaping (Bool) -> Void
+        onVisibilityChange: @escaping (Bool) -> Void,
+        onOnscreenChange: @escaping (Bool) -> Void = { _ in }
     ) {
-        entries[id] = Entry(view: view, onVisibilityChange: onVisibilityChange)
+        entries[id] = Entry(view: view, onVisibilityChange: onVisibilityChange, onOnscreenChange: onOnscreenChange)
         (view as? DropAwareTerminalView)?.onSearchResultsChanged = { [weak self] summary in
             self?.onSearchResultsChanged?(id, summary)
         }
@@ -78,6 +81,10 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         if window.firstResponder === view || window.makeFirstResponder(view) {
             pendingKeyboardFocusID = nil
         }
+    }
+
+    public func setOnscreen(_ isOnscreen: Bool, for id: TerminalID) {
+        entries[id]?.onOnscreenChange(isOnscreen)
     }
 
     /// Kayıtlı canlı view (karar 144 araması).
@@ -131,6 +138,9 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         // Frame henüz 0×0 olabilir; `updateFullScreen`'in dirty işaretlemesi model
         // tarafında kalıcıdır, host frame'i oturttuğunda içerik görünür olur.
         entry.view.needsDisplay = true
+        // Yeni host kendi ekran durumunu ilk layout'unda bildirir; eski host'un
+        // "ekranda değil" hükmü taşınmaz.
+        entry.onOnscreenChange(true)
         entry.onVisibilityChange(true)
         // Spawn'da store odağı view bağlanmadan önce gelir — bekleyen isteği
         // burada yerine getir (container pencerede değilse host tetikler).

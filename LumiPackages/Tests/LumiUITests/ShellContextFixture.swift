@@ -56,7 +56,6 @@ struct ShellContextFixture {
             quickCommands: QuickCommandStore(config: config, generator: FakeQuickCommandGenerator(), scripts: FakeQuickCommandScriptWriter(), launcher: FakeQuickCommandBackgroundLauncher(), toasts: toasts),
             favoriteFiles: FavoriteFileStore(config: config, toasts: toasts),
             git: GitStore(git: git, toasts: toasts),
-            plastic: PlasticStore(service: FakePlasticService(), toasts: toasts),
             commitAssistant: CommitMessageAssistant(generator: FakeCommitMessageGenerator(), toasts: toasts),
             agentHistory: AgentHistoryStore(service: FakeAgentHistoryService(), transfer: FakeAgentSessionTransferService(), toasts: toasts),
             fileViewer: FileViewerStore(git: git, toasts: toasts),

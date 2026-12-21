@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Commit/checkin mesajı alanı (karar 47): çok satırlı metin + sağ altta
-/// "Claude ile üret" düğmesi. Git ve Plastic composer'ları aynı bileşeni
-/// kullanır; üretim mantığı bileşende değil, `ShellContext` intent'indedir.
+/// Commit mesajı alanı (karar 47): çok satırlı metin + sağ altta "Claude ile
+/// üret" düğmesi. Üretim mantığı bileşende değil, `ShellContext` intent'indedir.
 ///
 /// Düğme alanın İÇİNDE durur (overlay), metin sağ altta düğmenin altına
 /// girmesin diye alt satıra düğme kadar sağ pay bırakılır. Üretim sürerken

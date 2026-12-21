@@ -21,6 +21,23 @@ public struct RepoPathGuard: Sendable {
         return resolved
     }
 
+    /// Git ARGÜMANI olan yollar için (karar 202): üst dizinler canonicalize
+    /// edilir ama YAPRAK symlink çözülmez. Git symlink'i içeriğiyle değil
+    /// kendisiyle izler; repo dışını gösteren bir link (`Assets/Shared ->
+    /// ../../Shared`) `resolve` ile "repo dışı" sayılıp bütün commit'i
+    /// durduruyor, diff'i de açılamıyordu. Diskten OKUMA / yazma yolları
+    /// `resolve`'u kullanmaya devam eder.
+    public func resolveKeepingLeaf(repoPath: String, relativePath: String) throws -> String {
+        let root = Self.canonical(repoPath)
+        let url = URL(fileURLWithPath: relativePath, relativeTo: URL(fileURLWithPath: root)).standardizedFileURL
+        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path
+        let resolved = (parent as NSString).appendingPathComponent(url.lastPathComponent)
+        guard Self.isContained(resolved, in: root) else {
+            throw LumiError.pathOutsideRepo(path: relativePath)
+        }
+        return resolved
+    }
+
     /// Mutlak bir path verilen köklerden en az birinin altında mı? Kökler
     /// canonical'a çevrilir; boş kök listesi hiçbir şeye izin vermez.
     public func isInside(anyOf roots: [String], path: String) -> Bool {

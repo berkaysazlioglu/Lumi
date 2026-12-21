@@ -1,6 +1,6 @@
 import Foundation
 
-/// Source Control sekmesinin bölümü (Git ve Plastic ortak). Ham değer
+/// Source Control sekmesinin bölümü Ham değer
 /// `ui-state.json`'daki additive `sourceControlSection` anahtarıdır.
 public enum SourceControlSection: String, CaseIterable, Sendable {
     case changes

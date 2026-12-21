@@ -6,11 +6,11 @@ import Foundation
 /// Üç sorunu kapatır:
 /// - **Ara hedefler.** All Terminals / Custom View'da terminaller arasında hızlı
 ///   gezinmek (⌃Tab, ok, tık) her ara checkout için dosya ağacı taraması +
-///   git/Plastic yüklemesi başlatıyordu. Terminal yüzeylerindeki değişimler
+///   git yüklemesi başlatıyordu. Terminal yüzeylerindeki değişimler
 ///   `settleDelay` penceresinde birleşir; yalnız son hedef yüklenir. Repo
 ///   route'u (tab'lı checkout) beklemez — davranışı değişmedi.
 /// - **Sızan önbellek.** Açık tab'ı olmayan checkout'un önbelleği (dosya ağacı,
-///   git, Plastic, Agent History) yalnız tab kapanınca boşalıyordu; tab'sız
+///   git, Agent History) yalnız tab kapanınca boşalıyordu; tab'sız
 ///   checkout'larda hiç boşalmıyordu. Hedef başka bir checkout'a geçince önceki
 ///   hedef açık tab değilse bırakılır (`Operations.release`).
 /// - **Sızan izleyici.** Her değişim kendi `Task`'inde `unwatch → watch`

@@ -24,6 +24,7 @@ final class TerminalHostContainer: NSView {
         super.layout()
         reassertAttachment()
         pinTerminalView()
+        reportOnscreen()
     }
 
     /// Spawn anında `attachView` pencere hiyerarşisine girmemiş bir container'a
@@ -32,9 +33,60 @@ final class TerminalHostContainer: NSView {
     /// tamamlanır. İstek yoksa no-op.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        observeOnscreenSignals()
         guard window != nil, let provider else { return }
         MainActor.assumeIsolated {
             provider.fulfillPendingKeyboardFocus()
+        }
+        reportOnscreen()
+    }
+
+    // MARK: - Ekranda mı (karar 200)
+
+    /// Son bildirilen durum — yalnız değişim iletilir. `nil` = henüz bildirilmedi.
+    private var reportedOnscreen: Bool?
+    private var onscreenObservers: [NSObjectProtocol] = []
+
+    /// Kart ekranda mı: pencere görünür (örtülü / küçültülmüş / başka Space'te
+    /// değil) ve host'un bir parçası kırpılmadan görünüyor (grid'in `scroll`
+    /// modunda kaydırma alanının dışına düşmedi).
+    private var isOnscreen: Bool {
+        guard let window else { return false }
+        return window.occlusionState.contains(.visible) && !visibleRect.isEmpty
+    }
+
+    /// Terminali BARINDIRAN host bildirir; view başka host'a taşındıysa ya da
+    /// host pencereden çıktıysa susar (gizlenmeyi registry'nin detach yolu
+    /// zaten bildirir — karar 200 yalnız "bağlı ama ekranda değil"i ekler).
+    private func reportOnscreen() {
+        guard window != nil, !subviews.isEmpty, let terminalID, let provider else { return }
+        let onscreen = isOnscreen
+        guard reportedOnscreen != onscreen else { return }
+        reportedOnscreen = onscreen
+        MainActor.assumeIsolated {
+            provider.setOnscreen(onscreen, for: terminalID)
+        }
+    }
+
+    /// Pencere örtülmesi ve kaydırma, host'un kendi layout'unu tetiklemez.
+    /// Gözlemciler host pencereden çıkınca (`viewDidMoveToWindow`, `window ==
+    /// nil`) kaldırılır — AppKit bunu view serbest kalmadan önce çağırır.
+    private func observeOnscreenSignals() {
+        onscreenObservers.forEach(NotificationCenter.default.removeObserver)
+        onscreenObservers = []
+        reportedOnscreen = nil
+        guard let window else { return }
+        let center = NotificationCenter.default
+        let report: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.reportOnscreen() }
+        }
+        onscreenObservers.append(center.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main, using: report
+        ))
+        if let clipView = enclosingScrollView?.contentView {
+            onscreenObservers.append(center.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: clipView, queue: .main, using: report
+            ))
         }
     }
 

@@ -90,9 +90,6 @@ extension Checkout {
             if let branch = shell.git.branches[repo.path]?.first(where: { $0.isCurrent }) {
                 return identity(originalBranch: branch.name, originalTitle: title)
             }
-            if let branch = shell.plastic.workspaces[repo.path]?.branch {
-                return identity(originalBranch: PlasticBranchName.display(branch), originalTitle: title)
-            }
             return identity(originalTitle: title)
         case .workspace:
             return identity()

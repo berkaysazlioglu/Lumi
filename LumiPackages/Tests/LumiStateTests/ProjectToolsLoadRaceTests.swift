@@ -3,7 +3,7 @@ import LumiKit
 import LumiTestSupport
 @testable import LumiState
 
-/// Sağ panelin git / Plastic / Agent History okumalarının yarış kuralları:
+/// Sağ panelin git / Agent History okumalarının yarış kuralları:
 /// geç dönen ESKİ yanıt yenisini ezmez, tab kapandıktan (`evict`) sonra dönen
 /// yanıt cache'i yeniden doğurmaz, uçuştaki taramaya katılan istek kaybolmaz.
 @MainActor
@@ -86,78 +86,6 @@ final class ProjectToolsLoadRaceTests: XCTestCase {
         XCTAssertTrue(store.isHistoryLoaded(repo))
         store.evict(repo)
         XCTAssertFalse(store.isChangesLoaded(repo))
-    }
-
-    // MARK: - Plastic
-
-    private func makePlastic(_ service: FakePlasticService) -> PlasticStore {
-        PlasticStore(service: service, toasts: ToastStore(autoDismissAfter: 60))
-    }
-
-    func testStalePlasticStatusDoesNotOverwriteNewerResult() async throws {
-        let service = FakePlasticService()
-        await service.setStatus([PlasticFileChange(path: "old.cs", status: .modified)])
-        await service.setStatusDelays([slow])
-        let store = makePlastic(service)
-
-        let stale = Task { await store.refreshStatus(repo) }
-        try await waitUntil { await service.statusCalls.count == 1 }
-        await service.setStatus([PlasticFileChange(path: "new.cs", status: .added)])
-        await store.refreshStatus(repo)
-        await stale.value
-
-        XCTAssertEqual(store.changes[repo]?.map(\.path), ["new.cs"])
-    }
-
-    func testEvictDuringPlasticLoadSkipsRemainingSteps() async throws {
-        let service = FakePlasticService()
-        await service.setWorkspaceInfo(PlasticWorkspaceInfo(changesetID: 3, repository: "r", server: "s", branch: "/main"))
-        await service.setStatusDelays([slow])
-        let store = makePlastic(service)
-
-        let load = Task { await store.loadAll(repo) }
-        try await waitUntil { await service.statusCalls.count == 1 }
-        store.evict(repo)
-        await load.value
-
-        XCTAssertNil(store.changes[repo])
-        XCTAssertNil(store.history(repo))
-        XCTAssertFalse(store.isLoading(repo))
-        let changesetCalls = await service.changesetCalls
-        XCTAssertTrue(changesetCalls.isEmpty, "kapanan çalışma alanı için sunucu sorgusu koşmaz")
-    }
-
-    func testOverlappingPlasticLoadsKeepLoadingUntilTheLastFinishes() async throws {
-        let service = FakePlasticService()
-        await service.setStatusDelays([slow, .zero])
-        let store = makePlastic(service)
-
-        let first = Task { await store.loadAll(repo) }
-        try await waitUntil { await service.statusCalls.count == 1 }
-        await store.loadAll(repo)
-        XCTAssertTrue(store.isLoading(repo), "ilk yükleme sürerken gösterge düşmemeli")
-        await first.value
-        XCTAssertFalse(store.isLoading(repo))
-    }
-
-    func testPlasticHistoryIsBuiltOnceAtLoad() async {
-        let service = FakePlasticService()
-        let now = Date()
-        await service.setWorkspaceInfo(PlasticWorkspaceInfo(changesetID: 2, repository: "r", server: "s", branch: "/main"))
-        await service.setChangesets([
-            PlasticChangeset(changesetID: 2, branch: "/main", owner: "me", date: now, comment: "two", parentID: 1),
-            PlasticChangeset(changesetID: 1, branch: "/main", owner: "me", date: now, comment: "one"),
-        ])
-        let store = makePlastic(service)
-        XCTAssertNil(store.history(repo), "yüklenmeden önce history yok (yükleniyor)")
-
-        await store.loadAll(repo)
-
-        let history = store.history(repo)
-        XCTAssertEqual(history?.rows.map(\.commit.shortHash), ["cs:2", "cs:1"])
-        XCTAssertEqual(history?.recent.items.count, 2)
-        XCTAssertGreaterThanOrEqual(history?.laneCount ?? 0, 1)
-        XCTAssertEqual(store.recentChangesets(repo).items.map(\.changesetID), [2, 1])
     }
 
     // MARK: - Agent History

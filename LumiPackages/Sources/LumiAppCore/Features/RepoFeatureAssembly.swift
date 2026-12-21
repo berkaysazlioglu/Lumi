@@ -21,7 +21,6 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
     private(set) var quickCommands: QuickCommandStore!
     private(set) var favoriteFiles: FavoriteFileStore!
     private(set) var gitStore: GitStore!
-    private(set) var plasticStore: PlasticStore!
     private(set) var commitAssistant: CommitMessageAssistant!
     private(set) var agentHistory: AgentHistoryStore!
     /// Karar 138: Agent History'nin oturum sunucusu.
@@ -36,6 +35,10 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
     /// Birleştirme penceresinin beklemesi — testler deterministik bekleme verir.
     var toolsTargetSleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     private var fileTreeBridge: Task<Void, Never>?
+    /// Dosya izleyicisi tazelemelerinin birleştiricisi + checkout başına
+    /// biriken kapsam (karar 199).
+    private var refreshCoalescer: KeyedRefreshCoalescer?
+    private var pendingRefreshScopes: [String: RefreshScope] = [:]
     /// Kök güncellemeleri sıralı kalmalı: iki hızlı config değişimi
     /// `setRoots`'u ters sırada uygulamamalı.
     private var rootsTask: Task<Void, Never>?
@@ -69,7 +72,6 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
             config: services.config, history: agentHistory, toasts: shared.toasts
         )
         gitStore = GitStore(git: services.git, toasts: shared.toasts)
-        plasticStore = PlasticStore(service: services.plastic, toasts: shared.toasts)
         commitAssistant = CommitMessageAssistant(generator: services.commitMessages, toasts: shared.toasts)
         fileViewer = FileViewerStore(git: services.git, toasts: shared.toasts)
     }
@@ -230,13 +232,10 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
         activationObserver = nil
         fileTreeBridge?.cancel()
         fileTreeBridge = nil
+        shared.layout.onProjectToolsPresentedChanged = nil
         rootsTask?.cancel()
         rootsTask = nil
         repoStore.stop()
-    }
-
-    private func isPlasticWorkspace(_ repoPath: String) -> Bool {
-        repoStore.capabilities[repoPath]?.isPlasticWorkspace == true
     }
 
     /// Karar 84: git olmayan projede git taburu (dal + durum + özet + geçmiş +
@@ -315,9 +314,6 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
         if isGitRepo(path) {
             await gitStore.loadAll(path)
         }
-        // Karar 46: `cm` yalnız `.plastic/` tanınan dizinde koşar.
-        guard toolsTarget.isLive(path), isPlasticWorkspace(path) else { return }
-        await plasticStore.loadAll(path)
     }
 
     /// Açık tab'ı olmayan eski hedefin bellek önbellekleri. Taslaklar (commit /
@@ -326,7 +322,6 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
     /// değil yüzeyin durumudur — dokunulmaz.
     private func releaseToolsCaches(_ path: String) {
         gitStore.release(path)
-        plasticStore.release(path)
         agentHistory.evict(path)
         repoStore.release(path)
     }
@@ -339,8 +334,9 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
         shared.navigation.onTabClosed = { [weak self] repoPath in
             guard let self else { return }
             toolsTarget.forget(repoPath)
+            refreshCoalescer?.forget(repoPath)
+            pendingRefreshScopes.removeValue(forKey: repoPath)
             gitStore.evict(repoPath)
-            plasticStore.evict(repoPath)
             agentHistory.evict(repoPath)
             repoStore.evict(repoPath)
             shared.layout.evict(repoPath)
@@ -377,35 +373,78 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
         }
     }
 
-    /// `fileTreeChanged` → dosya ağacı tazeleme + git panellerinin canlılığı.
+    /// Bir tazelemenin kapsamı — olay türlerinden birikir (`RepoEvent`).
+    private struct RefreshScope: OptionSet {
+        let rawValue: Int
+        /// Çalışma ağacı değişti: dosya ağacı + `git status`.
+        static let tree = RefreshScope(rawValue: 1 << 0)
+        /// Depo durumu değişti: dal + durum + geçmiş.
+        static let git = RefreshScope(rawValue: 1 << 1)
+    }
+
+    /// Aynı checkout'un iki tazelemesi arasındaki alt sınır (karar 199). Sağ
+    /// panel ekrandayken canlılık hissi için kısa; değilken yalnız top bar'ın
+    /// dal etiketi ve favori dosyalar için seyrek — panel görününce bekleyen
+    /// tazeleme hemen koşar (`expedite`).
+    static let presentedRefreshInterval: Duration = .seconds(1)
+    static let hiddenRefreshInterval: Duration = .seconds(10)
+
+    /// Dosya izleyicisi → dosya ağacı + git panellerinin canlılığı.
     /// Coalescing (karar 28): tarama uçuştayken gelen event'ler tek bir
     /// follow-up'a çöker; for-await döngüsü asla taramayı beklemez.
     private func startFileTreeBridge() {
         guard fileTreeBridge == nil else { return }
-        let coalescer = KeyedRefreshCoalescer { [weak self] repoPath in
-            // Bırakılmış checkout'un geç gelen tik'i (FSEvents gecikmesi)
-            // önbelleği yeniden doğurmaz.
-            guard let self, self.toolsTarget.isLive(repoPath) else { return }
-            await self.repoStore.loadFileTree(repoPath)
-            if self.shared.navigation.toolsRepoPath == repoPath {
-                if self.isGitRepo(repoPath) {
-                    // Karar 84: remote adresi yapılandırmadır, her dosya
-                    // yazımında yeniden sorulmaz.
-                    await self.gitStore.refresh(repoPath, rescanRemote: false)
-                }
-                if self.isPlasticWorkspace(repoPath) {
-                    await self.plasticStore.refreshStatus(repoPath)
-                }
-            }
+        let layout = shared.layout
+        let coalescer = KeyedRefreshCoalescer(
+            minimumInterval: { [weak layout] _ in
+                layout?.isProjectToolsPresented == false ? Self.hiddenRefreshInterval : Self.presentedRefreshInterval
+            },
+            sleep: toolsTargetSleep
+        ) { [weak self] repoPath in
+            await self?.refreshWatchedCheckout(repoPath)
+        }
+        refreshCoalescer = coalescer
+        layout.onProjectToolsPresentedChanged = { [weak self] isPresented in
+            guard isPresented, let self, let target = shared.navigation.toolsRepoPath else { return }
+            refreshCoalescer?.expedite(target)
         }
         let stream = services.repo.events()
         fileTreeBridge = Task { @MainActor [weak self] in
             for await event in stream {
-                guard self != nil else { return }
-                if case .fileTreeChanged(let repoPath) = event {
-                    coalescer.request(repoPath)
+                guard let self else { return }
+                switch event {
+                case .fileTreeChanged(let repoPath): requestRefresh(repoPath, scope: .tree)
+                case .gitStateChanged(let repoPath): requestRefresh(repoPath, scope: .git)
+                case .reposChanged: break
                 }
             }
+        }
+    }
+
+    private func requestRefresh(_ repoPath: String, scope: RefreshScope) {
+        pendingRefreshScopes[repoPath, default: []].formUnion(scope)
+        refreshCoalescer?.request(repoPath)
+    }
+
+    /// Biriken kapsamı uygular. Çalışma ağacı değişimi geçmişi, depo durumu
+    /// değişimi dosya ağacını değiştirmez — eskiden her tik ikisini de
+    /// (tam tarama + sekiz git süreci) koşturuyordu.
+    private func refreshWatchedCheckout(_ repoPath: String) async {
+        let scope = pendingRefreshScopes.removeValue(forKey: repoPath) ?? [.tree, .git]
+        // Bırakılmış checkout'un geç gelen tik'i (FSEvents gecikmesi)
+        // önbelleği yeniden doğurmaz.
+        guard toolsTarget.isLive(repoPath) else { return }
+        // Yetenek bilgisi taramada tazelenir: `git init` yalnız `.git`'e yazar,
+        // git olarak tanınmayan dizinde depo olayı taramayı da tetikler.
+        if scope.contains(.tree) || !isGitRepo(repoPath) {
+            await repoStore.loadFileTree(repoPath)
+        }
+        guard shared.navigation.toolsRepoPath == repoPath, isGitRepo(repoPath) else { return }
+        if scope.contains(.git) {
+            // Karar 84: remote adresi yapılandırmadır, her tik'te sorulmaz.
+            await gitStore.refresh(repoPath, rescanRemote: false)
+        } else {
+            await gitStore.loadChanges(repoPath)
         }
     }
 }

@@ -36,6 +36,25 @@ public final class TerminalEventMonitor {
     /// Son hover'ın terminali — hover başka yere geçince link imleci bırakılsın.
     private weak var hoveredView: DropAwareTerminalView?
 
+    /// Son hover hit-test'inin sonucu (karar 199). `contentView.hitTest` bütün
+    /// SwiftUI ağacını dolaşır (~1 ms); fare hareketi başına koşunca yüksek
+    /// yoklama hızlı farede ana thread'i tek başına doldurur. Sonuç kısa süre
+    /// yeniden kullanılır: terminalin içinde `terminalLifetime`, dışında
+    /// `missLifetime`. Fare hareketi dışındaki her izlenen olay (tık, tuş,
+    /// tekerlek, modifier) önbelleği düşürür — overlay'ler bunlarla açılır.
+    /// Tekerlek ASLA önbellekten yönlenmez.
+    private struct HoverHit {
+        weak var view: DropAwareTerminalView?
+        weak var window: NSWindow?
+        /// Terminalin pencere koordinatındaki çerçevesi; ıskada `nil`.
+        let frame: NSRect?
+        let expires: TimeInterval
+    }
+
+    private var hoverHit: HoverHit?
+    static let hoverTerminalLifetime: TimeInterval = 0.05
+    static let hoverMissLifetime: TimeInterval = 1.0 / 60
+
     public init() {}
 
     public var isRunning: Bool { monitor != nil }
@@ -70,6 +89,8 @@ public final class TerminalEventMonitor {
 
     /// `true` → event yutuldu (AppKit dağıtmaz); `false` → normal dağıtım sürsün.
     private func handle(_ event: NSEvent) -> Bool {
+        if event.type == .mouseMoved { return routeHover(event) }
+        hoverHit = nil
         switch event.type {
         case .keyDown:
             return routeKeyDown(event)
@@ -80,19 +101,39 @@ public final class TerminalEventMonitor {
             // Yutulmaz: SwiftTerm'in kendi modifier takibi (kitty) sürsün.
             hoveredView?.noteModifierFlags(event.modifierFlags)
             return false
-        case .scrollWheel, .mouseMoved:
-            let isScroll = event.type == .scrollWheel
+        case .scrollWheel:
             return routePointer(
-                isScroll: isScroll,
+                isScroll: true,
                 locationInWindow: event.locationInWindow,
                 in: event.window,
-                deltaY: isScroll ? event.scrollingDeltaY : 0,
-                isPrecise: isScroll && event.hasPreciseScrollingDeltas,
-                hoverEvent: isScroll ? nil : event
+                deltaY: event.scrollingDeltaY,
+                isPrecise: event.hasPreciseScrollingDeltas
             )
         default:
             return false
         }
+    }
+
+    private func routeHover(_ event: NSEvent) -> Bool {
+        let view = hoverTarget(at: event.locationInWindow, in: event.window, now: event.timestamp)
+        noteHoverTarget(view)
+        return view?.handleHover(locationInWindow: event.locationInWindow, event: event) ?? false
+    }
+
+    /// Hover'ın altındaki terminal; önbellek geçerliyse hit-test koşmaz.
+    func hoverTarget(at locationInWindow: NSPoint, in window: NSWindow?, now: TimeInterval) -> DropAwareTerminalView? {
+        if let cached = hoverHit, cached.window === window, now < cached.expires {
+            guard let frame = cached.frame else { return nil }
+            if frame.contains(locationInWindow), let view = cached.view, view.window === window { return view }
+        }
+        let view = window.flatMap { Self.terminalView(at: locationInWindow, in: $0) }
+        hoverHit = HoverHit(
+            view: view,
+            window: window,
+            frame: view.map { $0.convert($0.bounds, to: nil) },
+            expires: now + (view == nil ? Self.hoverMissLifetime : Self.hoverTerminalLifetime)
+        )
+        return view
     }
 
     /// SwiftTerm `keyDown` sealed olduğundan doğal-düzenleme eşlemeleri

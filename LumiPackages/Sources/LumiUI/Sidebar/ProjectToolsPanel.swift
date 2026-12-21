@@ -15,7 +15,7 @@ public struct ProjectToolsPanel: View {
     }
 
     private var available: [ProjectToolsTab] {
-        ProjectToolsTab.available(isGitRepo: isGitRepo, isPlasticWorkspace: isPlasticWorkspace)
+        ProjectToolsTab.available(isGitRepo: isGitRepo)
     }
 
     public init() {}
@@ -24,14 +24,6 @@ public struct ProjectToolsPanel: View {
         guard let path = shell.toolsRepoPath else { return false }
         return shell.repos.capabilities[path]?.isGitRepo ?? shell.repos.repo(at: path)?.isGitRepo ?? false
     }
-
-    /// Karar 46: `.plastic/` kökü Source Control sekmesini Plastic sürümüyle açar.
-    private var isPlasticWorkspace: Bool {
-        guard let path = shell.toolsRepoPath else { return false }
-        return shell.repos.capabilities[path]?.isPlasticWorkspace ?? false
-    }
-
-    private var hasSourceControl: Bool { isGitRepo || isPlasticWorkspace }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -49,13 +41,7 @@ public struct ProjectToolsPanel: View {
                 switch selected {
                 case .explorer: ExplorerView(repoPath: path)
                 case .agentHistory: AgentHistoryView(repoPath: path)
-                case .sourceControl:
-                    // Her iki VCS de varsa Git öncelikli (karar 46).
-                    if isGitRepo {
-                        SourceControlView(repoPath: path)
-                    } else if isPlasticWorkspace {
-                        PlasticSourceControlView(repoPath: path)
-                    }
+                case .sourceControl: SourceControlView(repoPath: path)
                 }
             } else {
                 EmptyStatePlaceholder("Select a project", density: .inline)
@@ -65,6 +51,9 @@ public struct ProjectToolsPanel: View {
         .background(Theme.bgSurface)
         .foregroundStyle(Theme.textPrimary)
         .environment(\.colorScheme, .dark)
+        // Karar 199: panel ekranda değilken dosya/git tazelemesi seyrekleşir.
+        .onAppear { shell.layout.projectToolsDidAppear() }
+        .onDisappear { shell.layout.projectToolsDidDisappear() }
     }
 
     /// İkon sekmesi: seçili olan altı çizili ve parlak; diğerleri hover'da

@@ -2,7 +2,7 @@ import Foundation
 
 /// Anahtar başına "son başlayan istek kazanır" sayacı.
 ///
-/// Sağ panelin git/Plastic okumaları birden çok kapıdan aynı anda başlar:
+/// Sağ panelin git okumaları birden çok kapıdan aynı anda başlar:
 /// hedef checkout değişimi, dosya izleyicisi tik'i, ↻ düğmesi, commit sonrası
 /// yenileme. Her biri `await` ile askıya alındığı için yavaş dönen ESKİ bir
 /// `git status` yeni yanıtın üstüne yazabiliyor, tab kapandıktan (`evict`)

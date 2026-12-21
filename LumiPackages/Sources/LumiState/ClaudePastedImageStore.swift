@@ -25,8 +25,11 @@ public final class ClaudePastedImageStore {
     }
 
     /// Header düğmesi yalnız görsel dizini bilinen terminalde görünür.
+    /// Dizinin kendisi kurulmaz: her kart header'ının her çizimi yolu regex ile
+    /// yeniden kodluyordu; koşul yalnız oturum kimliğinin varlığıdır
+    /// (`ClaudePastedImages.directory(for:)`).
     public func hasImageDirectory(_ meta: TerminalMeta) -> Bool {
-        ClaudePastedImages.directory(for: meta, userID: userID) != nil
+        meta.claudeSessionID != nil
     }
 
     /// Dizin listesi MainActor dışında okunur.

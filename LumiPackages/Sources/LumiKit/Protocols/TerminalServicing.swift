@@ -164,6 +164,12 @@ public protocol TerminalViewProviding: AnyObject {
     /// dismantle zamanlamasını tahmin etmeden verebilsin diye.
     func isAttached(_ id: TerminalID) -> Bool
 
+    /// Bağlı view şu an EKRANDA mı (karar 200): host'u pencerede, pencere
+    /// örtülü değil ve kart kaydırma alanının içinde. Ekranda değilken
+    /// emülatör beslenmeye devam eder ama çizim işi durur; yüzey durumu
+    /// (odak, okunmamış rozeti) DEĞİŞMEZ. Host bildirir.
+    func setOnscreen(_ isOnscreen: Bool, for id: TerminalID)
+
     /// Bağlı TÜM view'ları tek çağrıda ayırır (Faz 4.4): route değişiminde
     /// SwiftUI dismantle sırasına güvenmek yerine açık, senkron bir kapanış.
     /// Her view için `onVisibilityChange(false)` akar; view'lar YOK EDİLMEZ.
@@ -178,6 +184,11 @@ public protocol TerminalViewProviding: AnyObject {
     /// dener: view bir pencereye ulaşmışsa first responder yapılır. Host container
     /// pencereye girdiğinde / layout aldığında çağırır — istek yoksa no-op.
     func fulfillPendingKeyboardFocus()
+}
+
+public extension TerminalViewProviding {
+    /// Çizim yapmayan sağlayıcılar (önizleme, test ikamesi) için varsayılan.
+    func setOnscreen(_ isOnscreen: Bool, for id: TerminalID) {}
 }
 
 public extension TerminalViewProviding {

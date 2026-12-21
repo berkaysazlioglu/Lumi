@@ -201,7 +201,12 @@ public enum GitPorcelainParser {
     }
 
     /// NUL framing preserves Unicode, newlines, quotes and literal " -> " in paths.
-    public static func parseStatusZeroTerminated(_ raw: String) -> [GitFileChange] {
+    ///
+    /// `prefix` (karar 202): checkout git kökünün ALT dizinindeyse `status`
+    /// yolları yine köke göre basar; `rev-parse --show-prefix` çıktısı sökülür ki
+    /// yollar checkout'a göreli olsun (Explorer rozetleri, `git add`, diff).
+    /// Ön ekin dışına düşen girdi atlanır.
+    public static func parseStatusZeroTerminated(_ raw: String, prefix: String = "") -> [GitFileChange] {
         let entries = raw.split(separator: "\0", omittingEmptySubsequences: false)
         var index = 0
         var result: [GitFileChange] = []
@@ -210,17 +215,39 @@ public enum GitPorcelainParser {
             index += 1
             guard entry.count >= 4 else { continue }
             let codes = Array(entry.prefix(2))
-            let path = String(entry.dropFirst(3))
+            // Rename/copy girdisini ikinci bir NUL alanı izler: kaynak yol.
+            var source: String?
+            if codes.contains("R") || codes.contains("C"), index < entries.count {
+                source = String(entries[index])
+                index += 1
+            }
+            guard let path = relative(String(entry.dropFirst(3)), to: prefix) else { continue }
             let status: FileChangeStatus
             if codes.contains("?") { status = .untracked }
             else if codes.contains("R") || codes.contains("C") { status = .renamed }
             else if codes.contains("D") { status = .deleted }
             else if codes.contains("A") { status = .added }
             else { status = .modified }
-            result.append(GitFileChange(path: path, status: status))
-            if codes.contains("R") || codes.contains("C") { index += 1 }
+            result.append(GitFileChange(
+                path: path,
+                status: status,
+                // Kopyanın kaynağı değişmez; yalnız yeniden adlandırmanınki silinir.
+                originalPath: codes.contains("R") ? source.flatMap { relative($0, to: prefix) } : nil,
+                isConflicted: isUnmerged(codes)
+            ))
         }
         return result
+    }
+
+    /// Git'in çözülmemiş girdi kodları: taraflardan biri `U`, ya da `AA` / `DD`.
+    static func isUnmerged(_ codes: [Character]) -> Bool {
+        codes.contains("U") || codes == ["A", "A"] || codes == ["D", "D"]
+    }
+
+    static func relative(_ path: String, to prefix: String) -> String? {
+        guard !prefix.isEmpty else { return path }
+        guard path.hasPrefix(prefix) else { return nil }
+        return String(path.dropFirst(prefix.count))
     }
 
     /// Porcelain v1 satırı → sadeleştirilmiş statü: index+worktree
@@ -254,13 +281,22 @@ public enum GitPorcelainParser {
         return GitFileChange(path: path, status: status)
     }
 
-    // MARK: - diff-tree --name-status
+    // MARK: - diff-tree --name-status -z
 
-    public static func parseDiffTree(_ raw: String) -> [CommitFile] {
-        raw.split(separator: "\n").compactMap { line in
-            let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
-            guard parts.count >= 2, let statusChar = parts[0].first else { return nil }
-            // Skorlu statüler normalize edilir (R100 → renamed)
+    /// `-z` biçimi: `<statü>\0<yol>\0`; rename/copy'de `<statü>\0<kaynak>\0<hedef>\0`.
+    /// NUL çerçevesi yolları tırnaksız verir — `-z`'siz çıktıda ASCII dışı ad
+    /// `"\303\247..."` diye kaçışlanıyor, liste o kaçışlı adı gösteriyor ve
+    /// dosyanın diff'i açılamıyordu (karar 202).
+    public static func parseDiffTreeZeroTerminated(_ raw: String) -> [CommitFile] {
+        let fields = raw.split(separator: "\0", omittingEmptySubsequences: false)
+        var index = 0
+        var result: [CommitFile] = []
+        while index + 1 < fields.count {
+            guard let statusChar = fields[index].first else { break }
+            let isPair = statusChar == "R" || statusChar == "C"
+            let pathIndex = index + (isPair ? 2 : 1)
+            // Sondaki NUL boş bir alan bırakır; yarım kalmış girdi yol sayılmaz.
+            guard pathIndex < fields.count, !fields[pathIndex].isEmpty else { break }
             let status: FileChangeStatus
             switch statusChar {
             case "A": status = .added
@@ -268,8 +304,9 @@ public enum GitPorcelainParser {
             case "R", "C": status = .renamed
             default: status = .modified
             }
-            // Rename'de son path (to) alınır
-            return CommitFile(path: String(parts[parts.count - 1]), status: status)
+            result.append(CommitFile(path: String(fields[pathIndex]), status: status))
+            index = pathIndex + 1
         }
+        return result
     }
 }

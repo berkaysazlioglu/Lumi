@@ -177,8 +177,7 @@ public final class LayoutStore {
     @ObservationIgnored private var hasSidebarOtherCollapsedKey = false
 
     /// Source Control'ün Changes / History bölümü ve Changes listesinin
-    /// daraltması — Git ve Plastic görünümleri ortak kullanır. View
-    /// `@State`'indeyken sekme değişince ve panel kapanıp açılınca sıfırlanıyordu
+    /// daraltması. View `@State`'indeyken sekme değişince ve panel kapanıp açılınca sıfırlanıyordu
     /// (karar 72'nin aynı sorunu). Intent'ler `LayoutStore+ToolsSection`'dadır.
     public internal(set) var sourceControlSection: SourceControlSection = .changes
     public internal(set) var isSourceControlChangesCollapsed = false
@@ -186,6 +185,25 @@ public final class LayoutStore {
     /// varsayılana dönüş de yazılır, merge eski değeri diskte bırakmasın.
     @ObservationIgnored var hasSourceControlSectionKey = false
     @ObservationIgnored var hasSourceControlChangesCollapsedKey = false
+
+    /// Sağ proje paneli şu an EKRANDA mı (karar 199). Yuva görünürlüğü yetmez:
+    /// panel kenar hover'ıyla (auto-reveal) gizli yuvadan da açılır. Sayaç,
+    /// yuva geçişinde yeni kopyanın eskisi kaybolmadan belirmesini karşılar.
+    /// Gözlenmez — tüketicisi view değil, tazeleme köprüsüdür.
+    @ObservationIgnored public private(set) var projectToolsPresentationCount = 0
+    public var isProjectToolsPresented: Bool { projectToolsPresentationCount > 0 }
+    @ObservationIgnored public var onProjectToolsPresentedChanged: ((Bool) -> Void)?
+
+    public func projectToolsDidAppear() {
+        projectToolsPresentationCount += 1
+        if projectToolsPresentationCount == 1 { onProjectToolsPresentedChanged?(true) }
+    }
+
+    public func projectToolsDidDisappear() {
+        guard projectToolsPresentationCount > 0 else { return }
+        projectToolsPresentationCount -= 1
+        if projectToolsPresentationCount == 0 { onProjectToolsPresentedChanged?(false) }
+    }
 
     /// Karar 151: sol üst bölümün (All Terminals / view'lar / Remote)
     /// kayıtlı satır sırası — `SidebarNavigationItem.key` dizisi. Canlı

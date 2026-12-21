@@ -68,25 +68,6 @@ final class ProjectToolsReleaseTests: XCTestCase {
         XCTAssertTrue(historyCalls.isEmpty)
     }
 
-    // MARK: - Plastic
-
-    func testPlasticReleaseKeepsCheckinDraftAndDropsLateStatus() async throws {
-        let plastic = FakePlasticService()
-        await plastic.setStatus([PlasticFileChange(path: "a.cs", status: .modified)])
-        let store = PlasticStore(service: plastic, toasts: ToastStore(autoDismissAfter: 60))
-        await store.refreshStatus(repo)
-        store.setCheckinMessage("fix", for: repo)
-
-        await plastic.setStatusDelays([slow])
-        let refresh = Task { await store.refreshStatus(repo) }
-        try await waitUntil { await plastic.statusCalls.count == 2 }
-        store.release(repo)
-        await refresh.value
-
-        XCTAssertNil(store.changes[repo], "geç dönen durum bırakılan önbelleği doğurmaz")
-        XCTAssertEqual(store.checkinMessage(for: repo), "fix")
-    }
-
     // MARK: - Dosya ağacı
 
     func testRepoReleaseDropsTreeButKeepsExpansionAndOptions() async {

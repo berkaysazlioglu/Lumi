@@ -31,7 +31,6 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var codexAccounts: any CodexAccountServicing = FakeCodexAccountService()
     public var claudeMods: any ClaudeModServicing = FakeClaudeModService()
     public var git: any GitServicing
-    public var plastic: any PlasticServicing = FakePlasticService()
     public var commitMessages: any CommitMessageGenerating = FakeCommitMessageGenerator()
     public var quickCommandGenerator: any QuickCommandGenerating = FakeQuickCommandGenerator()
     public var quickCommandScripts: any QuickCommandScriptWriting = FakeQuickCommandScriptWriter()

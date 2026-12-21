@@ -19,9 +19,13 @@ struct ExplorerContentSearcher {
         let regex = try query.regularExpression()
         var matches: [ExplorerContentMatch] = []
         var remainingBytes = totalByteBudget
-        var limited = paths.count > maxPaths
+        // Tavan include süzgecinden SONRA uygulanır (karar 202): 10 binden büyük
+        // repoda `*.swift` yalnız ağacın ilk 10 bin yoluna bakıyor, sorguyu
+        // daraltmak hiçbir şeyi değiştirmiyordu.
+        let included = Array(paths.lazy.filter { query.includes(path: $0) }.prefix(maxPaths + 1))
+        var limited = included.count > maxPaths
         let guardPath = RepoPathGuard()
-        for path in paths.prefix(maxPaths) where query.includes(path: path) {
+        for path in included.prefix(maxPaths) {
             try Task.checkCancellation()
             guard let text = readText(repoPath: repoPath, path: path, guardPath: guardPath, budget: &remainingBytes, limited: &limited)
             else { continue }

@@ -93,6 +93,50 @@ final class TerminalEventMonitorTests: XCTestCase {
 
     // MARK: - Scroll kararı (overlay varken yutulmaz, yokken yutulur)
 
+    // MARK: - Hover hit-test önbelleği (karar 199)
+
+    /// Fare hareketi başına tam ağaç hit-test'i koşmaz: terminalin içindeki
+    /// hareket kısa süre önbellekten yönlenir, süre dolunca yeniden bakılır.
+    func testHoverReusesRecentHitInsideTheSameTerminal() {
+        let (window, left, right) = makeTwoTerminalWindow()
+        let monitor = TerminalEventMonitor()
+        let inLeft = NSPoint(x: 100, y: 200)
+
+        XCTAssertTrue(monitor.hoverTarget(at: inLeft, in: window, now: 10) === left)
+
+        // Sol terminalin üstüne bir katman gelir: gerçek hit-test artık onu bulur.
+        let overlay = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
+        window.contentView?.addSubview(overlay)
+
+        let withinLifetime = 10 + TerminalEventMonitor.hoverTerminalLifetime / 2
+        XCTAssertTrue(
+            monitor.hoverTarget(at: NSPoint(x: 120, y: 210), in: window, now: withinLifetime) === left,
+            "ömür içinde aynı terminalin çerçevesindeki hareket yeniden hit-test etmez"
+        )
+        XCTAssertTrue(
+            monitor.hoverTarget(at: NSPoint(x: 500, y: 200), in: window, now: withinLifetime) === right,
+            "çerçevenin dışına çıkan hareket her zaman yeniden bakar"
+        )
+        let afterLifetime = withinLifetime + TerminalEventMonitor.hoverTerminalLifetime * 2
+        XCTAssertNil(
+            monitor.hoverTarget(at: inLeft, in: window, now: afterLifetime),
+            "ömür dolunca üstteki katman görülür"
+        )
+    }
+
+    func testHoverMissIsCachedOnlyForOneFrame() {
+        let window = makeWindow()
+        let monitor = TerminalEventMonitor()
+        let point = NSPoint(x: 100, y: 200)
+        XCTAssertNil(monitor.hoverTarget(at: point, in: window, now: 5))
+
+        let terminal = makeTerminalView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
+        window.contentView?.addSubview(terminal)
+
+        XCTAssertNil(monitor.hoverTarget(at: point, in: window, now: 5 + TerminalEventMonitor.hoverMissLifetime / 2))
+        XCTAssertTrue(monitor.hoverTarget(at: point, in: window, now: 5 + TerminalEventMonitor.hoverMissLifetime * 2) === terminal)
+    }
+
     func testScrollIsConsumedOnlyWhenNoOverlayCoversTheTerminal() {
         // Arrange — alt-buffer (TUI) modundaki terminal: wheel köprüsü aktif
         let monitor = TerminalEventMonitor()

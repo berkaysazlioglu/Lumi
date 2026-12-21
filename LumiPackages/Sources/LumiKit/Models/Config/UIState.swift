@@ -83,7 +83,7 @@ public struct UIState: Sendable, Equatable {
     /// da yazılır (merge eski `true`'yu diskte bırakmasın).
     public var sidebarOtherCollapsed: Bool?
     /// Additive: sağ panel ▸ Source Control'ün bölümü — `changes` / `history`
-    /// (Git ve Plastic ortak). nil = anahtar dosyada yok → Changes. Ham
+    /// nil = anahtar dosyada yok → Changes. Ham
     /// `String`: tip LumiState'te (`projectToolsTab` gerekçesi); bilinmeyen
     /// değer okumada varsayılana iner. Bir kez yazıldıktan sonra Changes da yazılır.
     public var sourceControlSection: String?

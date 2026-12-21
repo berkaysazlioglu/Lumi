@@ -170,6 +170,9 @@ public final class TerminalSessionManager: TerminalServicing {
             for: session.id,
             onVisibilityChange: { [weak self] visible in
                 self?.applyVisibility(visible, for: sessionID)
+            },
+            onOnscreenChange: { [weak self] isOnscreen in
+                self?.session(for: sessionID)?.setDisplaySuspended(!isOnscreen)
             }
         )
         broadcaster.send(.spawned(session.meta))

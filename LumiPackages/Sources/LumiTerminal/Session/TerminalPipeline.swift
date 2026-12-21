@@ -32,6 +32,9 @@ final class TerminalPipeline: @unchecked Sendable {
     private let oscParser = OSCStreamParser()
     /// Karar 149: kitty grafiklerinin dosya aktarımları (görsel kimliği → yol).
     private let kittyFiles = KittyGraphicsFileParser()
+    /// Karar 203: büyük PNG dosya aktarımları emülatöre önizleme boyutunda ham
+    /// piksel olarak gider (her çizimde PNG çözümü yerine).
+    private let kittyImages: KittyImageTransmissionRewriter
     /// Ham OSC olaylarını Lumi semantiğine çeviren zincir (Faz 4.8 / OCP):
     /// yeni ajan ya da yeni OSC kodu, pipeline'a dokunmadan enjekte edilir.
     private let semantics: OSCSemanticsChain
@@ -45,6 +48,9 @@ final class TerminalPipeline: @unchecked Sendable {
     let watchdog: FeedWatchdog
     /// Dışa en son bildirilen sağlayıcı kimliği — yalnız gerçek değişim yayılır.
     private var reportedProvider: AgentProvider?
+    /// Coalescer aralığının iki girdisi (`applyCoalescerPolicy`).
+    private var isSurfaceVisible = false
+    private var isDisplaySuspended = false
 
     // @Sendable: bu callback'ler io queue'da çağrılır; MainActor bağlamında atanan
     // closure'ların izolasyon miras almasını engeller (tüketici main'e kendisi sıçrar)
@@ -77,9 +83,19 @@ final class TerminalPipeline: @unchecked Sendable {
         semantics: [any OSCSemantics] = OSCSemanticsDefaults.all,
         watchdogHeartbeat: (any HeartbeatScheduling)? = nil,
         clock: any MonotonicClock = SystemMonotonicClock(),
-        initialProvider: AgentProvider? = nil
+        initialProvider: AgentProvider? = nil,
+        kittyImageRewriter: KittyImageTransmissionRewriter? = nil
     ) {
         self.flow = flow
+        if let kittyImageRewriter {
+            self.kittyImages = kittyImageRewriter
+        } else {
+            let downsampler = KittyImageDownsampler()
+            self.kittyImages = KittyImageTransmissionRewriter(
+                downsample: { downsampler.image(path: $0, columns: $1, rows: $2) },
+                writeTemporary: KittyImageDownsampler.writeTemporary
+            )
+        }
         self.semantics = OSCSemanticsChain(semantics)
         self.reportedProvider = initialProvider
         let coalescer = OutputCoalescer(
@@ -127,7 +143,12 @@ final class TerminalPipeline: @unchecked Sendable {
     // MARK: - Okuma yolu (chunk sırası)
 
     func processOutput(_ data: Data) -> PTYProcess.ReadDirective {
-        let directive = flow.noteProduced(data.count)
+        // Emülatöre gidecek baytlar: akış kontrolü ÜRETİLEN değil TESLİM
+        // EDİLECEK miktarı sayar — dönüştürücü bayt sayısını değiştirir ve
+        // yarım diziyi bekletir; özgün uzunluk sayılsaydı in-flight sayacı
+        // sıfıra dönmez, okuma kalıcı olarak askıya alınırdı.
+        let emulatorBytes = kittyImages.rewrite(data)
+        let directive = flow.noteProduced(emulatorBytes.count)
         for file in kittyFiles.feed(data) {
             onKittyImageFile?(file)
         }
@@ -146,7 +167,7 @@ final class TerminalPipeline: @unchecked Sendable {
             handleProgramStatus(projection)
         }
         reportProviderIfChanged()
-        coalescer.ingest(data)
+        if !emulatorBytes.isEmpty { coalescer.ingest(emulatorBytes) }
         return directive == .suspend ? .suspend : .proceed
     }
 
@@ -321,12 +342,25 @@ final class TerminalPipeline: @unchecked Sendable {
     /// tek başına odak kazandırmaz — grid'deki her kart foreground'dur, yalnız
     /// biri odaklıdır.
     func applySurfaceState(_ state: TerminalSurfaceState, isFocused: Bool) {
-        coalescer.setHidden(!state.isVisible)
+        isSurfaceVisible = state.isVisible
+        applyCoalescerPolicy()
         if state.isVisible {
             if isFocused { statusMachine.onFocus() }
         } else {
             statusMachine.onBlur()
         }
+    }
+
+    /// Karar 200: yüzey görünür ama ekranda değil (pencere örtülü, kart
+    /// kaydırma dışında). Yalnız akış politikası değişir — odak ve durum
+    /// makinesi yüzey durumuna bağlı kalır.
+    func setDisplaySuspended(_ suspended: Bool) {
+        isDisplaySuspended = suspended
+        applyCoalescerPolicy()
+    }
+
+    private func applyCoalescerPolicy() {
+        coalescer.setHidden(!isSurfaceVisible || isDisplaySuspended)
     }
 
     /// Exit-cleanup'ın io tarafı (sıra-bağımlı): timer iptali + kalan
@@ -337,6 +371,12 @@ final class TerminalPipeline: @unchecked Sendable {
         interruptTimer.cancel()
         programStatusArbiter.reset()
         decisionTracker.reset()
+        // Dönüştürücünün beklettiği yarım dizi de emülatöre iner.
+        let pending = kittyImages.flush()
+        if !pending.isEmpty {
+            _ = flow.noteProduced(pending.count)
+            coalescer.ingest(pending)
+        }
         coalescer.flushNow()
     }
 
