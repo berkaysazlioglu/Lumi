@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// Faz duvar saatinden türer ki aynı anda dikkat isteyen bütün kartlar ve
 /// Projects satırları birlikte nefes alsın (dağınık yanıp sönme göz yorar).
-/// `repeatForever` durdurulunca yapışkan kaldığı için (`MarqueeText` notu)
+/// `repeatForever` durdurulunca yapışkan kaldığı için
 /// süre tabanlı `TimelineView` kullanılır; kapalıyken içerik düz çizilir.
 /// "Reduce motion" açıksa vurgu sabit kalır.
 enum AttentionPulse {

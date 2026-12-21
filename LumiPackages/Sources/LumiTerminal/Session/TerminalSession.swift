@@ -53,6 +53,11 @@ final class TerminalSession {
     private let pty: any PTYControlling
     private let ioQueue: DispatchQueue
     private let pipeline: TerminalPipeline
+    /// io queue → MainActor teslimlerinin şeridi (karar 200): oturumun BÜTÜN
+    /// sıçramaları buradan geçer, sıra korunur; görünür terminal önce boşalır.
+    private let delivery: MainDeliveryScheduler
+    private let mainLane = MainDeliveryScheduler.Lane()
+    private let hop: @Sendable (@escaping MainDeliveryScheduler.Work) -> Void
     /// Ham PTY bayt batch'leri için broadcaster (remote mirror).
     private let remoteOutputBroadcaster = EventBroadcaster<Data>()
     /// Controller aynaları: snapshot + sıralı baytlar + boyut değişiminde yeniden snapshot.
@@ -66,6 +71,11 @@ final class TerminalSession {
     /// Son uygulanan yüzey durumu (Faz 4.3). Spawn anında hiçbir container'a
     /// bağlı olmadığından `.background` başlar — registry attach'te öne alır.
     private(set) var surfaceState: TerminalSurfaceState = .background
+    /// Yüzey görünür ama ekranda değil: pencere örtülü / küçültülmüş ya da kart
+    /// kaydırma alanının dışında (karar 200). Odak ve durum etkilenmez.
+    private(set) var isDisplaySuspended = false
+    /// Çıktı şu an çiziliyor mu — değilse emülatör yalnız parse eder.
+    var isRendering: Bool { surfaceState.isVisible && !isDisplaySuspended }
     private var pendingResize: DispatchWorkItem?
     private var launchGate: LaunchCommandGate?
     /// Karar 140: elle başlatılan claude'un kimliği hook'tan öğrenilebilir mi
@@ -92,10 +102,13 @@ final class TerminalSession {
         font: NSFont,
         ptySpawner: any PTYSpawning = SystemPTYSpawner(),
         viewMaker: any TerminalViewMaking = DropAwareTerminalViewMaker(),
-        pipeline: TerminalPipeline? = nil
+        pipeline: TerminalPipeline? = nil,
+        delivery: MainDeliveryScheduler = .shared
     ) throws {
         let id = TerminalID()
         self.id = id
+        self.delivery = delivery
+        self.hop = { [delivery, mainLane] work in delivery.post(work, on: mainLane) }
         self.adoptsClaudeSession = adoptsClaudeSession
         self.meta = TerminalMeta(
             id: id,
@@ -167,46 +180,48 @@ final class TerminalSession {
     // MARK: - Kablolama (io → main)
 
     private func wirePipeline() {
+        let hop = self.hop
         pipeline.onFlushBatch = { [weak self] data in
-            hopToMain { self?.deliver(data) }
+            hop { self?.deliver(data) }
         }
         pipeline.onStatusChange = { [weak self] status in
-            hopToMain { self?.applyStatus(status) }
+            hop { self?.applyStatus(status) }
         }
         pipeline.onAwaitingDecisionChange = { [weak self] awaiting in
-            hopToMain { self?.applyAwaitingDecision(awaiting) }
+            hop { self?.applyAwaitingDecision(awaiting) }
         }
         pipeline.onDisplayTitle = { [weak self] title in
-            hopToMain { self?.applyTitle(title) }
+            hop { self?.applyTitle(title) }
         }
         pipeline.onProviderChange = { [weak self] provider in
-            hopToMain { self?.applyProvider(provider) }
+            hop { self?.applyProvider(provider) }
         }
         pipeline.onStallChange = { [weak self] stalled in
-            hopToMain { self?.applyStalled(stalled) }
+            hop { self?.applyStalled(stalled) }
         }
         // main queue FIFO: aynı settle'ın status sıçramasından sonra iner.
         pipeline.onInterruptInferred = { [weak self] in
-            hopToMain { self?.applyInterruptInferred() }
+            hop { self?.applyInterruptInferred() }
         }
         // Karar 149: aktarım, görselin placeholder'larını taşıyan batch'ten önce
         // main'e iner (aynı FIFO) — tık anında kayıt hazırdır.
         pipeline.onKittyImageFile = { [weak self] file in
-            hopToMain { self?.recordKittyImage(file) }
+            hop { self?.recordKittyImage(file) }
         }
     }
 
     private func wirePTY() {
         let sessionID = id
+        let hop = self.hop
         pty.onExit = { [weak self, pipeline] code in
             // io queue: önce timer iptal + kalan buffer flush,
             // sonra main'e exit bildirimi — main FIFO teslim sırasını korur
             sessionLogger.log("pty exit \(LumiLog.short(sessionID), privacy: .public) code \(code) (io queue)")
             pipeline.prepareForExit()
-            hopToMain { self?.handleExit(code: code) }
+            hop { self?.handleExit(code: code) }
         }
         pty.onWriteFailure = { [weak self] code in
-            hopToMain { self?.handleWriteFailure(code) }
+            hop { self?.handleWriteFailure(code) }
         }
         pty.startReading { [pipeline] data in
             pipeline.processOutput(data)
@@ -220,10 +235,15 @@ final class TerminalSession {
     private func deliver(_ batch: Data) {
         guard !isTerminated else { return }
         launchGate?.noteOutput()
-        pipeline.watchdog.measureFeed { presentation.feed(batch) }
-        if let view = terminalView as? DropAwareTerminalView {
-            view.noteLinkContentChanged()
-            view.noteSearchContentChanged()
+        if isRendering {
+            pipeline.watchdog.measureFeed { presentation.feed(batch) }
+            if let view = terminalView as? DropAwareTerminalView {
+                view.noteLinkContentChanged()
+                view.noteSearchContentChanged()
+            }
+        } else {
+            // Karar 200: görüntülenmeyen terminal yalnız parse edilir.
+            pipeline.watchdog.measureFeed { presentation.feedOffscreen(batch) }
         }
         remoteOutputBroadcaster.send(batch)
         mirrorFeed.output(batch)
@@ -243,8 +263,12 @@ final class TerminalSession {
         delegate?.session(self, didChangeAwaitingDecision: awaiting)
     }
 
+    /// Claude çalışırken başlığın baştaki ikonunu ~saniyede bir değiştirir;
+    /// ikon sökülünce (`OSCTitleInterpreter`) geriye AYNI ad kalır. Değişmeyen
+    /// başlık yayılmaz (karar 199): her yayın terminal listesini okuyan bütün
+    /// yüzeyleri (grid, Projects, top bar) çalışan ajan başına yeniden çizdiriyordu.
     private func applyTitle(_ title: String) {
-        guard !isTerminated else { return }
+        guard !isTerminated, meta.oscTitle != title else { return }
         meta.oscTitle = title
         delegate?.session(self, didChangeTitle: title)
     }
@@ -362,20 +386,20 @@ final class TerminalSession {
     /// aynı serial io queue'da uygulanır — OSC ve hook birbirini yarıştırmaz.
     func applyHookEvent(_ event: AgentHookEvent) {
         guard !isTerminated else { return }
-        ioQueue.async { [weak self, pipeline, claudeArguments] in
+        ioQueue.async { [weak self, pipeline, claudeArguments, hop] in
             // Karar 189: Codex'in geçici thread'lerinin olayları düşer, kimliği de değiştirmez.
             guard pipeline.processHookEvent(event), event.isLead, let sessionID = event.sessionID else { return }
             switch event.provider {
-            case .codex: hopToMain { self?.applyCodexSessionID(sessionID) }
+            case .codex: hop { self?.applyCodexSessionID(sessionID) }
             case .claude:
                 if event.kind == .sessionEnd {
                     // Karar 141: sonraki claude (başka bayraklarla) yeniden okunur.
                     claudeArguments.reset()
-                    hopToMain { self?.releaseAdoptedClaudeSession(sessionID) }
+                    hop { self?.releaseAdoptedClaudeSession(sessionID) }
                 } else {
                     let switches = event.switchesClaudeConversation
                     let arguments = claudeArguments.capture()
-                    hopToMain {
+                    hop {
                         self?.applyClaudeSessionID(sessionID, switchesConversation: switches)
                         if let arguments { self?.applyClaudeLaunchArguments(arguments) }
                     }
@@ -573,10 +597,32 @@ final class TerminalSession {
     /// otoritesidir; oturum kendi başına odak varsaymaz.
     func setSurfaceState(_ state: TerminalSurfaceState, isFocused: Bool) {
         guard !isTerminated else { return }
+        let wasRendering = isRendering
         surfaceState = state
         ioQueue.async { [pipeline] in
             pipeline.applySurfaceState(state, isFocused: isFocused)
         }
+        renderingDidChange(from: wasRendering)
+    }
+
+    /// Karar 200: pencere örtüldü / kart kaydırma dışına çıktı (ya da geri
+    /// geldi). Emülatör beslenmeye devam eder; yalnız çizim işi durur.
+    func setDisplaySuspended(_ suspended: Bool) {
+        guard !isTerminated, isDisplaySuspended != suspended else { return }
+        let wasRendering = isRendering
+        isDisplaySuspended = suspended
+        ioQueue.async { [pipeline] in
+            pipeline.setDisplaySuspended(suspended)
+        }
+        renderingDidChange(from: wasRendering)
+    }
+
+    /// Çizime dönüş: gizliyken parse edilen çıktı tek tam çizimle yakalanır.
+    private func renderingDidChange(from wasRendering: Bool) {
+        delivery.setPriority(isRendering, for: mainLane)
+        guard isRendering, !wasRendering else { return }
+        presentation.resumeDisplay()
+        (terminalView as? DropAwareTerminalView)?.noteSearchContentChanged()
     }
 
     /// PTY çocuk sürecinin pid'i; sonlanmış oturumda `nil`.

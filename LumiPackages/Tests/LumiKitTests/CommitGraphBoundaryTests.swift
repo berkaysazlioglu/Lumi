@@ -43,7 +43,7 @@ final class CommitGraphBoundaryTests: XCTestCase {
 
         let rows = CommitGraph.build(commits, headHash: "c")
 
-        XCTAssertEqual(rows.map(\.nodeColorIndex), [0, 0, 0], "Plastic yolu: upstream yoksa renk zinciri aynı kalır")
+        XCTAssertEqual(rows.map(\.nodeColorIndex), [0, 0, 0], "upstream yoksa renk zinciri aynı kalır")
     }
 
     func testRefColorIndexColorsOnlyCurrentAndUpstream() {

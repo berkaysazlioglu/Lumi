@@ -39,6 +39,16 @@ final class ExplorerContentQueryTests: XCTestCase {
         XCTAssertFalse(ExplorerGlob.matches("Sources/*", path: "Sources/App/Main.swift"))
     }
 
+    /// Karar 202: `**/` sıfır veya daha fazla TAM dizindir; adın ortasından eşleşmez.
+    func testDoubleStarSlashMatchesWholeDirectoriesOnly() {
+        XCTAssertTrue(ExplorerGlob.matches("**/test.js", path: "test.js"))
+        XCTAssertTrue(ExplorerGlob.matches("**/test.js", path: "a/b/test.js"))
+        XCTAssertFalse(ExplorerGlob.matches("**/test.js", path: "mytest.js"))
+        XCTAssertFalse(ExplorerGlob.matches("**/test.js", path: "a/mytest.js"))
+        XCTAssertTrue(ExplorerGlob.matches("src/**/x.ts", path: "src/x.ts"))
+        XCTAssertTrue(ExplorerGlob.matches("src/**/x.ts", path: "src/a/b/x.ts"))
+    }
+
     func testIncludeAndExcludeFilters() {
         let query = ExplorerContentQuery(text: "x", includePatterns: "*.swift, Docs/**", excludePatterns: "*Tests.swift")
         XCTAssertTrue(query.includes(path: "Sources/A.swift"))

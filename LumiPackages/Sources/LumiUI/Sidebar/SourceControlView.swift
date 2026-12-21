@@ -14,7 +14,7 @@ struct SourceControlView: View {
 
     private var changes: [GitFileChange] { shell.git.changes[repoPath] ?? [] }
     private var selectedCount: Int { shell.git.selectedFiles[repoPath]?.count ?? 0 }
-    /// Bölüm ve Changes daraltması `LayoutStore`'dadır (Plastic ile ortak):
+    /// Bölüm ve Changes daraltması `LayoutStore`'dadır:
     /// checkout değişiminde, sekme değişiminde, panel kapanıp açılınca ve
     /// yeniden açılışta korunur.
     private var changesCollapsed: Bool { shell.layout.isSourceControlChangesCollapsed }
@@ -166,7 +166,7 @@ struct SourceControlView: View {
                 Button { shell.presentDiff(change.path, in: repoPath) } label: {
                     HStack(spacing: Theme.Spacing.sm) {
                         FileKindIcon(kind: FileKind.classify(name: name, isFolder: false, isExpanded: false))
-                        // Ad önce yer alır (Plastic satırıyla aynı kural): daralan
+                        // Ad önce yer alır: daralan
                         // panelde yol kısalır, ad değil.
                         Text(name).foregroundStyle(color).lineLimit(1).layoutPriority(1)
                         Text((change.path as NSString).deletingLastPathComponent)

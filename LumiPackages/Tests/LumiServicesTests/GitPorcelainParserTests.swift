@@ -235,15 +235,15 @@ final class GitPorcelainParserTests: XCTestCase {
     // MARK: - diff-tree --name-status
 
     func testDiffTreeNormalizesScoredStatuses() {
-        let raw = """
-        A\teklenen.swift
-        D\tsilinen.swift
-        R100\teski.swift\tyeni.swift
-        C75\tkaynak.swift\tkopya.swift
-        M\tdeğişen.swift
-        """
+        let raw = [
+            "A", "eklenen.swift",
+            "D", "silinen.swift",
+            "R100", "eski.swift", "yeni.swift",
+            "C75", "kaynak.swift", "kopya.swift",
+            "M", "değişen.swift",
+        ].joined(separator: "\0") + "\0"
 
-        let files = GitPorcelainParser.parseDiffTree(raw)
+        let files = GitPorcelainParser.parseDiffTreeZeroTerminated(raw)
 
         XCTAssertEqual(
             files.map(\.path),
@@ -255,8 +255,38 @@ final class GitPorcelainParserTests: XCTestCase {
         )
     }
 
-    func testDiffTreeDropsLinesWithoutTab() {
-        XCTAssertTrue(GitPorcelainParser.parseDiffTree("Aeklenen.swift").isEmpty)
+    func testDiffTreeToleratesTruncatedOutput() {
+        XCTAssertTrue(GitPorcelainParser.parseDiffTreeZeroTerminated("").isEmpty)
+        XCTAssertTrue(GitPorcelainParser.parseDiffTreeZeroTerminated("A").isEmpty)
+        XCTAssertEqual(GitPorcelainParser.parseDiffTreeZeroTerminated("R100\0eski.swift\0").map(\.path), [])
+    }
+
+    /// Karar 202: NUL çerçevesi adı tırnaksız verir — boşluk, tab ve ASCII dışı.
+    func testDiffTreeKeepsUnicodeAndWhitespaceInPaths() {
+        let files = GitPorcelainParser.parseDiffTreeZeroTerminated("M\0çğş dosya\tadı.txt\0")
+        XCTAssertEqual(files.map(\.path), ["çğş dosya\tadı.txt"])
+    }
+
+    // MARK: - status -z: rename kaynağı, çakışma, alt dizin ön eki (karar 202)
+
+    func testStatusKeepsRenameSourceButNotCopySource() {
+        let raw = "R  new.txt\0old.txt\0C  copy.txt\0source.txt\0 M plain.txt\0"
+        let changes = GitPorcelainParser.parseStatusZeroTerminated(raw)
+        XCTAssertEqual(changes.map(\.path), ["new.txt", "copy.txt", "plain.txt"])
+        XCTAssertEqual(changes.map(\.originalPath), ["old.txt", nil, nil])
+    }
+
+    func testStatusMarksUnmergedEntries() {
+        let raw = "UU both.txt\0AA added.txt\0DU ours.txt\0DD gone.txt\0A  staged.txt\0 D removed.txt\0"
+        let changes = GitPorcelainParser.parseStatusZeroTerminated(raw)
+        XCTAssertEqual(changes.map(\.isConflicted), [true, true, true, true, false, false])
+    }
+
+    func testStatusStripsCheckoutPrefixAndDropsPathsOutsideIt() {
+        let raw = " M pkg/src/a.swift\0?? pkg/new.txt\0 M top.txt\0R  pkg/moved.txt\0elsewhere/old.txt\0"
+        let changes = GitPorcelainParser.parseStatusZeroTerminated(raw, prefix: "pkg/")
+        XCTAssertEqual(changes.map(\.path), ["src/a.swift", "new.txt", "moved.txt"])
+        XCTAssertNil(changes.last?.originalPath, "ön ekin dışındaki kaynak checkout'a göreli ifade edilemez")
     }
 }
 

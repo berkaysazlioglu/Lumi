@@ -71,7 +71,7 @@ extension ToolsSearchField where Accessory == EmptyView {
     }
 }
 
-/// Source Control'ün Changes | History anahtarı — Git ve Plastic görünümleri
+/// Source Control'ün Changes | History anahtarı — Git görünümleri
 /// aynı seçimi paylaşır; seçim `LayoutStore`'dadır (sekme değişince ve panel
 /// kapanıp açılınca korunur, `ui-state`'e iner).
 struct SourceControlSectionSwitch: View {

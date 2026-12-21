@@ -96,14 +96,22 @@ public final class RepoStore: StoreLifecycle {
         let tree = await service.fileTree(repoPath: repoPath)
         let projectCapabilities = await service.capabilities(repoPath: repoPath)
         guard evictions.current(repoPath) == epoch else { return }
-        capabilities[repoPath] = projectCapabilities
+        // Karar 199: tazelemelerin çoğu hiçbir şeyi değiştirmez (içerik
+        // yazımı ağacı değiştirmez). `@Observable` eşit değeri yazınca da
+        // gözlemcileri uyandırır — bu sözlükleri okuyan top bar ve sağ panel
+        // her tik'te baştan kuruluyordu. Yalnız GERÇEK değişim yazılır.
+        let capabilitiesChanged = capabilities[repoPath] != projectCapabilities
+        if capabilitiesChanged { capabilities[repoPath] = projectCapabilities }
         // Unity projesi ilk açılışta otomatik Assets görünümüne geçer; kullanıcı
         // seçeneği elle değiştirdiyse (`explorerOptions` dolu) dokunulmaz.
         if projectCapabilities.isUnityProject, explorerOptions[repoPath] == nil {
             explorerOptions[repoPath] = ExplorerOptions.unityDefault
         }
-        fileTrees[repoPath] = tree
-        rebuildExplorer(repoPath)
+        let treeChanged = fileTrees[repoPath] != tree
+        if treeChanged { fileTrees[repoPath] = tree }
+        if treeChanged || capabilitiesChanged { rebuildExplorer(repoPath) }
+        // Revizyon "dosyalar değişti" sinyalidir (içerik araması, favoriler):
+        // ağaç aynı kalsa da artar; okuyanı yalnız açık arama yüzeyleridir.
         fileTreeRevisions[repoPath, default: 0] += 1
         if !autoExpandedRepos.contains(repoPath) {
             autoExpandedRepos.insert(repoPath)
@@ -124,9 +132,10 @@ public final class RepoStore: StoreLifecycle {
         if capabilities[repoPath]?.isUnityProject != true, explorerOptions[repoPath]?.unityAssetsOnly == true {
             explorerOptions[repoPath]?.unityAssetsOnly = false
         }
-        explorerTrees[repoPath] = (explorerOptions[repoPath] ?? ExplorerOptions()).project(
+        let projected = (explorerOptions[repoPath] ?? ExplorerOptions()).project(
             fileTrees[repoPath] ?? [], isUnityProject: capabilities[repoPath]?.isUnityProject == true
         )
+        if explorerTrees[repoPath] != projected { explorerTrees[repoPath] = projected }
     }
 
     public func searchContents(_ query: ExplorerContentQuery, in repoPath: String) async throws -> ExplorerContentResult {
@@ -153,7 +162,7 @@ public final class RepoStore: StoreLifecycle {
 
     /// Sağ panel hedefi açık tab'ı olmayan bir checkout'tan ayrılınca taranmış
     /// ağaç bırakılır; kullanıcının açtığı klasörler, Explorer seçenekleri ve
-    /// yetenek bilgisi (git / Plastic / Unity — üç bool) kalır: geri dönüşte
+    /// yetenek bilgisi (git / Unity — iki bool) kalır: geri dönüşte
     /// ağaç taze taranır, görünüm aynı açılır ve Source Control sekmesi tarama
     /// bitene dek kaybolup gelmez. Uçuştaki tarama yazmaz.
     public func release(_ repoPath: String) {

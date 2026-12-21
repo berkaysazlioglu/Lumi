@@ -57,7 +57,6 @@ struct ShellComposition {
             quickCommands: repo.quickCommands,
             favoriteFiles: repo.favoriteFiles,
             git: repo.gitStore,
-            plastic: repo.plasticStore,
             commitAssistant: repo.commitAssistant,
             agentHistory: repo.agentHistory,
             sessionShare: repo.sessionShare,

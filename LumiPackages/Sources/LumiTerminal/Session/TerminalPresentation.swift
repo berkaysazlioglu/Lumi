@@ -15,6 +15,8 @@ final class TerminalPresentation {
     /// yeniden yerleşim yapmalı. Varsayılan, host bağlanana kadar geçerli olan
     /// superview fallback'idir (`TerminalViewRegistry`/host bunu ezebilir).
     var onLayoutInvalidated: (() -> Void)?
+    /// Son `resumeDisplay`'den beri gizli besleme oldu mu.
+    private var hasOffscreenFeed = false
 
     init(view: TerminalView, scrollbackLines: Int) {
         self.view = view
@@ -28,6 +30,33 @@ final class TerminalPresentation {
     /// (design/00 Ek A §A.1-2 ack noktası).
     func feed(_ batch: Data) {
         view.feed(byteArray: ArraySlice([UInt8](batch)))
+    }
+
+    /// Görüntülenmeyen terminalin beslemesi (karar 200): emülatör YALNIZ parse
+    /// eder. `TerminalView.feed` her batch'ten sonra kendi display kuyruğunu
+    /// kurar — blink taraması, imleç/BiDi yerleşimi, kirli aralık hesabı,
+    /// erişilebilirlik bildirimleri — ve bunu view pencerede olmasa da yapar.
+    /// Ekran durumu yine tamdır; görünür olunca `resumeDisplay` yakalar.
+    ///
+    /// SwiftTerm'in `feedPrepare` paritesi: fare raporlaması açıkken akan çıktı
+    /// seçimi düşürür (seçim hücre koordinatıdır, içerik altından kayar).
+    func feedOffscreen(_ batch: Data) {
+        if !hasOffscreenFeed {
+            hasOffscreenFeed = true
+            if view.allowMouseReporting { view.selectNone() }
+        }
+        view.getTerminal().feed(buffer: ArraySlice([UInt8](batch)))
+    }
+
+    /// Gizliyken parse edilen çıktının görüntüye yansıması: boş bir feed
+    /// SwiftTerm'in display kuyruğunu kurar (imleç ve scroller konumu), ardından
+    /// buffer'dan tam çizim. Gizliyken beslenmediyse yalnız tam çizim yapılır.
+    func resumeDisplay() {
+        if hasOffscreenFeed {
+            hasOffscreenFeed = false
+            view.feed(byteArray: [])
+        }
+        redrawFromBuffer()
     }
 
     /// Buffer'dan tam yeniden çizim, SIGWINCH poke'u OLMADAN. Frame-oturma

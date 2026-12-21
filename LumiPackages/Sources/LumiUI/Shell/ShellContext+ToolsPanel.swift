@@ -34,12 +34,9 @@ extension ShellContext {
 
     /// Explorer'ın ↻'u: dosya ağacı + checkout'un kaynak kontrolü — dosya
     /// izleyicisi köprüsünün tazelediği her şey (`RepoFeatureAssembly`).
-    /// Yetenek bilgisi ağaç taramasında tazelendiği için kapılar ondan sonra
-    /// okunur; Plastic'te yalnız durum sorulur (sunucu sorgusu yok, karar 46).
+    /// Yetenek bilgisi ağaç taramasında tazelendiği için kapı ondan sonra okunur.
     func refreshProjectTools(_ repoPath: String) async {
         await repos.loadFileTree(repoPath)
-        let capabilities = repos.capabilities[repoPath]
-        if capabilities?.isGitRepo == true { await git.refresh(repoPath) }
-        if capabilities?.isPlasticWorkspace == true { await plastic.refreshStatus(repoPath) }
+        if repos.capabilities[repoPath]?.isGitRepo == true { await git.refresh(repoPath) }
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Git history rozetlerinin sunum kuralları (Orca `dedupeRemoteTrackingRefs` +
-/// `compareGitHistoryRefs` portu). Saf; Plastic rozetleri bunu kullanmaz.
+/// `compareGitHistoryRefs` portu). Saf.
 public enum GitRefDisplay {
     /// Rozet sırası: checkout edilmiş ref → upstream → kalanlar ayrıştırıcının
     /// kategori sırasında (yerel → uzak → tag).

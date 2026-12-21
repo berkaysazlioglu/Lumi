@@ -19,8 +19,6 @@ public protocol ServiceRegistry: AnyObject {
     /// Karar 115: Git worktree'lerinin canlı keşfi + dizin izleyicileri.
     var worktrees: any WorktreeDiscovering { get }
     var git: any GitServicing { get }
-    /// Plastic SCM yüzeyi (karar 46): okuma + checkin/undo.
-    var plastic: any PlasticServicing { get }
     /// Commit/checkin mesajı üreticisi (karar 47) — `claude -p` arka planda.
     var commitMessages: any CommitMessageGenerating { get }
     /// Hızlı komut üreticisi (karar 92) — araçlı `claude -p`.

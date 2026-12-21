@@ -129,7 +129,6 @@ final class ShellNavigationIntentTests: XCTestCase {
             quickCommands: context.quickCommands,
             favoriteFiles: context.favoriteFiles,
             git: context.git,
-            plastic: context.plastic,
             commitAssistant: context.commitAssistant,
             agentHistory: context.agentHistory,
             fileViewer: context.fileViewer,

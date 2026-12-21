@@ -5,7 +5,11 @@ import LumiKit
 /// (design/02 §4, karar 4). Saf — testler doğrudan string'le sürer.
 enum UnifiedDiffParser {
     static func parse(_ raw: String, filePath: String) -> UnifiedDiff {
-        if raw.contains("Binary files ") || raw.contains("GIT binary patch") {
+        // Binary işareti diff BAŞLIĞINDADIR (ilk hunk'tan önce). Bütün metinde
+        // aramak, içeriğinde bu sözcükler geçen metin dosyasını (bu ayrıştırıcının
+        // kendisi, testleri, git belgeleri) binary gösteriyordu (karar 202).
+        let header = raw.range(of: "\n@@").map { raw[..<$0.lowerBound] } ?? raw[...]
+        if !raw.hasPrefix("@@"), header.contains("Binary files ") || header.contains("GIT binary patch") {
             return UnifiedDiff(filePath: filePath, isBinary: true, hunks: [])
         }
 

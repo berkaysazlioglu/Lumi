@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import XCTest
 import LumiKit
 import LumiTestSupport
@@ -34,6 +35,60 @@ final class TerminalChatStoreTests: XCTestCase {
         store.toggle(id)
         await store.follow(id, sessionID: "sid", repoPath: "/repo")
         return store
+    }
+
+    // MARK: - Terminal başına gözlem (karar 203)
+
+    private final class ObservationFlag: @unchecked Sendable {
+        var didFire = false
+    }
+
+    /// Bir sohbete düşen satır yalnız o terminalin görünümlerini uyandırır:
+    /// eskiden bütün kart header'ları ve açık bütün chat'ler yeniden çiziliyordu.
+    func testTranscriptAppendOnlyNotifiesObserversOfThatTerminal() {
+        let other = spawn(claudeSessionID: "other")
+        let (store, _) = makeStore([])
+        store.toggle(id)
+        store.toggle(other)
+        store.apply(.snapshot([text("1", .user, "hi")]), to: id)
+
+        let otherFlag = ObservationFlag()
+        let ownFlag = ObservationFlag()
+        withObservationTracking {
+            _ = store.isOpen(other)
+            _ = store.session(for: other)?.entries
+        } onChange: { otherFlag.didFire = true }
+        withObservationTracking { _ = store.session(for: self.id)?.entries } onChange: { ownFlag.didFire = true }
+
+        store.apply(.append([text("2", .assistant, "hello")]), to: id)
+
+        XCTAssertTrue(ownFlag.didFire)
+        XCTAssertFalse(otherFlag.didFire, "başka terminalin sohbeti bu kartı yeniden çizdirmemeli")
+        XCTAssertEqual(store.session(for: id)?.entries.count, 2)
+    }
+
+    /// Henüz oturumu olmayan terminali izleyen header, chat açılınca uyanır.
+    func testOpeningChatNotifiesObserverOfATerminalWithoutSession() {
+        let (store, _) = makeStore([])
+        let flag = ObservationFlag()
+        withObservationTracking { _ = store.isOpen(self.id) } onChange: { flag.didFire = true }
+
+        store.toggle(id)
+
+        XCTAssertTrue(flag.didFire)
+        XCTAssertTrue(store.isOpen(id))
+    }
+
+    func testDuplicateAppendDoesNotNotifyObservers() {
+        let (store, _) = makeStore([])
+        store.toggle(id)
+        store.apply(.snapshot([text("1", .user, "hi")]), to: id)
+        let flag = ObservationFlag()
+        withObservationTracking { _ = store.session(for: self.id) } onChange: { flag.didFire = true }
+
+        store.apply(.append([text("1", .user, "hi")]), to: id)
+
+        XCTAssertFalse(flag.didFire)
     }
 
     func testToggleOpensAndCloses() {

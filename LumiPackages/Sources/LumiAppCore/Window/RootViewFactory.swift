@@ -27,6 +27,10 @@ struct RootViewFactory {
     func makeContentView() -> NSView {
         let hosting = NSHostingView(rootView: makeRootView())
         hosting.safeAreaRegions = []
+        // Karar 199: pencere boyutunu içerik belirlemez (`MainWindowController`
+        // `minSize`'ı kendisi koyar). Varsayılan seçenekler her SwiftUI
+        // geçersizleşmesinde kök ağacı min / ideal / max için ÜÇ kez ölçüyordu.
+        hosting.sizingOptions = []
         return hosting
     }
 }

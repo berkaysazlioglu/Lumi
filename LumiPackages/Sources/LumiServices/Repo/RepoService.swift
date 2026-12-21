@@ -22,6 +22,8 @@ public actor RepoService: RepoServicing {
     private var additionalPaths: [AdditionalPath] = []
     private var rootWatchers: [String: DirectoryWatcher] = [:]
     private var fileTreeWatchers: [String: RecursiveDirectoryWatcher] = [:]
+    /// Git dizinleri çözülürken bekleyen `watchFileTree` çağrıları.
+    private var pendingWatches: Set<String> = []
 
     public init(
         watchDebounce: TimeInterval = RepoService.rootWatchDebounce,
@@ -96,9 +98,7 @@ public actor RepoService: RepoServicing {
         return ProjectCapabilities(
             isGitRepo: git?.exitCode == 0 && git?.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "true",
             isUnityProject: isDirectory(repoPath + "/Assets")
-                && FileManager.default.fileExists(atPath: repoPath + "/ProjectSettings/ProjectVersion.txt"),
-            // Karar 46: `cm` süreci açmadan, `.plastic/` varlığıyla tanınır.
-            isPlasticWorkspace: isDirectory(repoPath + "/.plastic")
+                && FileManager.default.fileExists(atPath: repoPath + "/ProjectSettings/ProjectVersion.txt")
         )
     }
 
@@ -109,6 +109,8 @@ public actor RepoService: RepoServicing {
     /// watcher yönetimi) kilitlemesin (karar 28).
     public func fileTree(repoPath: String) async -> [FileTreeNode] {
         let ignored = await gitIgnoredPaths(repoPath)
+        // Karar 199: ignore'lu dizinlere düşen yazımlar izleyicide süzülür.
+        fileTreeWatchers[repoPath]?.setIgnoredPaths(ignored)
         return await Task.detached(priority: .utility) {
             FileTreeBuilder.build(root: repoPath, ignoredPaths: ignored)
         }.value
@@ -130,20 +132,38 @@ public actor RepoService: RepoServicing {
         return Set(output.stdout.split(separator: "\0").map(String.init))
     }
 
-    public func watchFileTree(repoPath: String) {
-        guard fileTreeWatchers[repoPath] == nil else { return }
+    /// Karar 199: bağlı worktree'de git dizinleri checkout'un dışındadır —
+    /// izleyici kurulmadan önce çözülür (`GitDirectoryLayout`). Çözüm sürerken
+    /// gelen `unwatch` izleyicinin geç kurulmasını engeller.
+    public func watchFileTree(repoPath: String) async {
+        guard fileTreeWatchers[repoPath] == nil, pendingWatches.insert(repoPath).inserted else { return }
+        let layout = await gitDirectoryLayout(repoPath)
+        guard pendingWatches.remove(repoPath) != nil else { return }
         fileTreeWatchers[repoPath] = RecursiveDirectoryWatcher(
             path: repoPath,
             latency: Self.fileTreeWatchLatency,
             queue: watchQueue,
-            excludedNames: FileTreeBuilder.watchNoiseNames
-        ) { [broadcaster] in
-            broadcaster.send(.fileTreeChanged(repoPath: repoPath))
+            excludedNames: FileTreeBuilder.watchNoiseNames,
+            gitLayout: layout
+        ) { [broadcaster] change in
+            if change.contains(.workTree) { broadcaster.send(.fileTreeChanged(repoPath: repoPath)) }
+            if change.contains(.gitState) { broadcaster.send(.gitStateChanged(repoPath: repoPath)) }
         }
     }
 
     public func unwatchFileTree(repoPath: String) {
+        pendingWatches.remove(repoPath)
         fileTreeWatchers.removeValue(forKey: repoPath)?.cancel()
+    }
+
+    private func gitDirectoryLayout(_ repoPath: String) async -> GitDirectoryLayout? {
+        guard let output = await runner.run(
+            "/usr/bin/git",
+            arguments: ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir"],
+            currentDirectory: repoPath,
+            timeout: 5
+        ), output.exitCode == 0 else { return nil }
+        return GitDirectoryLayout.parse(output.stdout, repoPath: repoPath)
     }
 
     // MARK: - Keşif

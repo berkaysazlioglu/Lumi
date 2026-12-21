@@ -49,6 +49,18 @@ final class RepoPathGuardTests: XCTestCase {
         )
     }
 
+    /// Karar 202: git argümanı olan yolda YAPRAK symlink çözülmez (git linki
+    /// kendisiyle izler); üst dizin üzerinden kaçış yine reddedilir.
+    func testKeepingLeafAllowsSymlinkItselfButNotTraversalThroughIt() throws {
+        try FileManager.default.createSymbolicLink(atPath: repoRoot + "/shared", withDestinationPath: "/etc")
+
+        let resolved = try guardian.resolveKeepingLeaf(repoPath: repoRoot, relativePath: "shared")
+        XCTAssertTrue(resolved.hasSuffix("/shared"))
+        XCTAssertThrowsError(try guardian.resolveKeepingLeaf(repoPath: repoRoot, relativePath: "shared/passwd"))
+        XCTAssertThrowsError(try guardian.resolveKeepingLeaf(repoPath: repoRoot, relativePath: "../outside"))
+        XCTAssertThrowsError(try guardian.resolve(repoPath: repoRoot, relativePath: "shared"), "okuma yolu linki izler")
+    }
+
     func testRepoRootItselfIsAllowed() throws {
         let resolved = try guardian.resolve(repoPath: repoRoot, relativePath: ".")
 

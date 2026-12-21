@@ -92,7 +92,56 @@ public final class TerminalChatStore {
         }
     }
 
-    public internal(set) var sessions: [TerminalID: Session] = [:]
+    /// Terminal başına oturum durumu (karar 203).
+    ///
+    /// Eskiden tek bir gözlemlenen sözlüktü: bir sohbete düşen HER transkript
+    /// satırı sözlüğü yeniden yazıyor, onu okuyan bütün kart header'ları ve
+    /// açık bütün chat görünümleri — başka terminallerinki dahil — yeniden
+    /// çiziliyordu. Şimdi her terminalin durumu kendi gözlemlenebilir
+    /// hücresindedir: bir sohbetteki değişim yalnız o kartı uyandırır. Yazım
+    /// yüzeyi (`sessions[id]`) aynıdır.
+    var sessions: SessionMap { SessionMap(store: self) }
+
+    /// Tek terminalin oturumunu taşıyan gözlemlenebilir hücre.
+    @Observable
+    final class SessionCell {
+        var session: Session
+        init(_ session: Session) { self.session = session }
+    }
+
+    @ObservationIgnored fileprivate var cells: [TerminalID: SessionCell] = [:]
+    /// Hücre eklendi / silindi: henüz oturumu olmayan terminali izleyen
+    /// görünümler (kart header'ı) bununla uyanır.
+    fileprivate var membershipRevision = 0
+
+    /// `sessions[id]` sözdizimini koruyan görünüm: okuma yalnız o terminalin
+    /// hücresini (yoksa üyeliği) gözlemler; yazım eşit değeri yeniden yazmaz.
+    @MainActor
+    struct SessionMap {
+        fileprivate let store: TerminalChatStore
+
+        subscript(id: TerminalID) -> Session? {
+            get {
+                if let cell = store.cells[id] { return cell.session }
+                _ = store.membershipRevision
+                return nil
+            }
+            nonmutating set {
+                guard let newValue else {
+                    if store.cells.removeValue(forKey: id) != nil { store.membershipRevision += 1 }
+                    return
+                }
+                if let cell = store.cells[id] {
+                    if cell.session != newValue { cell.session = newValue }
+                } else {
+                    store.cells[id] = SessionCell(newValue)
+                    store.membershipRevision += 1
+                }
+            }
+        }
+
+        var ids: [TerminalID] { Array(store.cells.keys) }
+    }
     /// Composer durumu terminal başına ayrı bir gözlemlenebilir nesnededir:
     /// tuş vuruşu mesaj listesini yeniden çizdirmez.
     @ObservationIgnored var composers: [TerminalID: TerminalChatComposer] = [:]
@@ -247,7 +296,7 @@ public final class TerminalChatStore {
 
     /// Kapanmış terminallerin kayıtları düşer.
     private func pruneClosedTerminals() {
-        sessions = sessions.filter { terminals.meta(for: $0.key) != nil }
+        for id in sessions.ids where terminals.meta(for: id) == nil { sessions[id] = nil }
         composers = composers.filter { terminals.meta(for: $0.key) != nil }
     }
 }

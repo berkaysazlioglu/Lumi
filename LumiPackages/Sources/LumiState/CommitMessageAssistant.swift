@@ -2,10 +2,8 @@ import Foundation
 import LumiKit
 import Observation
 
-/// Commit/checkin mesajı üretim akışı (karar 47): Git ve Plastic composer'ları
-/// aynı asistanı kullanır. Store yalnız "uçuşta mı?" durumunu ve hata
-/// raporlamasını taşır; isteğin içeriğini VCS store'u kurar
-/// (`GitStore.commitMessageRequest` / `PlasticStore.checkinMessageRequest`),
+/// Commit mesajı üretim akışı (karar 47). Store yalnız "uçuşta mı?" durumunu
+/// ve hata raporlamasını taşır; isteğin içeriğini `GitStore.commitMessageRequest` kurar,
 /// sonucu `ShellContext` koordinasyon intent'i mesaj alanına yazar.
 @Observable
 @MainActor

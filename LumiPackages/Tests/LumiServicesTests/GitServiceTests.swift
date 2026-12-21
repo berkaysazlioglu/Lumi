@@ -77,8 +77,10 @@ final class GitServiceTests: XCTestCase {
     }
 
     private func write(_ name: String, _ content: String) throws {
+        let url = repoDir.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try content.write(
-            to: repoDir.appendingPathComponent(name),
+            to: url,
             atomically: true,
             encoding: .utf8
         )
@@ -222,7 +224,7 @@ final class GitServiceTests: XCTestCase {
         let status = await service.status(repoPath: plain.path)
         XCTAssertTrue(branches.isEmpty)
         XCTAssertTrue(commits.isEmpty)
-        XCTAssertTrue(status.isEmpty)
+        XCTAssertNil(status, "okunamayan durum 'temiz ağaç' değildir (karar 202)")
     }
 
     // MARK: - Status (porcelain parse)
@@ -240,7 +242,9 @@ final class GitServiceTests: XCTestCase {
         try FileManager.default.removeItem(at: repoDir.appendingPathComponent("to-delete.txt")) // D
         try git("mv", "to-rename.txt", "renamed.txt") // R → to path
 
-        let status = await service.status(repoPath: repoDir.path)
+        let statusResult = await service.status(repoPath: repoDir.path)
+
+        let status = try XCTUnwrap(statusResult)
         let byPath = Dictionary(uniqueKeysWithValues: status.map { ($0.path, $0.status) })
 
         XCTAssertEqual(byPath["tracked.txt"], .modified)
@@ -266,9 +270,224 @@ final class GitServiceTests: XCTestCase {
         )
 
         let status = await service.status(repoPath: repoDir.path)
-        XCTAssertTrue(status.isEmpty, "commit sonrası working tree temiz olmalı")
+        XCTAssertEqual(status, [], "commit sonrası working tree temiz olmalı")
         let commits = await service.commits(repoPath: repoDir.path, branch: nil)
         XCTAssertEqual(commits.first?.message, "feat: both files")
+    }
+
+    // MARK: - Karar 202: commit'in eskiden takıldığı durumlar
+
+    /// `git rm` ile ZATEN stage edilmiş silme: `git add -- yol` "pathspec did
+    /// not match" ile bütün seçimi düşürüyordu.
+    func testCommitIncludesAlreadyStagedDeletion() async throws {
+        try write("keep.txt", "v1")
+        try write("gone.txt", "bye")
+        try commitAll("base")
+        try git("rm", "-q", "gone.txt")
+        try write("keep.txt", "v2")
+
+        try await service.commit(repoPath: repoDir.path, message: "remove", files: ["gone.txt", "keep.txt"])
+
+        let status = await service.status(repoPath: repoDir.path)
+        XCTAssertEqual(status, [])
+    }
+
+    /// Yeniden adlandırmada yalnız hedef commit'lenince kaynağın silinmesi
+    /// index'te asılı kalıyordu.
+    func testCommitOfRenameAlsoCommitsTheSourceDeletion() async throws {
+        try write("old.txt", "content that survives the rename")
+        try commitAll("base")
+        try git("mv", "old.txt", "new.txt")
+
+        let beforeResult = await service.status(repoPath: repoDir.path)
+
+        let before = try XCTUnwrap(beforeResult)
+        XCTAssertEqual(before.map(\.path), ["new.txt"])
+        XCTAssertEqual(before.first?.originalPath, "old.txt")
+
+        try await service.commit(repoPath: repoDir.path, message: "rename", files: ["new.txt"])
+
+        let status = await service.status(repoPath: repoDir.path)
+        XCTAssertEqual(status, [], "kaynağın silinmesi de commit'e girmeli")
+    }
+
+    /// Seçilmeyen değişiklik commit'e girmez ve çalışma ağacında kalır.
+    func testCommitLeavesUnselectedChangesAlone() async throws {
+        try write("a.txt", "v1")
+        try write("b.txt", "v1")
+        try commitAll("base")
+        try write("a.txt", "v2")
+        try write("b.txt", "v2")
+        try git("add", "b.txt") // stage edilmiş ama SEÇİLMEMİŞ
+
+        try await service.commit(repoPath: repoDir.path, message: "only a", files: ["a.txt"])
+
+        let statusResult = await service.status(repoPath: repoDir.path)
+
+        let status = try XCTUnwrap(statusResult)
+        XCTAssertEqual(status.map(\.path), ["b.txt"])
+    }
+
+    func testCommitHandlesUnicodeAndWhitespaceInFileNames() async throws {
+        try write("çğş dosya adı.txt", "v1")
+        try commitAll("base")
+        try write("çğş dosya adı.txt", "v2")
+        try write("yeni ünï.txt", "new")
+
+        try await service.commit(
+            repoPath: repoDir.path, message: "unicode", files: ["çğş dosya adı.txt", "yeni ünï.txt"]
+        )
+
+        let status = await service.status(repoPath: repoDir.path)
+        XCTAssertEqual(status, [])
+    }
+
+    private func makeConflict() throws {
+        try write("f.txt", "base\n")
+        try commitAll("base")
+        try git("checkout", "-q", "-b", "other")
+        try write("f.txt", "theirs\n")
+        try commitAll("theirs")
+        try git("checkout", "-q", "main")
+        try write("f.txt", "ours\n")
+        try commitAll("ours")
+        _ = try? git("merge", "-q", "other") // çakışır: exit 1
+    }
+
+    /// Çözülmemiş çakışmada commit index'e DOKUNMADAN reddedilir — eskiden
+    /// `git add` dosyayı (çakışma işaretleriyle) "çözüldü" diye işaretliyor,
+    /// ardından commit yine de başarısız oluyordu.
+    func testCommitDuringUnresolvedMergeIsRefusedWithoutTouchingTheIndex() async throws {
+        try makeConflict()
+        let beforeResult = await service.status(repoPath: repoDir.path)
+        let before = try XCTUnwrap(beforeResult)
+        XCTAssertEqual(before.first?.isConflicted, true)
+
+        do {
+            try await service.commit(repoPath: repoDir.path, message: "merge", files: ["f.txt"])
+            XCTFail("çakışma varken commit başarılı oldu")
+        } catch let error as LumiError {
+            guard case .gitFailed(_, let detail) = error else { return XCTFail("beklenmeyen hata: \(error)") }
+            XCTAssertTrue(detail.contains("conflict"), detail)
+        }
+
+        let afterResult = await service.status(repoPath: repoDir.path)
+
+        let after = try XCTUnwrap(afterResult)
+        XCTAssertEqual(after.first?.isConflicted, true, "dosya çözüldü diye işaretlenmemeli")
+    }
+
+    /// Çakışma çözülünce merge commit'i atılabilir (git kısmi commit'e izin vermez).
+    func testCommitConcludesAResolvedMerge() async throws {
+        try makeConflict()
+        try write("f.txt", "resolved\n")
+        try git("add", "f.txt")
+
+        try await service.commit(repoPath: repoDir.path, message: "merge other", files: ["f.txt"])
+
+        let status = await service.status(repoPath: repoDir.path)
+        XCTAssertEqual(status, [])
+        let history = await service.history(repoPath: repoDir.path, limit: 1)
+        XCTAssertEqual(history.first?.parentHashes.count, 2, "sonuç bir merge commit'i olmalı")
+    }
+
+    // MARK: - Karar 202: checkout git kökünün alt dizini
+
+    /// `status` yolları köke göre basar; checkout alt dizindeyse yollar
+    /// checkout'a göreli olmalı ve commit / diff aynı yollarla çalışmalı.
+    func testSubdirectoryCheckoutUsesCheckoutRelativePaths() async throws {
+        let package = repoDir.appendingPathComponent("pkg")
+        try FileManager.default.createDirectory(at: package.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try write("top.txt", "v1")
+        try write("pkg/src/x.txt", "v1\n")
+        try commitAll("base")
+        try write("top.txt", "v2")
+        try write("pkg/src/x.txt", "v2\n")
+        try write("pkg/new.txt", "new")
+
+        let statusResult = await service.status(repoPath: package.path)
+
+        let status = try XCTUnwrap(statusResult)
+        XCTAssertEqual(Set(status.map(\.path)), ["src/x.txt", "new.txt"], "kök dosyası alt dizin checkout'unda listelenmez")
+
+        let diff = try await service.fileDiff(repoPath: package.path, file: "src/x.txt")
+        XCTAssertFalse(diff.hunks.isEmpty)
+
+        try await service.commit(repoPath: package.path, message: "pkg", files: ["src/x.txt", "new.txt"])
+
+        let after = await service.status(repoPath: package.path)
+        XCTAssertEqual(after, [])
+        let rootStatusResult = await service.status(repoPath: repoDir.path)
+        let rootStatus = try XCTUnwrap(rootStatusResult)
+        XCTAssertEqual(rootStatus.map(\.path), ["top.txt"], "seçilmeyen kök dosyası commit'e girmedi")
+
+        let shaResult = await service.history(repoPath: package.path, limit: 1).first?.hash
+
+        let sha = try XCTUnwrap(shaResult)
+        let files = await service.commitFiles(repoPath: package.path, sha: sha)
+        XCTAssertEqual(Set(files.map(\.path)), ["src/x.txt", "new.txt"])
+        let fileDiff = try await service.commitFileDiff(repoPath: package.path, sha: sha, file: "src/x.txt")
+        XCTAssertFalse(fileDiff.hunks.isEmpty)
+    }
+
+    // MARK: - Karar 202: diff'in eskiden boş / hatalı döndüğü durumlar
+
+    func testFileDiffOfStagedDeletionShowsRemovedContent() async throws {
+        try write("gone.txt", "line one\nline two\n")
+        try commitAll("base")
+        try git("rm", "-q", "gone.txt")
+
+        let diff = try await service.fileDiff(repoPath: repoDir.path, file: "gone.txt")
+
+        let removed = diff.hunks.flatMap(\.lines).filter { $0.kind == .deletion }.map(\.text)
+        XCTAssertEqual(removed, ["line one", "line two"])
+    }
+
+    func testFileDiffOfStagedFileInRepositoryWithoutCommits() async throws {
+        try write("first.txt", "hello\n")
+        try git("add", "first.txt")
+
+        let diff = try await service.fileDiff(repoPath: repoDir.path, file: "first.txt")
+
+        XCTAssertFalse(diff.hunks.isEmpty, "HEAD yokken stage edilen içerik gösterilir")
+    }
+
+    func testCommitFilesKeepUnicodeNames() async throws {
+        try write("çğş dosya.txt", "v1\n")
+        try commitAll("unicode")
+        let shaResult = await service.history(repoPath: repoDir.path, limit: 1).first?.hash
+        let sha = try XCTUnwrap(shaResult)
+
+        let files = await service.commitFiles(repoPath: repoDir.path, sha: sha)
+
+        XCTAssertEqual(files.map(\.path), ["çğş dosya.txt"])
+        let diff = try await service.commitFileDiff(repoPath: repoDir.path, sha: sha, file: "çğş dosya.txt")
+        XCTAssertFalse(diff.hunks.isEmpty)
+    }
+
+    func testWorkingTreeDiffTextIncludesUntrackedUnicodeFile() async throws {
+        try write("a.txt", "v1")
+        try commitAll("base")
+        try write("ünï.txt", "fresh\n")
+
+        let text = await service.workingTreeDiffText(repoPath: repoDir.path, files: ["ünï.txt"])
+
+        XCTAssertTrue(text.contains("+fresh"), text)
+    }
+
+    /// Repo dışını gösteren symlink git için sıradan bir girdidir (içeriği
+    /// değil kendisi izlenir): commit'i durdurmamalı, diff'i açılmalı.
+    func testSymlinkPointingOutsideTheRepositoryCanBeCommitted() async throws {
+        try write("a.txt", "v1")
+        try commitAll("base")
+        try FileManager.default.createSymbolicLink(
+            atPath: repoDir.appendingPathComponent("shared").path, withDestinationPath: "/usr/share"
+        )
+
+        try await service.commit(repoPath: repoDir.path, message: "link", files: ["shared"])
+
+        let status = await service.status(repoPath: repoDir.path)
+        XCTAssertEqual(status, [])
     }
 
     func testCommitWithNoFilesThrows() async {
@@ -452,19 +671,19 @@ final class GitServiceTests: XCTestCase {
             guard case .gitFailed(let operation, let detail) = error else {
                 return XCTFail("beklenmeyen hata: \(error)")
             }
-            XCTAssertEqual(operation, "add")
+            XCTAssertEqual(operation, "commit")
             XCTAssertTrue(
                 detail.contains("yok.txt"),
-                "detail ilk add'in stderr'i olmalı, 'timeout' değil: \(detail)"
+                "detail git'in kendi stderr'i olmalı, 'timeout' değil: \(detail)"
             )
         }
 
         let trace = (try? String(contentsOf: traceFile, encoding: .utf8)) ?? ""
-        let addRuns = trace
+        let stageRuns = trace
             .split(separator: "\n")
-            .filter { $0.contains("built-in: git add") }
+            .filter { $0.contains("built-in: git update-index") }
             .count
-        XCTAssertEqual(addRuns, 1, "git add ikinci kez koştu:\n\(trace)")
+        XCTAssertEqual(stageRuns, 1, "stage adımı ikinci kez koştu:\n\(trace)")
     }
 
     // MARK: - Diff'ler

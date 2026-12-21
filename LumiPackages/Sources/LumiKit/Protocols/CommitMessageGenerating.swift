@@ -1,8 +1,6 @@
 import Foundation
 
-/// Commit/checkin mesajı üretim isteği (karar 47): VCS'den bağımsız — Git
-/// seçili dosyaların çalışma ağacı diff'ini, Plastic yalnız dosya listesini
-/// verir (Plastic'te çalışma alanı diff'i CLI'dan metin olarak alınamaz).
+/// Commit mesajı üretim isteği (karar 47): seçili dosyalar + çalışma ağacı diff'i.
 public struct CommitMessageRequest: Sendable, Equatable {
     public struct Change: Sendable, Equatable {
         public let path: String
@@ -14,7 +12,7 @@ public struct CommitMessageRequest: Sendable, Equatable {
         }
     }
 
-    /// Kullanıcıya görünen VCS adı ("Git" / "Plastic SCM") — prompt'ta geçer.
+    /// Kullanıcıya görünen VCS adı ("Git") — prompt'ta geçer.
     public let vcsName: String
     public let changes: [Change]
     /// Unified diff metni; yoksa boş.

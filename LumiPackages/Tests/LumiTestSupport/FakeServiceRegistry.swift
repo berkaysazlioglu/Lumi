@@ -35,7 +35,6 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var taskCredentials: any TaskCredentialStoring = FakeTaskCredentialStore()
     public var taskAgentTools: any TaskAgentToolServing = FakeTaskAgentTools()
     public var git: any GitServicing
-    public var plastic: any PlasticServicing = FakePlasticService()
     public var commitMessages: any CommitMessageGenerating = FakeCommitMessageGenerator()
     public var quickCommandGenerator: any QuickCommandGenerating = FakeQuickCommandGenerator()
     public var quickCommandScripts: any QuickCommandScriptWriting = FakeQuickCommandScriptWriter()

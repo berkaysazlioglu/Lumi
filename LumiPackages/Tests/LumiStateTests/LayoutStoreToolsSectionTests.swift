@@ -7,7 +7,7 @@ import LumiTestSupport
 
 /// Source Control'ün Changes / History bölümü ve Changes daraltması
 /// `LayoutStore`'dadır (karar 72 gerekçesi): sekme değişince, panel kapanıp
-/// açılınca ve yeniden açılışta korunur; Git ve Plastic ortak kullanır.
+/// açılınca ve yeniden açılışta korunur.
 @MainActor
 final class LayoutStoreToolsSectionTests: XCTestCase {
     private var config: FakeConfigService!

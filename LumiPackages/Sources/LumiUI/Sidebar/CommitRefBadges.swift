@@ -2,21 +2,14 @@ import LumiKit
 import SwiftUI
 
 /// Commit satırındaki ref rozetleri (karar 40/45): en fazla iki rozet + "+N"
-/// (Orca kuralı — dar sidebar'da ref listesi mesajı ezmemeli). Git History ve
-/// Plastic History aynı bileşeni kullanır.
+/// (Orca kuralı — dar sidebar'da ref listesi mesajı ezmemeli).
 struct CommitRefBadges: View {
     let refs: [GitRef]
     /// Rozetin ait olduğu düğümün lane rengi; `isCurrent` ref accent alır.
     let colorIndex: Int
-    /// Rozet metni (karar 46 eki: Plastic `…/parent/current` kısaltması);
-    /// tooltip her zaman TAM adı gösterir.
-    var displayName: (GitRef) -> String = { $0.name }
-    /// Verilirse rozet bu genişliği aşamaz ve sığmayan metin rozet içinde
-    /// sürekli kayar (dükkân tabelası); nil → Git davranışı (orta kırpma).
-    var marqueeMaxWidth: CGFloat? = nil
-    /// Verilirse rozet rengi buradan gelir (Git: Orca `colorMap` — yalnız
-    /// checkout edilmiş ref ve upstream renklidir); nil dönen ref nötr çizilir.
-    /// Verilmezse Plastic davranışı sürer: düğümün lane rengi.
+    /// Verilirse rozet rengi buradan gelir (Orca `colorMap` — yalnız checkout
+    /// edilmiş ref ve upstream renklidir); nil dönen ref nötr çizilir.
+    /// Verilmezse düğümün lane rengi kullanılır.
     var refColor: ((GitRef) -> Color?)? = nil
 
     static let maxVisibleRefs = 2
@@ -42,7 +35,11 @@ struct CommitRefBadges: View {
     private func badge(_ ref: GitRef) -> some View {
         let color = refColor.map { $0(ref) ?? Theme.textSecondary }
             ?? (ref.isCurrent ? Theme.accentVivid : Theme.Graph.laneColor(colorIndex))
-        return label(displayName(ref), color: color)
+        return Text(ref.name)
+            .font(Theme.Typography.ui(.caption, weight: .medium))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .truncationMode(.middle)
             .padding(.horizontal, Theme.Spacing.xs)
             .padding(.vertical, Theme.Spacing.xxxs)
             .background(Theme.bgElevated)
@@ -52,26 +49,6 @@ struct CommitRefBadges: View {
                     .stroke(color.opacity(Self.badgeBorderOpacity), lineWidth: Theme.Stroke.hairline)
             )
             .help(Self.help(ref))
-    }
-
-    @ViewBuilder
-    private func label(_ text: String, color: Color) -> some View {
-        if let marqueeMaxWidth {
-            MarqueeText(
-                text: text,
-                font: Theme.Typography.ui(.caption, weight: .medium),
-                color: color,
-                animating: true,
-                trailingGap: Theme.Graph.refBadgeMarqueeGap,
-                maxWidth: marqueeMaxWidth  // kısa ad rozeti daraltır; uzun ad tavana dayanır ve kayar
-            )
-        } else {
-            Text(text)
-                .font(Theme.Typography.ui(.caption, weight: .medium))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
     }
 
     static func help(_ ref: GitRef) -> String {

@@ -7,8 +7,6 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
     case spawnFailed(reason: String)
     case terminalNotFound(TerminalID)
     case gitFailed(operation: String, detail: String)
-    /// Plastic SCM `cm` yazma operasyonu (checkin/undo) başarısız (karar 46).
-    case plasticFailed(operation: String, detail: String)
     /// Commit mesajı üretimi (`claude -p`) başarısız ya da boş yanıt (karar 47).
     case commitMessageGenerationFailed(detail: String)
     /// Karar 152: prompt etiketleme / etiket önerisi (haiku) başarısız.
@@ -48,8 +46,6 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
             return "Terminal not found: \(id)"
         case .gitFailed(let operation, let detail):
             return "Git \(operation) failed: \(detail)"
-        case .plasticFailed(let operation, let detail):
-            return "Plastic SCM \(operation) failed: \(detail)"
         case .commitMessageGenerationFailed(let detail):
             return "Could not generate commit message: \(detail)"
         case .promptTaggingFailed(let detail):

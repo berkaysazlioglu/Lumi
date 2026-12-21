@@ -26,10 +26,6 @@ public extension Theme {
         /// 96pt — kayan (marquee) ref rozetinin tavanı (karar 46 eki): rozet
         /// bundan geniş olamaz, uzun ad rozet içinde kayar, yorum yer bulur.
         public static var refBadgeMaxWidth: CGFloat { Theme.scaled(96) }
-        /// Rozet marquee'sinin döngü aralığı: metin bir tur attıktan sonra bu
-        /// kadar boşluk bırakılır (`MarqueeText.trailingGap`in dar rozet sürümü).
-        public static var refBadgeMarqueeGap: CGFloat { Theme.scaled(24) }
-
         /// 5 basamaklı lane paleti. 0 = checkout edilmiş branch (mor vurgu).
         public static let laneColors: [Color] = [
             Theme.accentPrimary,

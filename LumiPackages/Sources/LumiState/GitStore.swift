@@ -105,7 +105,20 @@ public final class GitStore {
         let token = branchTokens.begin(repoPath)
         let list = await git.branches(repoPath: repoPath)
         guard branchTokens.isCurrent(repoPath, token) else { return }
-        branches[repoPath] = list
+        assign(\.branches, list, for: repoPath)
+    }
+
+    /// Yalnız GERÇEK değişimi yazar (karar 199). `@Observable` eşit değer
+    /// atanınca da gözlemcileri uyandırır; dosya izleyicisi tik'lerinin çoğu
+    /// git verisini değiştirmediği hâlde dalı okuyan top bar ve Projects
+    /// satırları her tik'te baştan kuruluyordu. `nil` anahtarı siler.
+    private func assign<Value: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<GitStore, [String: Value]>,
+        _ value: Value?,
+        for repoPath: String
+    ) {
+        guard self[keyPath: keyPath][repoPath] != value else { return }
+        self[keyPath: keyPath][repoPath] = value
     }
 
     /// Graph history + remote bağlamı. `gh` yoklaması yalnız İLK çağrıda
@@ -132,22 +145,17 @@ public final class GitStore {
     }
 
     private func applyHistory(_ repoPath: String, commits: [GitCommit], context: GitHistoryContext?) {
-        history[repoPath] = Array(commits.prefix(Self.historyLimit))
-        historyHasMore[repoPath] = commits.count > Self.historyLimit
-        historyContexts[repoPath] = context
-        if let context {
-            headHash[repoPath] = context.headHash
-        } else if let head = commits.first(where: { commit in
-            commit.references.contains { $0.isCurrent || $0.kind == .head }
-        }) {
-            headHash[repoPath] = head.hash
-        } else {
-            headHash[repoPath] = commits.first?.hash
-        }
-        let rows = Self.graphRows(history[repoPath] ?? [], headHash: headHash[repoPath], context: context)
-        // Dosya izleyicisi tik'lerinin çoğu graph'ı değiştirmez: aynı satırları
-        // yeniden yazmak gözlemcileri boşuna uyandırırdı.
-        if historyGraphRows[repoPath] != rows { historyGraphRows[repoPath] = rows }
+        let window = Array(commits.prefix(Self.historyLimit))
+        let head = context?.headHash
+            ?? commits.first { commit in commit.references.contains { $0.isCurrent || $0.kind == .head } }?.hash
+            ?? commits.first?.hash
+        // Tazelemelerin çoğu geçmişi değiştirmez: aynı değerleri yeniden
+        // yazmak gözlemcileri boşuna uyandırırdı (`assign`).
+        assign(\.history, window, for: repoPath)
+        assign(\.historyHasMore, commits.count > Self.historyLimit, for: repoPath)
+        assign(\.historyContexts, context, for: repoPath)
+        assign(\.headHash, head, for: repoPath)
+        assign(\.historyGraphRows, Self.graphRows(window, headHash: head, context: context), for: repoPath)
     }
 
     /// `origin` adresi — repo başına BİR kez sorulur (karar 84).
@@ -161,11 +169,7 @@ public final class GitStore {
         let token = remoteTokens.begin(repoPath)
         let remote = await git.remoteURL(repoPath: repoPath)
         guard remoteTokens.isCurrent(repoPath, token) else { return }
-        if let remote {
-            remoteURLs[repoPath] = remote
-        } else {
-            remoteURLs.removeValue(forKey: repoPath)
-        }
+        assign(\.remoteURLs, remote, for: repoPath)
     }
 
     /// Graph satırları: lane'ler + upstream renkleri + sentetik sınır satırları
@@ -246,22 +250,22 @@ public final class GitStore {
     /// edilme riski doğuyordu.
     public func loadChanges(_ repoPath: String) async {
         let token = changeTokens.begin(repoPath)
-        let list = await git.status(repoPath: repoPath)
+        let status = await git.status(repoPath: repoPath)
         let summary = await git.branchSummary(repoPath: repoPath)
         guard changeTokens.isCurrent(repoPath, token) else { return }
-        changes[repoPath] = list
-        explorerStatuses[repoPath] = ExplorerGitDecoration.statuses(list)
-        if let summary {
-            branchSummaries[repoPath] = summary
-        } else {
-            branchSummaries.removeValue(forKey: repoPath)
-        }
+        // Okunamayan durum "temiz ağaç" DEĞİLDİR (karar 202): eldeki liste ve
+        // kullanıcının seçimi korunur — geçici bir git hatası seçimi kalıcı
+        // olarak boşaltıyordu. Hiç yüklenmemişse boş liste "yüklendi" sayılır
+        // (panel süresiz "yükleniyor"da kalmasın).
+        guard let list = status ?? (changes[repoPath] == nil ? [] : nil) else { return }
+        assign(\.changes, list, for: repoPath)
+        assign(\.explorerStatuses, ExplorerGitDecoration.statuses(list), for: repoPath)
+        assign(\.branchSummaries, summary, for: repoPath)
         let present = Set(list.map(\.path))
-        if reposWithUserSelection.contains(repoPath) {
-            selectedFiles.replace((selectedFiles[repoPath] ?? []).intersection(present), in: repoPath)
-        } else {
-            selectedFiles.replace(present, in: repoPath)
-        }
+        let selection = reposWithUserSelection.contains(repoPath)
+            ? (selectedFiles[repoPath] ?? []).intersection(present)
+            : present
+        if selectedFiles[repoPath] != selection { selectedFiles.replace(selection, in: repoPath) }
     }
 
     /// fileTreeChanged köprüsü — git panellerinin canlılığı.

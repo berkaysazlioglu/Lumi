@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import XCTest
 import LumiKit
 import LumiTestSupport
@@ -266,6 +267,31 @@ final class TerminalListStoreTests: XCTestCase {
 
         store.restoreAndFocus(first.id)
         XCTAssertEqual(store.activeTerminalID, first.id)
+    }
+
+    // MARK: - Değişmeyen olay yayılmaz (karar 199)
+
+    private final class ObservationFlag: @unchecked Sendable {
+        var didFire = false
+    }
+
+    /// Claude başlığın ikonunu saniyede bir değiştirir; ikon sökülünce aynı ad
+    /// kalır. Aynı başlık / durum `terminals`'ı yeniden yazmamalı — listeyi
+    /// okuyan bütün yüzeyler (grid, Projects, top bar) boşuna yeniden çizilir.
+    func testRepeatedTitleAndStatusDoNotNotifyObservers() {
+        let terminal = makeTerminal("t1")
+        store.apply(.titleChanged(terminal.id, "Refactor"))
+        store.apply(.statusChanged(terminal.id, .working))
+
+        let flag = ObservationFlag()
+        withObservationTracking { _ = store.terminals } onChange: { flag.didFire = true }
+        store.apply(.titleChanged(terminal.id, "Refactor"))
+        store.apply(.statusChanged(terminal.id, .working))
+        XCTAssertFalse(flag.didFire)
+
+        store.apply(.titleChanged(terminal.id, "Refactor tests"))
+        XCTAssertTrue(flag.didFire)
+        XCTAssertEqual(store.terminals.first?.oscTitle, "Refactor tests")
     }
 
     // MARK: - Gönderimde otomatik minimize (karar 24)

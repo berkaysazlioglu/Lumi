@@ -108,12 +108,14 @@ public enum ExplorerGlob {
             let char = glob[index]
             let next = glob.index(after: index)
             if char == "*", next < glob.endIndex, glob[next] == "*" {
-                out += ".*"
                 index = glob.index(after: next)
-                // `**/` → sıfır veya daha fazla dizin
+                // `**/` → sıfır veya daha fazla TAM dizin. Eskiden `.*/?` idi:
+                // `**/test.js` `mytest.js`'i de yakalıyordu (karar 202).
                 if index < glob.endIndex, glob[index] == "/" {
-                    out += "/?"
+                    out += "(?:.*/)?"
                     index = glob.index(after: index)
+                } else {
+                    out += ".*"
                 }
                 continue
             }

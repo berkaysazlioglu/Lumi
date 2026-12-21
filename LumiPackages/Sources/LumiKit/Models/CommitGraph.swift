@@ -115,8 +115,8 @@ public struct CommitGraphRow: Sendable, Equatable, Identifiable {
 ///
 /// Etiket renkleri (Orca `colorMap`): checkout edilmiş branch'i taşıyan commit
 /// ilk-parent lane'ine `currentBranchColor`, `upstream` verilmişse o uzak
-/// branch'i taşıyan commit `remoteRefColor` verir. `upstream` yalnız Git
-/// history'sinde geçilir; Plastic graph'ı onsuz kurulur ve davranışı değişmez.
+/// branch'i taşıyan commit `remoteRefColor` verir. `upstream` verilmezse
+/// (upstream'siz dal, detached HEAD) renk zinciri lane rengiyle sürer.
 public enum CommitGraph {
     /// Renk paleti basamak sayısı (LumiUI'daki `Theme.Graph.laneColors` ile aynı).
     public static let paletteSize = 5

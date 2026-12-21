@@ -89,7 +89,7 @@ public struct UIState: Sendable, Equatable {
     /// `*/tür`; yoksa türün varsayılanı (arşiv daraltılmış).
     public var taskCollapsedColumns: [String: Bool]?
     /// Additive: sağ panel ▸ Source Control'ün bölümü — `changes` / `history`
-    /// (Git ve Plastic ortak). nil = anahtar dosyada yok → Changes. Ham
+    /// nil = anahtar dosyada yok → Changes. Ham
     /// `String`: tip LumiState'te (`projectToolsTab` gerekçesi); bilinmeyen
     /// değer okumada varsayılana iner. Bir kez yazıldıktan sonra Changes da yazılır.
     public var sourceControlSection: String?

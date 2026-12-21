@@ -13,8 +13,19 @@ public struct GitService: GitServicing {
     static let gitExecutable = GitCommandRunner.gitExecutable
     static let commandTimeout = GitCommandRunner.commandTimeout
 
+    /// `git commit` hook koşturur (pre-commit, GPG imzası): liste okumalarının
+    /// 20 sn'lik süresi commit'i ortasında öldürüp "timeout" diyordu (karar 202).
+    static let commitTimeout: TimeInterval = 120
+    /// Parser'a giden diff'ler kullanıcı config'inden bağımsız olmalı:
+    /// `diff.external` (difftastic) ya da `color.ui=always` hunk üretmez.
+    static let diffOptions = ["--no-ext-diff", "--no-color"]
+    /// Commit mesajı girdisinin tavanı — prompt zaten ~40 bin karakter tutar;
+    /// binlerce untracked dosyanın her biri için süreç açılmaz.
+    static let maxDiffTextCharacters = 200_000
+
     private let commands: GitCommandRunner
     private let guardian: RepoPathGuard
+    private let prefixes = GitPathPrefixCache()
     /// `gh` (GitHub CLI) varlığı için — git'in kendisi `GitCommandRunner`dan
     /// geçer, komşu CLI'lar PATH çözümlemesinden.
     private let locator: any BinaryLocating
@@ -211,35 +222,75 @@ public struct GitService: GitServicing {
 
     // MARK: - Status / commit
 
-    public func status(repoPath: String) async -> [GitFileChange] {
-        let output = await commands.run(["status", "--porcelain", "--untracked-files=all", "-z"], in: repoPath)
+    public func status(repoPath: String) async -> [GitFileChange]? {
+        let prefix = await pathPrefix(in: repoPath)
+        var arguments = ["status", "--porcelain", "--untracked-files=all", "-z"]
+        // Alt dizin checkout'u: yalnız kendi alt ağacı (yollar yine köke göre gelir).
+        if !prefix.isEmpty { arguments += ["--", "."] }
+        let output = await commands.run(arguments, in: repoPath)
         guard let output, output.exitCode == 0 else {
             commands.logQuietFailure("status", output)
-            return []
+            return nil
         }
-        return GitPorcelainParser.parseStatusZeroTerminated(output.stdout)
+        return GitPorcelainParser.parseStatusZeroTerminated(output.stdout, prefix: prefix)
     }
 
+    /// Checkout'un git köküne göre yolu (`rev-parse --show-prefix`): kökte boş,
+    /// alt dizinde `pkg/`. Kısa süre önbelleklenir — `status` her dosya
+    /// değişiminde koşar. Okunamazsa boş (olağan depo varsayımı).
+    private func pathPrefix(in repoPath: String) async -> String {
+        if let cached = prefixes.value(for: repoPath) { return cached }
+        let output = await commands.run(["rev-parse", "--show-prefix"], in: repoPath)
+        guard let output, output.exitCode == 0 else { return "" }
+        let prefix = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        prefixes.store(prefix, for: repoPath)
+        return prefix
+    }
+
+    /// Seçili dosyaları stage edip commit'ler (karar 202).
+    ///
+    /// `git add -- <yol>` ZATEN stage edilmiş silmeyi (`git rm`) bulamayıp
+    /// bütün seçimi düşürüyordu; yeniden adlandırmada yalnız hedef
+    /// commit'lenince kaynağın silinmesi index'te asılı kalıyordu.
+    /// `update-index --add --remove` her durumu (ekleme, değişiklik, silme)
+    /// tek adımda stage eder; yollar stdin'den NUL ile gider — binlerce dosya
+    /// argv sınırına takılmaz, ad içindeki özel karakterler bozulmaz.
+    ///
+    /// Merge sürerken git kısmi commit'e izin vermez: çakışma kalmışsa index'e
+    /// DOKUNULMADAN reddedilir, kalmamışsa commit yol kısıtı olmadan atılır.
     public func commit(repoPath: String, message: String, files: [String]) async throws {
         guard !files.isEmpty else {
             throw LumiError.gitFailed(operation: "commit", detail: "No files selected")
         }
         for file in files {
-            _ = try resolveInsideRepo(repoPath, file)
+            _ = try guardian.resolveKeepingLeaf(repoPath: repoPath, relativePath: file)
         }
-
-        // Detay İLK koşunun stderr'inden gelir: hata yolunda `add`'i ikinci kez
-        // çalıştırmak yan etkiyi tekrarlar ve gereksiz bir process daha açardı.
-        let addOutput = await commands.run(["add", "--"] + files, in: repoPath)
-        guard let addOutput, addOutput.exitCode == 0 else {
+        let changes = await status(repoPath: repoPath) ?? []
+        let isMerging = await isMergeInProgress(repoPath)
+        if isMerging, changes.contains(where: \.isConflicted) {
             throw LumiError.gitFailed(
-                operation: "add",
-                detail: addOutput.map { String($0.stderr.prefix(500)) } ?? "timeout"
+                operation: "commit",
+                detail: "Unresolved merge conflicts. Resolve them and mark the files as resolved, then commit."
             )
         }
+        let selected = Set(files)
+        let renameSources = changes.filter { selected.contains($0.path) }.compactMap(\.originalPath)
+        let pathspecs = Data((files + renameSources).flatMap { Array($0.utf8) + [0] })
+
+        let stage = await commands.run(
+            ["update-index", "--add", "--remove", "-z", "--stdin"], in: repoPath, input: pathspecs
+        )
+        guard let stage, stage.exitCode == 0 else {
+            throw LumiError.gitFailed(
+                operation: "add",
+                detail: stage.map { String($0.stderr.prefix(500)) } ?? "timeout"
+            )
+        }
+        let arguments = isMerging
+            ? ["commit", "-m", message]
+            : ["commit", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"]
         guard let commitOutput = await commands.run(
-            ["commit", "-m", message, "--"] + files,
-            in: repoPath
+            arguments, in: repoPath, input: isMerging ? nil : pathspecs, timeout: Self.commitTimeout
         ) else {
             throw LumiError.gitFailed(operation: "commit", detail: "timeout")
         }
@@ -250,6 +301,11 @@ public struct GitService: GitServicing {
                 detail: String(detail.prefix(500))
             )
         }
+    }
+
+    private func isMergeInProgress(_ repoPath: String) async -> Bool {
+        let output = await commands.run(["rev-parse", "-q", "--verify", "MERGE_HEAD"], in: repoPath)
+        return output?.exitCode == 0
     }
 
     // MARK: - Dosya içerikleri / diff'ler
@@ -305,22 +361,31 @@ public struct GitService: GitServicing {
     }
 
     public func fileDiff(repoPath: String, file: String) async throws -> UnifiedDiff {
-        _ = try resolveInsideRepo(repoPath, file)
+        let absolute = try guardian.resolveKeepingLeaf(repoPath: repoPath, relativePath: file)
 
         let tracked = await commands.run(["ls-files", "--", file], in: repoPath)
         let isTracked = (tracked?.exitCode == 0) && !(tracked?.stdout.isEmpty ?? true)
 
-        if isTracked {
-            guard let output = await commands.run(["diff", "HEAD", "--", file], in: repoPath),
-                  output.exitCode == 0 else {
+        // Index'te de diskte de yok = stage edilmiş silme (`git rm`): içerik
+        // yalnız HEAD'dedir. Eskiden untracked yoluna düşüp BOŞ diff gösteriyordu
+        // (karar 202). Diskteki varlık symlink'i izlemeden sorulur.
+        let existsOnDisk = (try? FileManager.default.attributesOfItem(atPath: absolute)) != nil
+        if isTracked || !existsOnDisk {
+            if let output = await commands.run(["diff"] + Self.diffOptions + ["HEAD", "--", file], in: repoPath),
+               output.exitCode == 0 {
+                return UnifiedDiffParser.parse(output.stdout, filePath: file)
+            }
+            // İlk commit'i olmayan depoda HEAD yoktur: stage edilen içerik gösterilir.
+            guard let staged = await commands.run(["diff"] + Self.diffOptions + ["--cached", "--", file], in: repoPath),
+                  staged.exitCode == 0 else {
                 throw LumiError.gitFailed(operation: "diff", detail: "git diff failed for \(file)")
             }
-            return UnifiedDiffParser.parse(output.stdout, filePath: file)
+            return UnifiedDiffParser.parse(staged.stdout, filePath: file)
         }
 
         // Untracked: /dev/null'a karşı tamamı-ekleme diff'i (exit 1 = fark var, hata değil)
         guard let output = await commands.run(
-            ["diff", "--no-index", "--", "/dev/null", file],
+            ["diff", "--no-index"] + Self.diffOptions + ["--", "/dev/null", file],
             in: repoPath
         ) else {
             throw LumiError.gitFailed(operation: "diff", detail: "timeout")
@@ -333,19 +398,26 @@ public struct GitService: GitServicing {
     /// exit 1 = fark var, hata değil). Guard ihlali ya da hata → boş metin.
     public func workingTreeDiffText(repoPath: String, files: [String]) async -> String {
         guard !files.isEmpty else { return "" }
-        for file in files where (try? resolveInsideRepo(repoPath, file)) == nil {
+        for file in files where (try? guardian.resolveKeepingLeaf(repoPath: repoPath, relativePath: file)) == nil {
             commands.logQuietFailure("diff (path outside repo: \(file))", nil)
             return ""
         }
         var text = ""
-        if let tracked = await commands.run(["diff", "HEAD", "--"] + files, in: repoPath), tracked.exitCode == 0 {
+        if let tracked = await commands.run(["diff"] + Self.diffOptions + ["HEAD", "--"] + files, in: repoPath),
+           tracked.exitCode == 0 {
             text += tracked.stdout
         } else {
             commands.logQuietFailure("diff HEAD", nil)
         }
-        let untracked = await commands.run(["ls-files", "--others", "--exclude-standard", "--"] + files, in: repoPath)
-        for file in (untracked?.stdout ?? "").split(whereSeparator: \.isNewline).map(String.init) where !file.isEmpty {
-            if let output = await commands.run(["diff", "--no-index", "--", "/dev/null", file], in: repoPath) {
+        // `-z`: ASCII dışı ad tırnaksız gelir (yoksa `"\303..."` diye kaçışlanıp
+        // dosya bulunamıyordu — karar 202).
+        let untracked = await commands.run(
+            ["ls-files", "--others", "--exclude-standard", "-z", "--"] + files, in: repoPath
+        )
+        for file in (untracked?.stdout ?? "").split(separator: "\0").map(String.init) {
+            guard text.count < Self.maxDiffTextCharacters else { break }
+            let arguments = ["diff", "--no-index"] + Self.diffOptions + ["--", "/dev/null", file]
+            if let output = await commands.run(arguments, in: repoPath) {
                 text += output.stdout
             }
         }
@@ -353,24 +425,27 @@ public struct GitService: GitServicing {
     }
 
     public func commitFiles(repoPath: String, sha: String) async -> [CommitFile] {
-        let output = await commands.run(
-            // Merge commit'te düz `diff-tree` hiçbir şey basmaz; ilk parent'a göre
-            // listelenir (`imagePreview`'in `sha^` tabanıyla aynı taraf).
-            ["diff-tree", "--no-commit-id", "-r", "--name-status", "--root", "--diff-merges=first-parent", sha],
-            in: repoPath
-        )
+        let prefix = await pathPrefix(in: repoPath)
+        // Merge commit'te düz `diff-tree` hiçbir şey basmaz; ilk parent'a göre
+        // listelenir (`imagePreview`'in `sha^` tabanıyla aynı taraf).
+        var arguments = [
+            "diff-tree", "--no-commit-id", "-r", "--name-status", "-z", "--root", "--diff-merges=first-parent",
+        ]
+        // Alt dizin checkout'u: yollar checkout'a göreli, dışındaki dosyalar listelenmez.
+        if !prefix.isEmpty { arguments.append("--relative") }
+        let output = await commands.run(arguments + [sha], in: repoPath)
         guard let output, output.exitCode == 0 else {
             commands.logQuietFailure("commitFiles", output)
             return []
         }
-        return GitPorcelainParser.parseDiffTree(output.stdout)
+        return GitPorcelainParser.parseDiffTreeZeroTerminated(output.stdout)
     }
 
     public func commitFileDiff(repoPath: String, sha: String, file: String) async throws -> UnifiedDiff {
-        _ = try resolveInsideRepo(repoPath, file)
+        _ = try guardian.resolveKeepingLeaf(repoPath: repoPath, relativePath: file)
         // `git show` ilk (root) commit'te de çalışır — `sha^` parent sorunu yok
         guard let output = await commands.run(
-            ["show", "--pretty=format:", "--patch", "-m", "--first-parent", sha, "--", file],
+            ["show", "--pretty=format:", "--patch"] + Self.diffOptions + ["-m", "--first-parent", sha, "--", file],
             in: repoPath
         ), output.exitCode == 0 else {
             throw LumiError.gitFailed(operation: "show", detail: "diff unavailable for \(file) @ \(sha)")
@@ -414,11 +489,13 @@ public struct GitService: GitServicing {
         )
     }
 
-    /// `git show <revision>:<path>` — path repo köküne göredir (cwd = repo kökü).
+    /// `git show <revision>:./<path>` — `./` yolu çalışma dizinine (checkout'a)
+    /// göre çözer; yalın `<revision>:<path>` git KÖKÜNE göredir ve alt dizin
+    /// checkout'unda yanlış dosyayı arardı (karar 202).
     /// Eksik taraf (root commit'in parent'ı, eklenen/silinen dosya) BEKLENEN
     /// durumdur: sessizce nil döner, log gürültüsü üretilmez.
     private func blob(repoPath: String, revision: String, file: String) async -> BlobResult {
-        let output = await commands.runRaw(["show", "\(revision):\(file)"], in: repoPath)
+        let output = await commands.runRaw(["show", "\(revision):./\(file)"], in: repoPath)
         guard let output, output.exitCode == 0, !output.stdout.isEmpty else { return .missing }
         guard output.stdout.count <= Self.maxImagePreviewBytes else {
             return BlobResult(data: nil, isTooLarge: true)
@@ -442,5 +519,28 @@ public struct GitService: GitServicing {
 
     func resolveInsideRepo(_ repoPath: String, _ relativePath: String) throws -> String {
         try guardian.resolve(repoPath: repoPath, relativePath: relativePath)
+    }
+}
+
+/// `rev-parse --show-prefix` sonuçlarının kısa ömürlü önbelleği. Ön ek
+/// neredeyse hiç değişmez (yalnız `git init` daha içeride/dışarıda yeniden
+/// yapılırsa); ömür o değişimi de dakikalar içinde yakalar.
+final class GitPathPrefixCache: @unchecked Sendable {
+    static let lifetime: TimeInterval = 60
+
+    private let lock = NSLock()
+    private var entries: [String: (prefix: String, expires: Date)] = [:]
+
+    func value(for repoPath: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = entries[repoPath], entry.expires > Date() else { return nil }
+        return entry.prefix
+    }
+
+    func store(_ prefix: String, for repoPath: String) {
+        lock.lock()
+        entries[repoPath] = (prefix, Date().addingTimeInterval(Self.lifetime))
+        lock.unlock()
     }
 }

@@ -190,6 +190,13 @@ Store tarafındaki tek intent kümesi (Faz 4.9): `TerminalListStore.setTerminalS
 
 ---
 
+### 3.6 Görüntülenmeyen terminal ve teslim zamanlayıcısı (karar 200, 203)
+
+- **Çizim ekseni.** `TerminalSession.isRendering = surfaceState.isVisible && !isDisplaySuspended`. `isDisplaySuspended` host'tan gelir (`TerminalViewProviding.setOnscreen`): pencere örtülü / küçültülmüş ya da kart kaydırma alanının dışında. Yüzey durumu (§3.4 — odak, okunmamış rozeti) bundan ETKİLENMEZ.
+- **Gizli besleme.** `isRendering == false` iken batch `TerminalPresentation.feedOffscreen` ile yalnız parse edilir (`Terminal.feed`); SwiftTerm'in display kuyruğu ve Lumi'nin link/arama bildirimleri koşmaz. Görünür olunca `resumeDisplay` (boş feed + `redrawFromBuffer`) — PTY'ye hiçbir şey yazılmaz (Ek A §A.2-12 korunur).
+- **`MainDeliveryScheduler`.** Bir oturumun BÜTÜN io → main sıçramaları (batch, durum, başlık, kitty kaydı, exit, hook kimliği) tek şeritten geçer; şerit FIFO'dur. `hopToMain`'in "main queue FIFO" güvencesi oturum başına aynen sürer; terminaller arası sıra garanti edilmez. Dilim bütçesi 8 ms, görünür şerit önce, gizli şerit en çok 250 ms bekler. Akış kontrolünün ack noktası değişmez (`deliver` → `noteConsumed`).
+- **`KittyImageTransmissionRewriter`.** `processOutput`'ta, coalescer'dan ÖNCE: PNG dosya aktarımı hücre kutusuna indirilmiş ham RGBA aktarımına çevrilir. `FlowController.noteProduced` emülatöre TESLİM edilecek bayt sayısını alır (dönüştürücü uzunluğu değiştirir, yarım diziyi bekletir); `prepareForExit` bekleyeni boşaltır. OSC / kitty dosya / program-status ayrıştırıcıları özgün baytları görür.
+
 ## 4. Yazma yolu
 
 PTY'ye giden **tüm** byte'lar tek metodda toplanır, sonra tek serial queue'dan akar:

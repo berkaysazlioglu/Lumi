@@ -740,6 +740,8 @@ public final class TerminalListStore: StoreLifecycle {
         guard let index = terminals.firstIndex(where: { $0.id == id }) else { return }
         var copy = terminals[index]
         mutate(&copy)
+        // Karar 199: eşit değeri yazmak da `terminals` gözlemcilerini uyandırır.
+        guard copy != terminals[index] else { return }
         terminals[index] = copy
     }
 

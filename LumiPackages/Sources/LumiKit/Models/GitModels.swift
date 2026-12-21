@@ -170,10 +170,17 @@ public struct GitFileChange: Sendable, Equatable, Identifiable {
     public var id: String { path }
     public let path: String
     public let status: FileChangeStatus
+    /// Yeniden adlandırmanın KAYNAK yolu (karar 202). Commit'e o da girmelidir:
+    /// yalnız hedef commit'lenirse kaynağın silinmesi index'te asılı kalır.
+    public let originalPath: String?
+    /// Çözülmemiş merge çakışması (`UU`, `AA`, `DU`…). Commit'lenemez.
+    public let isConflicted: Bool
 
-    public init(path: String, status: FileChangeStatus) {
+    public init(path: String, status: FileChangeStatus, originalPath: String? = nil, isConflicted: Bool = false) {
         self.path = path
         self.status = status
+        self.originalPath = originalPath
+        self.isConflicted = isConflicted
     }
 }
 

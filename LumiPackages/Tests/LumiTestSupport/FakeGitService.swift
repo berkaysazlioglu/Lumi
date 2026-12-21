@@ -204,9 +204,14 @@ public actor FakeGitService: GitReading, GitContentReading, GitWriting, FileCont
 
     public func setStatusDelays(_ delays: [Duration]) { statusDelays = delays }
 
-    public func status(repoPath: String) async -> [GitFileChange] {
+    /// `true` iken `status` `nil` döner: okunamadı (timeout / geçici git hatası).
+    public private(set) var isStatusFailing = false
+
+    public func setStatusFailing(_ failing: Bool) { isStatusFailing = failing }
+
+    public func status(repoPath: String) async -> [GitFileChange]? {
         statusCallCount += 1
-        let snapshot = statusToReturn
+        let snapshot: [GitFileChange]? = isStatusFailing ? nil : statusToReturn
         if !statusDelays.isEmpty {
             let delay = statusDelays.removeFirst()
             if delay > .zero { try? await Task.sleep(for: delay) }

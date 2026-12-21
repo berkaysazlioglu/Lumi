@@ -61,6 +61,74 @@ final class ToolbarDensityTests: XCTestCase {
         XCTAssertEqual(EnvironmentValues().toolbarDensity, .regular)
     }
 
+    // MARK: - Kademe seçimi (karar 199)
+
+    func testFittingPicksTheRoomiestTierThatFits() {
+        XCTAssertEqual(ToolbarDensity.fitting(available: 400, regularWidth: 380, compactWidth: 200), .regular)
+        XCTAssertEqual(ToolbarDensity.fitting(available: 380, regularWidth: 380, compactWidth: 200), .regular)
+        XCTAssertEqual(ToolbarDensity.fitting(available: 379, regularWidth: 380, compactWidth: 200), .compact)
+        XCTAssertEqual(ToolbarDensity.fitting(available: 199, regularWidth: 380, compactWidth: 200), .minimal)
+    }
+
+    func testUnmeasuredTierIsAssumedToFit() {
+        XCTAssertEqual(ToolbarDensity.fitting(available: 10, regularWidth: nil, compactWidth: nil), .regular)
+        XCTAssertEqual(ToolbarDensity.fitting(available: 10, regularWidth: 380, compactWidth: nil), .compact)
+    }
+
+    /// Görünen kopyanın kademesini kaydeder; ölçüm kopyaları sayılmaz.
+    private final class DensityLog {
+        var visible: [ToolbarDensity] = []
+        var probed: Set<ToolbarDensity> = []
+    }
+
+    private struct DensityRecorder: View {
+        let density: ToolbarDensity
+        let log: DensityLog
+        @Environment(\.isToolbarDensityProbe) private var isProbe
+        @Environment(\.toolbarDensity) private var environmentDensity
+
+        static let widths: [ToolbarDensity: CGFloat] = [.regular: 300, .compact: 120, .minimal: 40]
+
+        var body: some View {
+            if isProbe { log.probed.insert(density) } else { log.visible.append(environmentDensity) }
+            return Color.clear.frame(width: Self.widths[density], height: 10)
+        }
+    }
+
+    /// Kabı gerçek bir pencere ağacında yerleştirir; yan parçalar HStack'te
+    /// top bar'daki gibi sabit genişliktedir.
+    private func settledDensity(windowWidth: CGFloat, sideWidth: CGFloat = 50, inset: CGFloat = 10) -> (ToolbarDensity?, DensityLog) {
+        let log = DensityLog()
+        let root = HStack(spacing: 0) {
+            Color.clear.frame(width: sideWidth, height: 10)
+            ToolbarDensityFitter(horizontalInset: inset) { density in
+                DensityRecorder(density: density, log: log)
+            }
+            Color.clear.frame(width: sideWidth, height: 10)
+        }
+        let host = NSHostingView(rootView: root)
+        host.sizingOptions = []
+        host.frame = NSRect(x: 0, y: 0, width: windowWidth, height: 40)
+        for _ in 0..<4 {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        return (log.visible.last, log)
+    }
+
+    func testFitterRendersTheTierThatFitsTheSpaceLeftBySiblings() {
+        // Kullanılabilir = pencere − 2×yan (100) − 2×dolgu (20).
+        XCTAssertEqual(settledDensity(windowWidth: 420).0, .regular, "300 sığar (kullanılabilir 300)")
+        XCTAssertEqual(settledDensity(windowWidth: 419).0, .compact, "300 sığmaz, 120 sığar")
+        XCTAssertEqual(settledDensity(windowWidth: 240).0, .compact, "120 tam sığar")
+        XCTAssertEqual(settledDensity(windowWidth: 239).0, .minimal, "hiçbiri sığmaz: son çare")
+    }
+
+    func testFitterMeasuresRegularAndCompactWithHiddenProbes() {
+        let (_, log) = settledDensity(windowWidth: 420)
+        XCTAssertEqual(log.probed, [.regular, .compact], "minimal ölçülmez — son çaredir")
+    }
+
     // MARK: - Arayüz ölçeği (karar 61)
 
     func testRegionSpacingFollowsTheInterfaceScale() {

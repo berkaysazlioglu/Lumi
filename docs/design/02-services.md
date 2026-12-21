@@ -169,38 +169,19 @@ public typealias GitServicing = GitReading & GitContentReading & GitWriting
 - `fileDiff`/`commitFileDiff` çıktısı tiplenmiş `UnifiedDiff` modelidir (`UnifiedDiffParser`; FileViewer doğrudan render eder — [03 §6](./03-ui-shell.md)).
 - **`imagePreview` (karar 21):** görsel dosyalarda metin diff'i yerine ham blob çifti. `sha` verilirse `git show sha^:file` ↔ `git show sha:file`, verilmezse `HEAD:file` ↔ disk. Çıktı `GitCommandRunner.runRaw` ile **`Data`** olarak alınır (UTF8 decode görselleri bozar). Liste operasyonları gibi **sessiz**: eksik taraf nil'dir (root commit'in parent'ı, eklenen/silinen dosya, untracked dosya — hepsi rutin), yalnız path-traversal ihlali loglanır. Taraf başına `maxImagePreviewBytes` (20 MB) sınırı; disk tarafında boyut önce file attribute'undan okunur, sınır üstü dosya belleğe hiç alınmaz.
 
-### 4.1 PlasticReading (Plastic SCM, karar 46)
+### 4.1 Plastic SCM (kaldırıldı — karar 201)
 
-Git'in yanında ikinci VCS sınırı; Git'teki gibi hata sözleşmesine göre ikiye bölünmüştür.
+Source Control yalnız Git'tir. `PlasticReading` / `PlasticWriting` / `PlasticService` / `PlasticOutputParser` karar 201'de silindi. Plastic çalışma alanlarının oluşturulması ve silinmesi `WorkspaceService`'in işidir (karar 48–51, 58) ve bu sınırın dışındadır.
 
-```swift
-/// SESSİZ-BOŞ: nil/boş + log (çalışma alanı olmayan dizin, cm yok — rutin).
-public protocol PlasticReading: Sendable {
-    func isCLIAvailable() async -> Bool
-    func workspaceInfo(workspacePath: String) async -> PlasticWorkspaceInfo?      // cs + repo@server + branch
-    func status(workspacePath: String) async -> [PlasticFileChange]              // --all, ignored hariç
-    func recentChangesets(workspacePath: String, limit: Int) async -> [PlasticChangeset]  // yeniden eskiye
-    func workingTreeDiffText(workspacePath: String, changesetID: Int, changes: [PlasticFileChange]) async -> String  // karar 47
-}
+### 4.2 Karar 199 + 202 ile değişenler
 
-/// FIRLATAN: LumiError.plasticFailed / cliNotFound / pathOutsideRepo.
-public protocol PlasticWriting: Sendable {
-    func checkin(workspacePath: String, message: String, files: [String]) async throws  // cm checkin … --all --applychanged --private
-    func undo(workspacePath: String, files: [String]) async throws                      // cm undo … (geri alınamaz)
-}
-
-public typealias PlasticServicing = PlasticReading & PlasticWriting
-```
-
-| Parça | Sorumluluk |
-|---|---|
-| `PlasticService` (**actor**, §11: çağrılar arası durum) | `cm` yolunu `BinaryLocating` ile bir kez çözer ve saklar; komut koşumu `ProcessRunning` (30 sn); "is not in a workspace" çıktısı sessizdir |
-| `PlasticOutputParser` (enum, I/O yok) | `parseHeader` / `parseSelectorBranch` / `parseStatus` (mutlak → relative path, kod eşlemesi) / `parseChangesets` (0x1F ayraçlı, ISO tarih, çok satırlı yorum) |
-
-- Algı `RepoService.capabilities` içinde `.plastic/` dizin kontrolüdür — `cm` süreci açılmaz.
-- Tarih penceresi (7 gün) ve fallback (en yeni 25) `PlasticStore.select` içinde saf fonksiyondur; sorguda tarih filtresi yoktur (locale'e bağlı literal).
-- Yazma metodları relative path alır ve `RepoPathGuard.resolve` ile mutlak, kök-içi path'e çevirir (karar 11); `cm`'e her zaman mutlak path'ler verilir. Okuma metodları path almaz; dosya açma Git'teki gibi `FileViewerStore`'dan geçer.
-- History graph'ı için ayrı algoritma yoktur: `PlasticHistoryGraph` (LumiKit, saf) changeset'leri `GitCommit`e projekte eder ve `CommitGraph` aynen kullanılır.
+- **Her komut `--no-optional-locks` ile koşar** (`GitCommandRunner.globalArguments`): arka plan okumaları `.git/index.lock` yazmaz. O yazım Lumi'nin kendi dosya izleyicisini tetikleyip sonsuz tazeleme döngüsü kuruyordu.
+- **`status` `nil` dönebilir** (okunamadı ≠ temiz ağaç); `GitFileChange` yeniden adlandırmanın kaynağını (`originalPath`) ve çakışmayı (`isConflicted`) taşır.
+- **Commit:** `update-index --add --remove -z --stdin` + `commit --pathspec-from-file=- --pathspec-file-nul` (yollar stdin'den; staged silme ve rename kaynağı dahil). Merge sürerken çakışma varsa reddedilir, yoksa yol kısıtsız commit. Süre 120 sn.
+- **Alt dizin checkout'u:** `rev-parse --show-prefix` (60 sn önbellek) → `status … -- .` + ön ek sökme, `diff-tree --relative`, `show REV:./yol`.
+- **Yollar `-z` ile okunur** (`diff-tree`, `ls-files`); diff'ler `--no-ext-diff --no-color` ile istenir.
+- **`RepoPathGuard.resolveKeepingLeaf`:** git argümanı olan yolda yaprak symlink çözülmez; diskten okuma/yazma `resolve`'da kalır.
+- **Dosya izleyicisi** (`RecursiveDirectoryWatcher`) dosya düzeyinde olay alır ve `FileSystemChangeFilter` ile iki eksene ayırır: `RepoEvent.fileTreeChanged` (çalışma ağacı) / `RepoEvent.gitStateChanged` (depo durumu). Bağlı worktree'nin checkout dışındaki git dizinleri de izlenir (`GitDirectoryLayout`).
 
 ---
 

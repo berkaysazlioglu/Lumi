@@ -34,7 +34,9 @@ public protocol GitReading: Sendable {
     /// Karar 41: upstream + ahead/behind + çalışma ağacı satır istatistiği.
     /// Git repo değilse nil; upstream yoksa `upstream == nil`.
     func branchSummary(repoPath: String) async -> GitBranchSummary?
-    func status(repoPath: String) async -> [GitFileChange]
+    /// Çalışma ağacı durumu. `nil` = OKUNAMADI (timeout, geçici git hatası) —
+    /// "temiz ağaç"tan ayrıdır: çağıran eldeki listeyi ve seçimi korur.
+    func status(repoPath: String) async -> [GitFileChange]?
     /// Karar 47: seçili dosyaların HEAD'e göre ham unified diff metni (commit
     /// mesajı üretimine girdi). Untracked dosyalar `/dev/null`a karşı
     /// tamamı-ekleme olarak eklenir. Sessiz: hata → boş metin.
