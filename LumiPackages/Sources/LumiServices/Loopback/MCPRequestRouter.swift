@@ -5,7 +5,7 @@ import LumiKit
 /// yalnız JSON yanıt (SSE yok — `GET` 405 döner, istemci akışsız devam eder),
 /// oturum başlığı yok. Saf yönlendirici: HTTP isteğini yanıta ya da araç
 /// çağrısına çevirir, sunucudan bağımsız test edilir. Lumi araç sunucusu
-/// (karar 155) ve task ajanı sunucusu (karar 137) ortak kullanır.
+/// (karar 155) kullanır.
 enum MCPRequestRouter {
     /// JSON-RPC istek kimliği — sayı ya da metin olabilir, aynen geri yazılır.
     enum RequestID: Equatable, Sendable {
@@ -48,8 +48,7 @@ enum MCPRequestRouter {
         static let invalidParams = -32602
     }
 
-    /// Araç listesi ve yetki kuralı sunucudan gelir — task ajanlarının sunucusu
-    /// (karar 137) kendi araçlarını ve terminal başına token'larını verir.
+    /// Araç listesi ve yetki kuralı (token kontrolü) sunucudan gelir.
     static func route(
         _ request: HTTPRequest,
         isAuthorized: (String?) -> Bool,

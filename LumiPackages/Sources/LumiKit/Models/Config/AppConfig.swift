@@ -105,9 +105,6 @@ public struct AppConfig: Sendable, Equatable {
     /// (karar 120). Boş görünüm tutulmaz. Proje Projects'ten kaldırılınca
     /// silinmez (favoriler gibi). Additive (karar 9): yoksa boş.
     public var projectAppearance: [String: ProjectAppearance]
-    /// Bağlı task kaynakları (Tasks planı, Faz 2). Token burada DEĞİL,
-    /// Keychain'dedir. Additive (karar 9): yoksa boş.
-    public var taskSources: [TaskSource]
     /// Bağlı oturum paylaşım sunucusu (karar 138). Token Keychain'de.
     /// Additive (karar 9): yoksa nil.
     public var sessionServer: SessionServer?
@@ -170,8 +167,7 @@ public struct AppConfig: Sendable, Equatable {
         sidebarProjectPaths: [],
         projectQuickCommands: [],
         projectFavoriteFiles: [],
-        projectAppearance: [:],
-        taskSources: []
+        projectAppearance: [:]
     )
 
     public init(
@@ -209,7 +205,6 @@ public struct AppConfig: Sendable, Equatable {
         projectQuickCommands: [ProjectQuickCommand] = [],
         projectFavoriteFiles: [ProjectFavoriteFile] = [],
         projectAppearance: [String: ProjectAppearance] = [:],
-        taskSources: [TaskSource] = [],
         sessionServer: SessionServer? = nil
     ) {
         self.projectsRoot = projectsRoot
@@ -246,7 +241,6 @@ public struct AppConfig: Sendable, Equatable {
         self.projectQuickCommands = projectQuickCommands
         self.projectFavoriteFiles = projectFavoriteFiles
         self.projectAppearance = projectAppearance
-        self.taskSources = taskSources
         self.sessionServer = sessionServer
     }
 }

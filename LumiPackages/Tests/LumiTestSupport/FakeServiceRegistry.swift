@@ -30,10 +30,6 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public lazy var claudeAccounts: any ClaudeAccountServicing = fakeClaudeAccounts
     public var codexAccounts: any CodexAccountServicing = FakeCodexAccountService()
     public var claudeMods: any ClaudeModServicing = FakeClaudeModService()
-    public var taskProviders: any TaskProviderMaking = FakeTaskProviderFactory()
-    public var taskImages: any TaskImageLoading = FakeTaskImageLoader()
-    public var taskCredentials: any TaskCredentialStoring = FakeTaskCredentialStore()
-    public var taskAgentTools: any TaskAgentToolServing = FakeTaskAgentTools()
     public var git: any GitServicing
     public var plastic: any PlasticServicing = FakePlasticService()
     public var commitMessages: any CommitMessageGenerating = FakeCommitMessageGenerator()
@@ -56,10 +52,6 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var terminalTranscripts: any TerminalTranscriptReading = FakeTerminalTranscripts()
     public var terminalChatSource: any TerminalChatTranscriptSourcing = FakeTerminalChatSource(events: [])
     public var terminalChatImages: any TerminalChatImageServicing = FakeTerminalChatImages()
-    public var promptLibrary: any PromptLibraryPersisting = FakePromptLibraryFile()
-    public var promptSource: any PromptSourceReading = FakePromptSource()
-    public var promptTagger: any PromptTagging = FakePromptTagger()
-    public var promptChats: any PromptChatManaging = FakePromptChats()
     public var usageServices: [AgentProvider: any UsageServicing]
 
     /// Somut fake'lere tipli erişim (kayıt okumak için).

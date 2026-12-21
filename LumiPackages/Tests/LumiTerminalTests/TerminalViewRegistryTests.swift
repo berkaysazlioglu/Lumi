@@ -234,7 +234,7 @@ final class TerminalViewRegistryTests: XCTestCase {
 
     // MARK: - Toplu ayırma (Faz 4.4)
 
-    /// Route değişiminde (Tasks'a geçiş) SwiftUI dismantle sırasına güvenmek
+    /// Route değişiminde (Remote'a geçiş) SwiftUI dismantle sırasına güvenmek
     /// yerine tek açık çağrı: bağlı her view sökülür ve her biri için
     /// `onVisibilityChange(false)` akar (gizli-terminal politikası).
     func testDetachAllDetachesEveryAttachedView() {

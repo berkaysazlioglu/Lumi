@@ -41,7 +41,7 @@ Tüm servisler tek hata modeli kullanır (Swift'te typed `Result`/`Error`). Mevc
 **Uygulama notu (2026-09-04, refactor Faz 1):** Denetimde bulunan sessiz hata yolları kapatıldı — bu karar artık kodda uçtan uca geçerlidir:
 - PTY yazımı EPIPE/hata verirse `TerminalEvent.writeFailed(id, errno:)` akar → toast (`TerminalListStore`). Önceden ölü terminale yazım sessizdi.
 - Terminal exit'inde çıkış kodu ≠ 0 ve ≠ SIGHUP ise toast ("Terminal exited with code N"); `statusMachine.onExit(code:)` artık gerçekten çağrılır.
-- `PromptQueueStore` enjeksiyon hatasını yutmaz: aynı terminal için **3.** ardışık başarısızlıkta bir kez toast (`injectFailureToastThreshold`) — her denemede basmak kullanıcıyı boğardı.
+- *(Karar 198'de kalktı.)* `PromptQueueStore` enjeksiyon hatasını yutmaz: aynı terminal için **3.** ardışık başarısızlıkta bir kez toast (`injectFailureToastThreshold`) — her denemede basmak kullanıcıyı boğardı.
 - `ConfigService` parse/yazım hatası `ConfigEvent.loadFailed` / `.writeFailed` yayar (yalnız console değil).
 - `FileSystemOperations` (trash/reveal) `RepoPathGuard` ile izinli kök listesine (projectsRoot + additionalPaths, symlink çözülerek) kapatıldı; dışarısı reddedilir ve görünür hata döner. **(Karar 67 ile daraltıldı: guard yalnız çöpe atmada geçerlidir; reveal/open guard'ın dışındadır.)**
 
@@ -110,7 +110,7 @@ Mimari: `SessionStarterServicing` (LumiKit sınırı) → `SessionStarterService
 
 Persistence karar 9 uyumlu: `config.json`'a **additive** `sessionTrigger` nested key'i eklenir (`enabled`/`hour`/`minute`/`prompt`); yoksa kapalı default'a düşer (disabled / 09:00 / "hello") ve bilinmeyen-key korumasıyla diğer alanlar bozulmaz.
 
-**Not (2026-09-04):** Bu kararın terk ettiği "bekleyen oturuma enjekte et" yaklaşımı, **Prompt Queue**'nun kendisini kapsamaz. Prompt Queue ayrı ve canlı bir özelliktir (`PromptQueueStore`, `QueuedPrompt` — eleman başına stabil `UUID`); zamanlanmış tetikleyiciyle ilişkisi yoktur ve tasarım kaydında ayrıca anlatılır.
+**Not (2026-09-04):** Bu kararın terk ettiği "bekleyen oturuma enjekte et" yaklaşımı, **Prompt Queue**'nun kendisini kapsamaz. *(Prompt Queue karar 198'de kalktı.)* Prompt Queue ayrı ve canlı bir özelliktir (`PromptQueueStore`, `QueuedPrompt` — eleman başına stabil `UUID`); zamanlanmış tetikleyiciyle ilişkisi yoktur ve tasarım kaydında ayrıca anlatılır.
 
 ### 20. Kullanım göstergesi opt-in auto-refresh (2026-06-12 kararının revizyonu)
 [05-usage-indicator.md](./design/05-usage-indicator.md) §6.1'de "auto-refresh YOK" diye kayıtlıydı (2026-06-12). Kullanıcı talebiyle (2026-06-15) bu duruş **opt-in** ile revize edildi: default davranış değişmez (bootstrap'te bir kez yükleme + manuel refresh), ama kullanıcı isterse açabileceği periyodik tazeleme eklenir. Settings → **Usage** sekmesi: aktivasyon toggle'ı + aralık seçimi (yalnız {**5, 15, 30**} dk) + son kontrol durumu.
@@ -1552,6 +1552,8 @@ Kullanıcı isteği: yeni view'ın yerleşimi ilk terminalin projesinin yerleşi
 
 ### 137. Tasks — kendi sunucunu bağla: Lumi Tasks Protocol v1, adapter'lar, task'i ajana verme (2026-10-24)
 
+> **Geri alındı (karar 198, 2026-12-21).** Tasks her yerden kalktı: Mac (route, protokol istemcisi, task ajanı ve MCP sunucusu, kart rozeti, Lumi araçlarının task grubu), Lumi Mobile ve relay. Ortak ağ parçaları oturum paylaşımında (karar 138) nötr adlarla yaşar.
+
 Kullanıcı isteği: "soldaki tasks tab'ini canlandırmak istiyorum … herkes kendi sisteminde kullanabilsin … user tasks sekmesindeki özel prompt'u alıp kendi heroku projesindeki bir agent'a yapıştırınca agent öyle bir sistem inşa edecek ki user o linki app'e yapıştırınca lumi task'leri çekebilecek, done'a atabilecek … token sistemi de olur". Karar 55'in Tasks yer tutucusu bununla değişir (Remote yer tutucu kalır). Tasarım: [`docs/design/06-tasks-protocol.md`](design/06-tasks-protocol.md); plan ve tüm kullanıcı kararları: [`docs/plans/2026-10-24-tasks-providers.md`](plans/2026-10-24-tasks-providers.md).
 
 - **Protokol, sunucu değil.** Lumi açık, sürümlü bir HTTP protokolü (Lumi Tasks Protocol v1) tanımlar; kanonik metni setup prompt'un kendisidir (`TaskSetupPrompt`). Kullanıcı Tasks ▸ Connect ▸ `Copy Setup Prompt` ile kopyalayıp kendi sunucu projesindeki ajana verir; ajan protokolü o projenin stack'inde (mevcut task modelini ve veritabanını kullanarak) kurar ve adres + token'ı yazdırır. Bağlanınca Lumi'nin Verify kontrol listesi koşar; başarısız adımlar `Copy Report for Agent` ile ajana geri verilir.
@@ -1738,6 +1740,8 @@ Kullanıcı isteği: "left panel'in ilk section'ında yani all terminals, tasks,
 
 ### 152. Prompts — kullanıcının Claude prompt'larının kütüphanesi (2026-11-13)
 
+> **Geri alındı (karar 198, 2026-12-21).** Prompts kütüphanesi kalktı; `~/.lumi/prompts/` diske dokunulmadan bırakılır.
+
 Kullanıcı isteği: "left panelin üst bölümüne yeni bir item ekleyelim, bu benim claude prompt'larımı tutsun. toggle'ı olsun … açıkken claude ile konuşurken attığım her mesajı yakalasın, zaten claude hook'ları var. … tüm prompt'larımı yükle butonu olsun … tarihini projesini modelini tutsun. silme, filtreleme (search / proje / model) … haiku çalışıp (subscription ile) prompt'larımı tag'lesin, toplam 5-15 arası tag". Amaç: hangi tür prompt'ların tekrarlandığını görüp sonradan optimize/otomatize etmek. Optimizasyonun kendisi kapsam dışı.
 
 - **Yer.** Sol üst bölümde `Prompts` satırı (`TasksPanelSection.prompts`, ikon `text.quote`) — karar 151'in sırasına katılır; eski kayıtlı sırada olmadığı için Remote'un hemen arkasına girer. Orta alanda kendi route'u (`PromptsScreen`); kabuk dosyalarına dokunulmadı (karar 33): `PromptsFeatureAssembly` route + başlık öğesi + iki overlay (`promptTags`, `promptDeletion`) kaydeder.
@@ -1757,6 +1761,8 @@ Kullanıcı isteği: "left panelin üst bölümüne yeni bir item ekleyelim, bu 
 - Testler: `PromptModelsTests`, `ClaudePromptTranscriptScannerTests`, `ClaudePromptHistoryParserTests`, `ClaudePromptSourceServiceTests`, `PromptLibraryFileTests`, `ClaudePromptTagServiceTests`, `PromptLibraryStoreTests`, `PromptsFeatureAssemblyTests`, `SidebarNavigationOrderTests.testNewSectionLandsAfterItsDefaultPredecessor`, `ShellToolbarCompositionTests` (route başlığı).
 
 ### 153. Prompts ekranında Chats sekmesi — sohbeti bütün izleriyle silme (2026-11-13)
+
+> **Geri alındı (karar 198, 2026-12-21).** Chats sekmesi Prompts'la birlikte kalktı.
 
 Kullanıcı isteği: "bir de chats tab'i ekle. bu tab prompts'un okuduğu dosyaları göstersin. bir prompt silmek sadece lumiden siliyorken chat silmek o chat'in mesajlarını scratchpad'ini her şeyini silmeli. chat ve prompt diye 2 buton yerine tek buton olsun, o view'un altında 2 tab olsun. lumi son seçili tab'i hatırlasın".
 
@@ -1788,6 +1794,8 @@ Kullanıcı isteği: "lumi'de bir chat view istiyorum … terminalin topbar'ınd
 
 ### 155. Claude terminallerine tek Lumi araç sunucusu — projeler, terminaller, ayarlar, task'ler, remote (2026-11-13)
 
+> **Not (karar 198, 2026-12-21):** task araçları (`list_task_sources` … `start_task_agent`) ve task ajanının ayrı sunucusu kalktı; `send_to_terminal` meşgul ajanı kuyruğa almak yerine reddeder.
+
 Kullanıcı isteği: Lumi'nin MCP'si geliştirilsin — proje/kök ekleme, terminal açma/kapama/mesaj, ayar değiştirme, task kaynağı ekleme/çıkarma, task'leri çekme, hub'lara bağlanma. Ayrıntı: `docs/design/10-lumi-mcp.md`.
 
 - **Kullanıcı kararları.** (1) Faz 5 (workspace, hızlı komut, gezinme, Agent History, Prompts, Git/Plastic araçları) şimdilik yapılmaz. (2) Sunucu sayısı asgaride tutulur, birleştirilebilen birleştirilir. (3) Lumi dışındaki claude'lar bağlanamaz.
@@ -1800,6 +1808,8 @@ Kullanıcı isteği: Lumi'nin MCP'si geliştirilsin — proje/kök ekleme, termi
 - Testler: `LumiToolsServerTests`, `LumiToolsFeatureAssemblyTests`, `LumiProjectToolboxTests`, `LumiTerminalToolboxTests`, `LumiSettingsToolboxTests`, `LumiTaskToolboxTests`, `RemoteMCPToolboxTests`, `ClaudeModServiceTests`.
 
 ### 156. Tasks — kaynağın durum kataloğu ve sekiz durum türü (2026-11-13)
+
+> **Geri alındı (karar 198, 2026-12-21).**
 
 Kullanıcı isteği: "lumi tasks sekmesi 3-4 tane status gösteriyor. daha fazla status istiyorum … 5 kategori istemiyorum en az forge'taki kadar olmalı oraya full support olmalı. tabi kodda forge'dan bahsetme". Karar 137'nin "sabit dört durum" maddesinin yerini alır. Plan ve karşılaştırma (A: 7–8 sabit durum / B: tamamen dinamik): [`docs/plans/2026-11-13-task-status-catalog.md`](plans/2026-11-13-task-status-catalog.md); protokol: [`docs/design/06-tasks-protocol.md`](design/06-tasks-protocol.md) §1 ve §3a.
 
@@ -1814,6 +1824,8 @@ Kullanıcı isteği: "lumi tasks sekmesi 3-4 tane status gösteriyor. daha fazla
 - Yer: `LumiKit/Tasks/TaskStatusCatalog`, `TaskBoard` (`ColumnKey`), `LumiState/Tasks/TasksStore+Statuses`, `LumiUI/Tasks/TaskBoardView` (`TaskBoardCollapsedColumn`, `TaskColumnDrop`), `TaskBadges`, `LumiAppCore/Features/RemoteTasks*`, `LumiMobileKit/Tasks.swift`. Testler: `TaskModelTests` (katalog, birleşik kolonlar, bırakma), `TasksStoreStatusCatalogTests`, `LumiTasksHTTPProviderTests` (katalog çözümü, başlık, setup prompt), `RemoteTasksBridgeTests.testSnapshotPublishesCatalogAndOldPhonesStillMove`, `ConfigCodecIntegrityTests`, mobil `TasksTests`.
 
 ### 157. Tasks — bir task'e birden çok kişi atama (2026-11-13)
+
+> **Geri alındı (karar 198, 2026-12-21).**
 
 Kullanıcı isteği: "multiple assign'i support'u yoksa getir … api'a bu support'u getir bir de lumiye bu support'u getir. luminin tasks prompt'unu filan da güncellemeyi unutma". Karar 137'nin tek `assignee` alanını genişletir; protokol: [`docs/design/06-tasks-protocol.md`](design/06-tasks-protocol.md) §1 ve §3b.
 
@@ -2158,6 +2170,8 @@ Kullanıcı bildirimi: "Account değiştirmek düzgün çalışmıyor; özellikl
 
 ### 191. Terminal başına Claude hesabı — kart header'ından değiştirme (2026-12-16)
 
+> **Not (karar 198, 2026-12-21):** task bağı kalktığı için `New Session` devam edilebilir her terminalde sunulur (`isTaskBound` / `offersNewSession` silindi).
+
 Kullanıcı isteği: "bir terminal header'ında bir buton olsa, o terminal farklı bir account kullansa". Karar 190'ın üstüne.
 
 - **Model.** Çalışan claude'un hesabı ortamından gelir ve süreç içinde değişemez. Hesap değiştirmek o terminalin claude'unu YERİNDE yeniden başlatmaktır (`TerminalSession.restartClaude`): shell ön plana dönene kadar (`tcgetpgrp == shell pid`) 300 ms arayla Ctrl+C, ardından aynı shell'e `env -u CLAUDE_CONFIG_DIR -u LUMI_CLAUDE_* CLAUDE_CONFIG_DIR=<hedef> … claude <karar 141 bayrakları> --resume <id> || … --session-id <id> || …` yazılır (`ClaudeAccountSwitchCommand`). Ortam yalnız claude'a verilir — shell'in kendi ortamı değişmez; `/usr/bin/env` zsh/bash/fish'te aynı çalışır. İlk prompt gibi konumsal argümanlar yeniden gönderilmez.
@@ -2254,3 +2268,19 @@ Kullanıcı isteği: "scroll'un hızı için ayar ekle settings'e". Bağlam: kul
 - **Kapsam dışı.** Uzak terminal aynası (`RemoteMirrorTerminalView`, karar 143) bu ayarı almaz. Telefon değişmez.
 - **Yer.** `AppConfig.terminalScrollSpeed` (+ `terminalScrollSpeedSteps`, `normalizedTerminalScrollSpeed`), `AppConfigCodec`, `TerminalAppearanceControlling.applyScrollSpeed` → `TerminalSessionManager` → `TerminalSession.setScrollSpeed` → `DropAwareTerminalView.scrollSpeed`, `TerminalFeatureAssembly` (`start` + `configDidChange`), `SettingsStore.setTerminalScrollSpeed`, `TerminalSettingsTab`.
 - Testler: `TerminalScrollSpeedTests` (alt-buffer adım sayısı 0.5× / 1× / 3×, `scrollSensitivity` aynası), `TerminalSessionManagerAppearanceTests` (canlı oturum + sonraki spawn), `TerminalScrollSpeedConfigCodecTests` (eksik / geçersiz / adım dışı değer), `FeatureAssemblyConfigTests`, `ConfigGoldenBytesTests` / `ConfigCodecIntegrityTests` (additive anahtar).
+
+### 198. Tasks, Prompts ve prompt kuyruğu kaldırıldı (2026-12-21)
+
+Kullanıcı isteği: "lumideki sol paneldeki tasks sekmesi ve tüm logiclerini / sol paneldeki prompts tabini ve tüm logiclerini / terminal başlığındaki prompt queue logicini kaldır. safe bir kod olmalı". Kapsam kullanıcı kararıyla: Tasks **her yerden** — Mac, Lumi Mobile ve RelayServer. Karar 137 (bütün fazları, mobil ek ve ekleriyle), 152, 153, 156 ve 157 geri alındı. Karar 155'in task araçları, karar 191'in "task'e bağlı terminalde New Session sunulmaz" kuralı ve karar 19 notundaki Prompt Queue da düştü.
+
+- **Tasks (Mac).** Silinenler: route ve sol üst satırı, `TasksStore`, adapter'lar (custom HTTP + demo), Verify, görsel önbelleği, task ajanı koşucusu (`LiveTaskAgentRunner`) ve onun ayrı MCP sunucusu (`TaskAgentMCPServer`), kart başlığındaki task rozeti (`TerminalListStore.cardBadges` / `isTaskBound`), Lumi araçlarının task grubu (`LumiTaskTools` / `LumiTaskToolbox`) ve telefon köprüsü (`RemoteTasksBridge` / `RemoteTasksSnapshot`, `RemoteService.publishTasks`, `RemoteCommandHandler`'ın `task_*` dalı). Eski bir telefonun `task_*` / `tasks_*` komutu artık `unknown_action` alır; telefon kira yenilemesindeki hatayı zaten sessizce geçer.
+- **Prompts.** Silinenler: route ve sol üst satırı, kütüphane (`PromptLibraryStore`, `PromptLibraryFile`), transcript ve history tarayıcıları, haiku etiketleyicisi, Chats sekmesi ve sohbet silme, `LumiError.promptTaggingFailed` / `.chatDeletionFailed` ve yalnız etiketleyicinin kullandığı `ClaudePrintEnvelope`. Prompts'un hook aboneliği gitti; hook sunucusu ve terminal durumu değişmedi.
+- **Prompt kuyruğu.** Silinenler: `PromptQueueStore`, `QueuedPrompt`, `LumiUI/PromptQueue/` ve kart başlığındaki kuyruk düğmesi ile paneli. `PromptInjection` kalır; submit ve paste onu kullanır. Lumi aracı `send_to_terminal` artık meşgul (`working` / `error`) ya da karar bekleyen ajana hiçbir şey yazmaz ve durumu söyleyen bir hata döner. Kuyruk olmadan yazmak metni çalışan turn'e ya da izin menüsüne gönderirdi. Shell'e yazım ve `submit: false` yapıştırması değişmedi.
+- **Kabuk.** Sol panelin üst öğesi (All Terminals / Custom View'lar / Remote) `TerminalFeatureAssembly`'ye taşındı. Kalıcı kimliği `PanelItemID.tasks` aynen kalır, çünkü `panelLayout`'ta yazılıdır (karar 9). `TasksPanelSection` artık yalnız `remote`'tur. `sidebarNavigationOrder`'daki `tasks` / `prompts` girdileri okumada düşer ve sonraki yazımda gider. `activeRoute` `tasks` ya da `prompts` ise açılış açık tab'a, tab yoksa All Terminals'a düşer (`ContentRouteID.retired`). Önceden kayıtsız route terminals görünümüne kapsamsız düşerdi.
+- **Persistence (karar 9).** `config.json` `taskSources` ile `ui-state.json` `taskLinks` / `taskCollapsedColumns` artık okunmaz ve yazılmaz. `ConfigService`'in sığ birleştirmesi onları bilinmeyen anahtar olarak diskte aynen bırakır (`ConfigGoldenBytesTests` kilitler). Lumi `~/.lumi/prompts/` ve `~/.lumi/tasks/` dizinlerine ve Keychain'deki `com.lumi.tasks` token'larına dokunmaz; kullanıcı onları elle silebilir.
+- **Ortak kalanlar nötr yere taşındı.** Oturum paylaşımı (karar 138) ve Ollama, Tasks'ın ağ katmanını kullanıyordu. Taşınanlar: `HTTPResponse` / `HTTPTransporting` (`LumiKit/Networking`), `URLSessionTransport`, `HTTPNetworkMessage` ve `ServerJSON` (`LumiServices/Networking`; eski `LumiTasksWire`'ın değer okuyucuları), `ServerEndpoint` (eski `TaskEndpoint`). Davranış aynıdır. Test ikamesi `FakeHTTPTransport` kendi dosyasına ayrıldı.
+- **Gömülü `lumi` modu 1.0.1.** Açıklamasındaki "tasks" kelimesi çıktı; sürüm farkı kurulu kopyayı yeniler (karar 142 kuralı).
+- **Lumi Mobile.** Kaldırılanlar: ana ekrandaki `Projects | Tasks` seçicisi, Tasks ekranları (liste, detay, Start), `AppModel+Tasks`, `Tasks.swift` modelleri, demo panosu, `ServerMessage.tasks`, `CommandAction.task*`, `Welcome.tasks` ve `CommandResult.data`. Ana ekran yalnız Projects'tir ve inline başlığı aynıdır. Eski `homeMode` tercihi okunmaz. Yeni davranış bir sonraki TestFlight build'iyle (`ios-v*`) gelir.
+- **Relay.** `tasks` önbelleği ve `welcome`'daki `tasks` anahtarı kalktı. Eski bir Mac'in `tasks` frame'i tanınmayan tip olarak düşer. Değişiklik relay yeniden deploy edilince yürürlüğe girer; o zamana kadar eski relay son anlık görüntüyü eski telefonlara gösterebilir.
+- **Docs.** `design/06-tasks-protocol.md` tarihsel kayda döndü; `design/10`, `03`, `01`, `00`, `07` ve `08` güncellendi.
+- Testler: silinen özelliklerin testleri kaldırıldı. Eklenenler ve güncellenenler: `SidebarNavigationOrderTests.testRetiredTasksAndPromptsKeysAreDropped`, `NavigationStoreTests.testLoadSkipsRetiredContentRoutes`, `ShellToolbarCompositionTests.testRetiredTasksAndPromptsRoutesAreNotRegistered`, `LumiTerminalToolboxTests.testSendSubmitsOrPastesAndRefusesBusyAgents`, `ServerEndpointTests`, `ServerJSONTests`, `ConfigGoldenBytesTests` (eski task anahtarları korunur) ve relay `bridge.test.ts` (`tasks` frame'i düşer).

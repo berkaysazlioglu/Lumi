@@ -44,9 +44,9 @@ final class NavigationStoreTests: XCTestCase {
         var changes: [String?] = []
         store.onActiveRepoChanged = { _, new in changes.append(new) }
 
-        store.setRoute(.content(ContentRouteID("tasks")))
+        store.setRoute(.content(ContentRouteID("remote")))
 
-        XCTAssertEqual(store.activeRoute, .content(ContentRouteID("tasks")))
+        XCTAssertEqual(store.activeRoute, .content(ContentRouteID("remote")))
         XCTAssertNil(store.activeRepoPath, "repo-dışı route repo projeksiyonu üretmez")
         XCTAssertEqual(changes, [nil], "repo → repo-dışı geçişi (old, nil) olarak bildirilir")
         XCTAssertEqual(store.openTabs, ["/r/alpha"], "tab listesi route'tan bağımsızdır")
@@ -56,14 +56,14 @@ final class NavigationStoreTests: XCTestCase {
         var callCount = 0
         store.onActiveRepoChanged = { _, _ in callCount += 1 }
 
-        store.setRoute(.content(ContentRouteID("tasks")))
+        store.setRoute(.content(ContentRouteID("remote")))
         store.setRoute(.none)
 
         XCTAssertEqual(callCount, 0, "repo ekseninde değişiklik yoksa köprü konuşmaz")
     }
 
     func testOnlyRepoRoutesActivateTerminalSurface() {
-        store.setRoute(.content(ContentRouteID("tasks")))
+        store.setRoute(.content(ContentRouteID("remote")))
         XCTAssertTrue(terminals.calls.isEmpty, "repo-dışı route terminal yüzeyini etkilemez")
 
         store.setRoute(.repo("/r/alpha"))
@@ -83,7 +83,7 @@ final class NavigationStoreTests: XCTestCase {
     func testNonRepoRouteWritesNilActiveTab() async throws {
         store.openTab("/r/alpha")
         try await waitForPersist()
-        store.setRoute(.content(ContentRouteID("tasks")))
+        store.setRoute(.content(ContentRouteID("remote")))
         try await waitForPersist(minimumCount: 2)
         let persisted = await config.uiState()
         XCTAssertNil(persisted.activeTab, "repo-dışı route activeTab'a path yazmaz")
@@ -93,16 +93,16 @@ final class NavigationStoreTests: XCTestCase {
     // MARK: - activeRoute (K34, additive)
 
     func testNonRepoRoutePersistsRouteID() async throws {
-        store.setRoute(.content(ContentRouteID("tasks")))
+        store.setRoute(.content(ContentRouteID("remote")))
         try await waitForPersist()
 
         let persisted = await config.uiState()
-        XCTAssertEqual(persisted.activeRoute, "tasks")
+        XCTAssertEqual(persisted.activeRoute, "remote")
         XCTAssertNil(persisted.activeTab, "iki alan asla aynı anda dolu olmaz")
     }
 
     func testRepoRouteClearsRouteID() async throws {
-        store.setRoute(.content(ContentRouteID("tasks")))
+        store.setRoute(.content(ContentRouteID("remote")))
         try await waitForPersist()
         store.openTab("/r/alpha")
         try await waitForPersist(minimumCount: 2)
@@ -121,14 +121,46 @@ final class NavigationStoreTests: XCTestCase {
             projectGridLayouts: [:],
             windowBounds: nil,
             windowMaximized: nil,
-            activeRoute: "tasks"
+            activeRoute: "remote"
         )
 
         store.load(state: state, repos: [Repo(name: "alpha", path: "/r/alpha", isGitRepo: true, source: .projectsRoot)])
 
-        XCTAssertEqual(store.activeRoute, .content(ContentRouteID("tasks")))
+        XCTAssertEqual(store.activeRoute, .content(ContentRouteID("remote")))
         XCTAssertNil(store.activeRepoPath)
         XCTAssertEqual(store.openTabs, ["/r/alpha"], "tab listesi route'tan bağımsız yüklenir")
+    }
+
+    /// Karar 198: kaldırılan Tasks / Prompts route'unda kapatılan uygulama
+    /// açık tab'a, tab yoksa All Terminals'a döner — Welcome çıkmazına değil.
+    func testLoadSkipsRetiredContentRoutes() {
+        for retired in ["tasks", "prompts"] {
+            let withTab = UIState(
+                openTabs: ["/r/alpha"],
+                activeTab: "/r/alpha",
+                leftSidebarOpen: true,
+                rightSidebarOpen: false,
+                projectGridLayouts: [:],
+                windowBounds: nil,
+                windowMaximized: nil,
+                activeRoute: retired
+            )
+            store.load(state: withTab, repos: [Repo(name: "alpha", path: "/r/alpha", isGitRepo: true, source: .projectsRoot)])
+            XCTAssertEqual(store.activeRoute, .repo("/r/alpha"), retired)
+
+            let withoutTab = UIState(
+                openTabs: [],
+                activeTab: nil,
+                leftSidebarOpen: true,
+                rightSidebarOpen: false,
+                projectGridLayouts: [:],
+                windowBounds: nil,
+                windowMaximized: nil,
+                activeRoute: retired
+            )
+            store.load(state: withoutTab, repos: [])
+            XCTAssertEqual(store.activeRoute, .content(.allTerminals), retired)
+        }
     }
 
     /// `activeRoute` yoksa (eski dosya) `activeTab` otoritedir — karar 9.

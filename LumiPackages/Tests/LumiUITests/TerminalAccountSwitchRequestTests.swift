@@ -68,19 +68,6 @@ final class TerminalAccountSwitchRequestTests: XCTestCase {
         XCTAssertEqual(choices.first?.continuesSession, false)
     }
 
-    func testTaskBoundTerminalDoesNotOfferANewSession() async throws {
-        let fixture = await makeShell()
-        let shell = fixture.context
-        let meta = try XCTUnwrap(shell.terminals.spawn(in: "/repo", command: "claude"))
-        shell.terminals.setCardBadge("DEMO-1", for: meta.id)
-
-        shell.requestTerminalAccountSwitch(meta.id, to: .account("work"))
-
-        let dialog = try XCTUnwrap(shell.dialogs.switchTerminalAccountDialog)
-        XCTAssertEqual(SwitchTerminalAccountDialogOverlay.choices(dialog).map(\.title), ["Continue Session"])
-        XCTAssertTrue(SwitchTerminalAccountDialogOverlay.message(dialog).contains("task"))
-    }
-
     func testChoosingTheTerminalsCurrentAccountOpensNothing() async throws {
         let fixture = await makeShell()
         let shell = fixture.context

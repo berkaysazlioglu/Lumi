@@ -16,7 +16,7 @@ final class AllTerminalsScopeTests: XCTestCase {
     private var layout: LayoutStore!
 
     private let allRoute = WorkspaceRoute.content(.allTerminals)
-    private let tasks = WorkspaceRoute.content(ContentRouteID("tasks"))
+    private let remote = WorkspaceRoute.content(ContentRouteID("remote"))
 
     override func setUp() async throws {
         config = FakeConfigService()
@@ -53,7 +53,7 @@ final class AllTerminalsScopeTests: XCTestCase {
     func testOnlyRepoAndAllTerminalsRoutesAreTerminalSurfaces() {
         XCTAssertEqual(WorkspaceRoute.repo("/r/alpha").terminalScope, .repo("/r/alpha"))
         XCTAssertEqual(allRoute.terminalScope, .all)
-        XCTAssertNil(tasks.terminalScope)
+        XCTAssertNil(remote.terminalScope)
         XCTAssertNil(WorkspaceRoute.none.terminalScope)
         XCTAssertNil(allRoute.repoPath, "All Terminals bir repo route'u değildir")
     }
@@ -155,7 +155,7 @@ final class AllTerminalsScopeTests: XCTestCase {
         spawn("a1")
         navigation.setRoute(allRoute)
 
-        navigation.setRoute(tasks)
+        navigation.setRoute(remote)
         XCTAssertEqual(viewProvider.detachAllCount, 1)
 
         navigation.setRoute(allRoute)

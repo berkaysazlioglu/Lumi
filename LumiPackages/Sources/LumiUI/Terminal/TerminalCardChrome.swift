@@ -16,8 +16,6 @@ struct TerminalCardChrome<Header: View, Content: View>: View {
     /// hale "aktif kart" dilidir, iki hâl karışmasın.
     var needsAttention = false
     let terminalID: TerminalID
-    let promptQueue: PromptQueueStore
-    @Binding var isQueueOpen: Bool
     @ViewBuilder let header: () -> Header
     @ViewBuilder let content: () -> Content
 
@@ -36,7 +34,6 @@ struct TerminalCardChrome<Header: View, Content: View>: View {
             }
         }
         .overlay { attentionBorder }
-        .promptQueueOverlay(isOpen: $isQueueOpen, terminalID: terminalID, store: promptQueue)
     }
 
     /// Öncelik: seçili (proje rengi | accent) > dikkat (karar 77) > proje
@@ -71,7 +68,7 @@ struct TerminalCardChrome<Header: View, Content: View>: View {
 }
 
 /// Terminal kartının ORTAK header'ı (refactor 6.7): ajan etkinlik glifi + stalled
-/// rozeti + başlık + kuyruk düğmesi + zoom/minimize/kapat.
+/// rozeti + başlık + zoom/minimize/kapat.
 ///
 /// Grid ve maximize varyantları yalnız `Style` (boşluk/punto/padding) ve zoom
 /// düğmesinin ikonu/eylemi ile ayrışır — görsel parite için ölçüler birebir
@@ -112,8 +109,6 @@ struct TerminalCardHeader: View {
     /// başlık sarıya döner ki göz taramada yakalasın.
     var needsAttention = false
     let style: Style
-    let promptQueue: PromptQueueStore
-    @Binding var isQueueOpen: Bool
     /// Grid'de "büyüt", maximize'da "geri küçült" — ikon farkı, eylem farkı.
     let zoomIcon: String
     /// Zoom düğmesinin erişilebilirlik etiketi (ikon tek başına anlamsız).
@@ -124,7 +119,7 @@ struct TerminalCardHeader: View {
     /// Tek tık davranışı yalnız grid'de var (kartı odakla); maximize'da nil.
     var onTap: (() -> Void)?
     /// Karar 97 Edit modu: yalnız minimize kalır (gizliler de düzenlenebilsin);
-    /// kuyruk/zoom/kapat ve tık jestleri sürüklemeyle yarışmasın diye çekilir.
+    /// zoom/kapat ve tık jestleri sürüklemeyle yarışmasın diye çekilir.
     var isArranging = false
 
     /// Karar 103: All Terminals'ta başlığın yanında checkout adı.
@@ -135,8 +130,6 @@ struct TerminalCardHeader: View {
 
     private var projectColor: ProjectColor? { projectColors[meta.id] }
     private var projectTint: Color? { projectColor.map(Theme.projectColor) }
-    /// Karar 137: ajanın çalıştığı task (`DEMO-1`) — terminal listesinin
-    /// özelliğe bağımsız rozet kanalından.
     @Shell private var shell
     /// Sağ tık menüsünün bağlandığı tık noktası; `nil` → menü kapalı.
     @State private var menuAnchor: CGPoint?
@@ -154,11 +147,6 @@ struct TerminalCardHeader: View {
                 .terminalAccountHelp(meta.claudeConfigDir, store: shell.claudeAccounts)
             // Karar 190/191: terminalin hesabı — değiştirilebilir terminalde kontrol.
             TerminalAccountMarker(meta: meta, size: style.titleSize)
-            if let badge = shell.terminals.cardBadges[meta.id] {
-                Badge(text: badge, color: Theme.accentPrimary, shape: .capsule)
-                    .help("Working on task \(badge)")
-                    .accessibilityLabel("Task \(badge)")
-            }
             if isStalled {
                 Badge(text: "stalled", color: Theme.warning)
                     .accessibilityLabel("Terminal stalled")
@@ -199,11 +187,6 @@ struct TerminalCardHeader: View {
                         shell.terminalChat.toggle(meta.id)
                     }
                 }
-                PromptQueueToggleButton(
-                    count: promptQueue.count(for: meta.id),
-                    isPaused: promptQueue.isPaused(meta.id),
-                    isOpen: $isQueueOpen
-                )
                 IconButton(
                     systemName: zoomIcon,
                     label: zoomLabel,

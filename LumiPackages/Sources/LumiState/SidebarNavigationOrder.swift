@@ -1,7 +1,7 @@
 import LumiKit
 
-/// Sol üst bölümün (All Terminals / Custom View'lar / Tasks / Remote) tek
-/// satırı (karar 151). Sıralama bu satırların tamamı arasındadır — view'lar
+/// Sol üst bölümün (All Terminals / Custom View'lar / Remote) tek satırı
+/// (karar 151). Sıralama bu satırların tamamı arasındadır — view'lar
 /// kendi aralarında değil, bölümdeki her satırla yer değiştirebilir.
 public enum SidebarNavigationItem: Hashable, Sendable {
     case allTerminals
@@ -38,7 +38,7 @@ public enum SidebarNavigationItem: Hashable, Sendable {
 /// Bölümün görünen sırası — saf fonksiyonlar (karar 151).
 public enum SidebarNavigationOrder {
     /// Hiç sıralanmamış bölüm: All Terminals, view'lar (doğuş sırasıyla),
-    /// Tasks, Remote — karar 135'teki düzen.
+    /// Remote — karar 135'teki düzen (Tasks/Prompts karar 198'de kalktı).
     public static func defaultItems(views: [CustomViewID]) -> [SidebarNavigationItem] {
         [.allTerminals] + views.map(SidebarNavigationItem.customView)
             + TasksPanelSection.allCases.map(SidebarNavigationItem.section)

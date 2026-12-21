@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Karar 191 (+ eki): terminalin Claude hesabını değiştirme dialogu. Her
 /// geçişte sorulur: aynı konuşmaya devam mı (`--resume`), yeni oturum mu.
-/// Devam edilecek konuşma yoksa yalnız geçiş onaylatılır; task'e bağlı
-/// terminalde yeni oturum sunulmaz; turn sürüyorsa aynı dialogda uyarı satırı.
+/// Devam edilecek konuşma yoksa yalnız geçiş onaylatılır; turn sürüyorsa
+/// aynı dialogda uyarı satırı.
 public struct SwitchTerminalAccountDialogOverlay: View {
     @Shell private var shell
 
@@ -47,7 +47,6 @@ public struct SwitchTerminalAccountDialogOverlay: View {
             return [Choice(title: "Switch", continuesSession: false, isPrimary: true)]
         }
         let resume = Choice(title: "Continue Session", continuesSession: true, isPrimary: true)
-        guard dialog.offersNewSession else { return [resume] }
         return [Choice(title: "New Session", continuesSession: false, isPrimary: false), resume]
     }
 
@@ -58,10 +57,6 @@ public struct SwitchTerminalAccountDialogOverlay: View {
     static func message(_ dialog: SwitchTerminalAccountDialogState) -> String {
         guard dialog.canContinue else { return "Claude restarts in this terminal with this account." }
         let resume = "Continue Session keeps this conversation going on this account."
-        guard dialog.offersNewSession else {
-            return resume + " New Session isn't offered: this terminal works on a task, "
-                + "and a fresh conversation would lose its context."
-        }
         return resume + " New Session starts a fresh conversation; the current one stays in Agent History."
     }
 

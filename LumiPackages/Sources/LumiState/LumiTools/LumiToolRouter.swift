@@ -78,16 +78,11 @@ enum LumiToolSupport {
         }
     }
 
-    /// Ajan hemen mi alır, yoksa turn bitince mi (prompt kuyruğu)?
-    enum Delivery: Equatable {
-        case now
-        case queued
-    }
-
-    static func delivery(for meta: TerminalMeta, in terminals: TerminalListStore) -> Delivery {
-        let isAwaiting = terminals.awaitingDecisionIDs.contains(meta.id)
-        guard !isAwaiting, meta.status.isWaiting || meta.status == .idle else { return .queued }
-        return .now
+    /// Ajan prompt'u şimdi alabilir mi? Turn sürerken yazılan metin çalışan
+    /// işe, karar beklerken yazılan metin izin menüsüne gider (karar 198).
+    static func isReadyForPrompt(_ meta: TerminalMeta, in terminals: TerminalListStore) -> Bool {
+        guard !terminals.awaitingDecisionIDs.contains(meta.id) else { return false }
+        return meta.status.isWaiting || meta.status == .idle
     }
 
     static func agent(_ meta: TerminalMeta) -> String { meta.provider?.rawValue ?? "shell" }

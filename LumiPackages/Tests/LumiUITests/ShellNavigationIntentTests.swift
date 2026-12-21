@@ -74,7 +74,7 @@ final class ShellNavigationIntentTests: XCTestCase {
         shell.navigation.openTab("/r/beta")
         let beta = try await fixture.spawnTerminal(named: "b", in: "/r/beta")
         shell.navigation.openTab("/r/alpha")
-        shell.navigation.setRoute(.content(TasksPanelSection.tasks.routeID))
+        shell.navigation.setRoute(.content(TasksPanelSection.remote.routeID))
 
         shell.switchToTerminal(beta.id)
 
@@ -136,7 +136,6 @@ final class ShellNavigationIntentTests: XCTestCase {
             settings: context.settings,
             remote: context.remote,
             sessionSchedule: context.sessionSchedule,
-            promptQueue: context.promptQueue,
             looseTerminals: context.looseTerminals,
             toasts: context.toasts,
             onboarding: context.onboarding,

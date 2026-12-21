@@ -53,7 +53,7 @@ LumiPackages/Package.swift
 ├── LumiUI         — SwiftUI: Shell/ (RootView, ShellContext, ShellRegistries,
 │                    panel/route/toolbar/overlay registry'leri), Theme/,
 │                    Components/, Form/, Settings/, FileViewer/, Terminal/,
-│                    Sidebar/, Usage/, PromptQueue/, Presentation/
+│                    Sidebar/, Usage/, Presentation/
 ├── LumiAppCore    — AppKit kabuğu (LIBRARY, test edilebilir): AppBootstrap,
 │                    AppDelegate, Composition/ (AppComposition, AppContainer,
 │                    LiveServiceRegistry, ShellComposition), Features/

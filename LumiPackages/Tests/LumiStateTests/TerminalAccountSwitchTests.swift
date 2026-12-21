@@ -166,16 +166,11 @@ final class TerminalAccountSwitchTests: XCTestCase {
         XCTAssertNil(terminals.liveMeta(meta.id)?.claudeConfigDir)
     }
 
-    func testDialogStateReflectsConversationTaskAndBusyState() throws {
+    func testDialogStateReflectsConversationAndBusyState() throws {
         let meta = try spawn("claude")
         let dialog = try XCTUnwrap(accounts.switchDialog(for: meta.id, to: .account("work"), in: terminals))
         XCTAssertTrue(dialog.canContinue)
-        XCTAssertTrue(dialog.offersNewSession)
         XCTAssertFalse(dialog.isBusy)
         XCTAssertNil(accounts.switchDialog(for: meta.id, to: .systemDefault, in: terminals), "aynı hesap no-op")
-
-        terminals.setCardBadge("DEMO-1", for: meta.id)
-        let taskDialog = try XCTUnwrap(accounts.switchDialog(for: meta.id, to: .account("work"), in: terminals))
-        XCTAssertFalse(taskDialog.offersNewSession, "yeni oturum task bağlamını koparır")
     }
 }

@@ -527,15 +527,15 @@ final class ConfigServiceTests: XCTestCase {
         try writeFixture(realUIStateFixture, to: paths.uiStateFile)
         let service = makeService()
 
-        await service.updateUIState { $0.activeRoute = "tasks" }
+        await service.updateUIState { $0.activeRoute = "remote" }
         await service.flushPendingWrites()
 
         var written = try readJSONDict(paths.uiStateFile)
-        XCTAssertEqual(written["activeRoute"] as? String, "tasks")
+        XCTAssertEqual(written["activeRoute"] as? String, "remote")
         XCTAssertEqual(written["activeView"] as? String, "terminals", "legacy alan korunur")
 
         let reloaded = await ConfigService(paths: paths).uiState()
-        XCTAssertEqual(reloaded.activeRoute, "tasks")
+        XCTAssertEqual(reloaded.activeRoute, "remote")
 
         // Repo tab'ına dönüş: bayat route diskte kalmasın diye açıkça null yazılır.
         await service.updateUIState { $0.activeRoute = nil }

@@ -50,7 +50,7 @@ public final class ToolsTargetCoordinator {
 
     /// İzleyicisi açık checkout.
     public private(set) var watched: String?
-    /// Önbelleği tutulan son hedef. Hedef `nil`e inince (Tasks / Remote, seçili
+    /// Önbelleği tutulan son hedef. Hedef `nil`e inince (Remote, seçili
     /// terminal yok, serbest terminal) izleme kapanır ama önbellek kalır:
     /// geri dönüş stale-while-revalidate olur. Bir sonraki FARKLI hedefte bırakılır.
     public private(set) var held: String?

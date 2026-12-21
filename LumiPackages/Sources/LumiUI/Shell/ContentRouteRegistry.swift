@@ -4,7 +4,7 @@ import SwiftUI
 /// Orta alanın bir görünümünün tanımı (K33, Faz 6.3).
 ///
 /// `makeView` yalnız `repoPath`'i alır: `.repo(path)` route'u bunu doldurur,
-/// repo-bağımsız route'lar (ileride Tasks) `nil` görür. Store'lar ve aksiyonlar
+/// repo-bağımsız route'lar (All Terminals, Remote) `nil` görür. Store'lar ve aksiyonlar
 /// Environment'tan okunur.
 public struct ContentRouteDescriptor: Identifiable {
     public let id: ContentRouteID

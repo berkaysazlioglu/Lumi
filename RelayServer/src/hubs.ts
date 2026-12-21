@@ -121,7 +121,7 @@ export class HubBridge {
       hub = {
         hubId: hello.hubId, keyHash, name: hello.name, client: null, lastSeenAt: this.now(),
         controllers: new Map(), pending: new Map(),
-        sessions: null, repos: null, projects: null, usage: null, tasks: null,
+        sessions: null, repos: null, projects: null, usage: null,
       }
       network.hubs.set(hello.hubId, hub)
     } else if (hub.client && hub.client !== client) {

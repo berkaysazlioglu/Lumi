@@ -3,7 +3,7 @@
 /// Görünürlük ve odak, Faz 4.3'ten önce iki bağımsız kanaldı: registry
 /// attach/detach yalnız coalescer aralığını değiştiriyor, `setFocused` ise
 /// yalnız durum makinesine dokunuyordu. Orta alan başka bir görünüme geçtiğinde
-/// (Tasks) terminal ekranda olmadığı hâlde `focused` kalıyor ve `waitingUnseen`
+/// (ör. Remote) terminal ekranda olmadığı hâlde `focused` kalıyor ve `waitingUnseen`
 /// yerine `waitingFocused`'a çıkıyordu — yanlış rozet, yanlış bildirim ve karar
 /// 24 auto-minimize'ının bozulması. Bu tip iki kanalı TEK atomik geçişte
 /// birleştirir.

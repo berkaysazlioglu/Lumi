@@ -6,7 +6,7 @@ import Observation
 /// seçili terminal ve sağ panelin sekmesi.
 public struct NavigationLocation: Equatable, Sendable {
     public var route: WorkspaceRoute
-    /// Yalnız terminal yüzeylerinde doludur; Tasks/Remote gibi route'larda
+    /// Yalnız terminal yüzeylerinde doludur; Remote gibi route'larda
     /// arka planda korunan aktif terminal durağın parçası DEĞİLDİR.
     public var terminalID: TerminalID?
     public var toolsTab: ProjectToolsTab
@@ -23,7 +23,7 @@ public struct NavigationLocation: Equatable, Sendable {
 /// Farenin geri tuşu en son bulunulan durağa döner, ileri tuşu geri gidilen
 /// yolu yeniden yürür; yeni bir yere gidilince ileri kolu düşer. Durak üç
 /// şeyin anlık görüntüsüdür (`NavigationLocation`) — terminal seçimi, sol
-/// üstteki görünümler (All Terminals / Custom View / Tasks / Remote / Prompts)
+/// üstteki görünümler (All Terminals / Custom View / Remote)
 /// ve repo checkout'ları arasındaki route geçişi, sağ panel sekmesi.
 ///
 /// **Kayıt.** Store'lar değişimi `noteChange()` ile haber verir; kayıt aynı

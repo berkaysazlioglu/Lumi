@@ -95,26 +95,20 @@ public struct SwitchTerminalAccountDialogState: Equatable, Sendable {
     public let targetLabel: String
     /// Devam edilecek konuşma var mı (oturum kimliği biliniyor).
     public let canContinue: Bool
-    /// Task'e bağlı terminal — yeni oturum task bağlamını koparacağı için sunulmaz.
-    public let isTaskBound: Bool
     /// Turn sürüyor ya da karar bekliyor — geçiş onu durdurur.
     public let isBusy: Bool
 
     public init(
         terminalID: TerminalID, terminalTitle: String, target: ClaudeAccountSelection, targetLabel: String,
-        canContinue: Bool = true, isTaskBound: Bool = false, isBusy: Bool = false
+        canContinue: Bool = true, isBusy: Bool = false
     ) {
         self.terminalID = terminalID
         self.terminalTitle = terminalTitle
         self.target = target
         self.targetLabel = targetLabel
         self.canContinue = canContinue
-        self.isTaskBound = isTaskBound
         self.isBusy = isBusy
     }
-
-    /// `New Session` sunulur mu (task'e bağlı ve devam edilebilir terminalde hayır).
-    public var offersNewSession: Bool { !(isTaskBound && canContinue) }
 }
 
 public struct RemoveCodexAccountDialogState: Equatable, Sendable {

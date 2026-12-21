@@ -11,7 +11,6 @@ public final class LumiTerminalToolbox: MCPToolHandling {
     private let repos: RepoStore
     private let transcripts: any TerminalTranscriptReading
     private let screenText: @MainActor (TerminalID) -> String
-    private let promptQueue: PromptQueueStore?
     private let trust: (any ClaudeWorkspaceTrusting)?
     /// Settings ▸ Agent ▸ Models kayıtları (karar 177).
     private let customModels: @MainActor () -> [CustomModel]
@@ -24,7 +23,6 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         repos: RepoStore,
         transcripts: any TerminalTranscriptReading,
         screenText: @escaping @MainActor (TerminalID) -> String,
-        promptQueue: PromptQueueStore? = nil,
         trust: (any ClaudeWorkspaceTrusting)? = nil,
         customModels: @escaping @MainActor () -> [CustomModel] = { [] },
         directoryExists: @escaping (String) -> Bool = LumiProjectToolbox.isDirectory,
@@ -35,7 +33,6 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         self.repos = repos
         self.transcripts = transcripts
         self.screenText = screenText
-        self.promptQueue = promptQueue
         self.trust = trust
         self.customModels = customModels
         self.directoryExists = directoryExists
@@ -228,16 +225,17 @@ public final class LumiTerminalToolbox: MCPToolHandling {
             guard terminals.paste(text, into: meta.id) else { throw LumiToolFailure("Writing to \(title) failed.") }
             return MCPToolResult(text: "Pasted into \(title) without pressing Enter.")
         }
-        // Kuyruk yalnız ajanın turn'ü içindir; shell'in durumu turn taşımaz.
-        guard meta.provider != nil, LumiToolSupport.delivery(for: meta, in: terminals) == .queued, let promptQueue else {
-            guard terminals.submit(text, to: meta.id) else { throw LumiToolFailure("Writing to \(title) failed.") }
-            return MCPToolResult(text: "Sent to \(title) (\(meta.id)).")
+        // Karar 198: prompt kuyruğu kalktı — meşgul ya da karar bekleyen ajana
+        // hiçbir şey yazılmaz. Shell'in durumu turn taşımaz, ona hep yazılır.
+        if meta.provider != nil, !LumiToolSupport.isReadyForPrompt(meta, in: terminals) {
+            let status = LumiToolSupport.status(of: meta, in: terminals)
+            throw LumiToolFailure(
+                "\(title) is not waiting for input (status: \(status)); nothing was sent. "
+                    + "Try again once list_terminals shows it waiting or idle."
+            )
         }
-        promptQueue.enqueue(text, for: meta.id)
-        let paused = promptQueue.isPaused(meta.id) ? " Its queue is paused, so it waits until the user resumes it." : ""
-        return MCPToolResult(
-            text: "\(title) is busy — queued at position \(promptQueue.count(for: meta.id)); it is sent when the agent finishes its current turn.\(paused)"
-        )
+        guard terminals.submit(text, to: meta.id) else { throw LumiToolFailure("Writing to \(title) failed.") }
+        return MCPToolResult(text: "Sent to \(title) (\(meta.id)).")
     }
 
     private func pressKey(_ args: [String: Any]) throws -> MCPToolResult {

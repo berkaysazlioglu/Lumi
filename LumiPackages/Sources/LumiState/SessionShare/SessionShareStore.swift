@@ -115,7 +115,7 @@ public final class SessionShareStore {
     public func load() async {
         guard let saved = await config.config().sessionServer else { return }
         server = saved
-        guard case .success(let url) = TaskEndpoint.normalize(saved.baseURL) else {
+        guard case .success(let url) = ServerEndpoint.normalize(saved.baseURL) else {
             needsReconnect = true
             return
         }
@@ -187,20 +187,20 @@ public final class SessionShareStore {
 
     public var addressProblem: String? {
         guard let address = connectForm?.address, !address.trimmed.isEmpty,
-              case .failure(let problem) = TaskEndpoint.normalize(address) else { return nil }
+              case .failure(let problem) = ServerEndpoint.normalize(address) else { return nil }
         return problem.message
     }
 
     public var canSubmitConnect: Bool {
         guard let form = connectForm, !form.isVerifying, !form.token.trimmed.isEmpty,
-              case .success = TaskEndpoint.normalize(form.address) else { return false }
+              case .success = ServerEndpoint.normalize(form.address) else { return false }
         return true
     }
 
     /// Discovery + liste geçerse kayıt ve token yazılır.
     public func connect() async {
         guard canSubmitConnect, let form = connectForm,
-              case .success(let url) = TaskEndpoint.normalize(form.address) else { return }
+              case .success(let url) = ServerEndpoint.normalize(form.address) else { return }
         let token = form.token.trimmed
         connectForm?.isVerifying = true
         connectForm?.failure = nil

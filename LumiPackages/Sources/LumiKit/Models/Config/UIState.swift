@@ -47,9 +47,6 @@ public struct UIState: Sendable, Equatable {
     /// dahil) sıfırlanıyordu. Ham `String`: `ProjectToolsTab` LumiState'te
     /// tanımlı, LumiKit onu göremez; bilinmeyen değer okumada varsayılana iner.
     public var projectToolsTab: String?
-    /// Karar 137 (additive): task ↔ ajan bağlantıları. nil = hiç kullanılmadı
-    /// (yazılmaz); bir kez kullanıldıysa boş liste de yazılır.
-    public var taskLinks: [TaskAgentLinkRecord]?
     /// Karar 103 (additive): All Terminals görünümünün grid yerleşimi. nil =
     /// dosyada yok → varsayılan yerleşim. `projectGridLayouts`'a girmez: o
     /// sözlüğün anahtarı repo yoludur (karar 9).
@@ -77,17 +74,14 @@ public struct UIState: Sendable, Equatable {
     /// anahtardır. `collapsedSidebarProjects` ile aynı nil/boş kuralı.
     public var collapsedSidebarAgentLists: [String]?
     /// Karar 151 (additive): sol üst bölümün (All Terminals / view'lar /
-    /// Tasks / Remote) satır sırası — `allTerminals`, `view:<id>`, `tasks`,
-    /// `remote`. nil = hiç sıralanmadı (varsayılan düzen).
+    /// Remote) satır sırası — `allTerminals`, `view:<id>`, `remote`. nil =
+    /// hiç sıralanmadı (varsayılan düzen). Karar 198'den önce yazılmış
+    /// `tasks` / `prompts` girdileri okumada düşer.
     public var sidebarNavigationOrder: [String]?
     /// Karar 150 eki (additive): Projects ▸ `Other` bölümü daraltılmış mı.
     /// nil = anahtar dosyada yok (açık); bir kez dokunulduktan sonra `false`
     /// da yazılır (merge eski `true`'yu diskte bırakmasın).
     public var sidebarOtherCollapsed: Bool?
-    /// Tasks Board'unda elle daraltılan / açılan kolonlar (additive; durum
-    /// kataloğu planı). Anahtar `kaynak/durum` ya da birleşik görünümde
-    /// `*/tür`; yoksa türün varsayılanı (arşiv daraltılmış).
-    public var taskCollapsedColumns: [String: Bool]?
     /// Additive: sağ panel ▸ Source Control'ün bölümü — `changes` / `history`
     /// (Git ve Plastic ortak). nil = anahtar dosyada yok → Changes. Ham
     /// `String`: tip LumiState'te (`projectToolsTab` gerekçesi); bilinmeyen
@@ -123,7 +117,6 @@ public struct UIState: Sendable, Equatable {
         uiFontFamily: UIFontFamily? = nil,
         lastCheckouts: [String: String] = [:],
         projectToolsTab: String? = nil,
-        taskLinks: [TaskAgentLinkRecord]? = nil,
         allTerminalsGridLayout: GridLayout? = nil,
         allTerminalsOrder: [String] = [],
         recentLooseLocations: [String] = [],
@@ -133,7 +126,6 @@ public struct UIState: Sendable, Equatable {
         collapsedSidebarAgentLists: [String]? = nil,
         sidebarNavigationOrder: [String]? = nil,
         sidebarOtherCollapsed: Bool? = nil,
-        taskCollapsedColumns: [String: Bool]? = nil,
         sourceControlSection: String? = nil,
         sourceControlChangesCollapsed: Bool? = nil
     ) {
@@ -152,7 +144,6 @@ public struct UIState: Sendable, Equatable {
         self.uiFontFamily = uiFontFamily
         self.lastCheckouts = lastCheckouts
         self.projectToolsTab = projectToolsTab
-        self.taskLinks = taskLinks
         self.allTerminalsGridLayout = allTerminalsGridLayout
         self.allTerminalsOrder = allTerminalsOrder
         self.recentLooseLocations = recentLooseLocations
@@ -162,7 +153,6 @@ public struct UIState: Sendable, Equatable {
         self.collapsedSidebarAgentLists = collapsedSidebarAgentLists
         self.sidebarNavigationOrder = sidebarNavigationOrder
         self.sidebarOtherCollapsed = sidebarOtherCollapsed
-        self.taskCollapsedColumns = taskCollapsedColumns
         self.sourceControlSection = sourceControlSection
         self.sourceControlChangesCollapsed = sourceControlChangesCollapsed
     }

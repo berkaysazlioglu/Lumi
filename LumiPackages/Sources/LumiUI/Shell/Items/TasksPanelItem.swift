@@ -5,7 +5,7 @@ import SwiftUI
 /// Sol panelin üst öğesi (karar 55 — eski `SessionsPanelItem`'ın yeri).
 ///
 /// Sessions listesi kaldırıldı: canlı ajanlar zaten Projects panelinde
-/// checkout başına listeleniyordu. Yerine Tasks ve Remote **satırları** geldi;
+/// checkout başına listeleniyordu. Yerine route **satırları** geldi (bugün Remote);
 /// her biri orta alanın bir route'udur — tıklama terminal ızgarasının yerine o
 /// route'un görünümünü getirir. Geri dönüş ayrı bir kontrol istemez: Projects
 /// panelinden bir proje/workspace/ajan seçmek repo route'unu geri açar.
@@ -13,7 +13,7 @@ import SwiftUI
 /// Karar 103: en üstte All Terminals satırı — tüm projelerin terminalleri tek
 /// ızgarada; yanında toplam terminal sayısı. Karar 135: hemen altında
 /// kullanıcının Custom View'ları. Karar 151: bölümün bütün satırları
-/// (All Terminals, view'lar, Tasks, Remote) sürükle-bırakla birbirleri
+/// (All Terminals, view'lar, Remote) sürükle-bırakla birbirleri
 /// arasında sıralanır; sıra `LayoutStore`'dadır.
 public struct TasksPanelItem: View {
     /// Öğenin en küçük yüksekliği — eski Sessions bölümünün (başlık + 180pt

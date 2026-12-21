@@ -13,7 +13,7 @@ final class NavigationHistoryTests: XCTestCase {
     private var terminals: TerminalListStore { shared.terminals }
     private var navigation: NavigationStore { shared.navigation }
 
-    private let tasks = WorkspaceRoute.content(ContentRouteID("tasks"))
+    private let remote = WorkspaceRoute.content(ContentRouteID("remote"))
 
     override func setUp() async throws {
         shared = SharedStores.make(
@@ -94,7 +94,7 @@ final class NavigationHistoryTests: XCTestCase {
         act { terminals.focus(a.id) }
         act { shared.layout.setProjectToolsTab(.sourceControl) }
         act { navigation.setRoute(.content(.allTerminals)) }
-        act { navigation.setRoute(tasks) }
+        act { navigation.setRoute(remote) }
 
         history.goBack()
         XCTAssertEqual(navigation.activeRoute, .content(.allTerminals))
@@ -108,7 +108,7 @@ final class NavigationHistoryTests: XCTestCase {
         history.goForward()
         history.goForward()
         history.goForward()
-        XCTAssertEqual(navigation.activeRoute, tasks)
+        XCTAssertEqual(navigation.activeRoute, remote)
     }
 
     func testClosedTerminalStopIsSkippedAndDropped() {

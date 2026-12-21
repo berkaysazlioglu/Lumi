@@ -91,7 +91,7 @@ final class ToolsRepoTests: XCTestCase {
         navigation.setRoute(.content(.allTerminals))
         terminals.focus(alpha.id)
 
-        navigation.setRoute(.content(ContentRouteID("tasks")))
+        navigation.setRoute(.content(ContentRouteID("remote")))
 
         XCTAssertNil(navigation.toolsRepoPath)
         XCTAssertEqual(announcements.last, ToolsChange(old: "/r/alpha", new: nil))

@@ -106,32 +106,6 @@ final class ClaudeAccountTouchPointTests: XCTestCase {
         ClaudeWorkspaceTrust(home: sandbox.userHome, environment: [:]).markTrusted(repoPath: "/repo")
         XCTAssertEqual(sandbox.read(file), "{ half-written")
     }
-
-    // MARK: - Çalışan sohbet
-
-    func testARunningChatInAnAccountsHomeCannotBeDeleted() async throws {
-        let sandbox = try ClaudeProfileSandbox()
-        defer { sandbox.cleanUp() }
-        let profile = sandbox.root.appendingPathComponent("a/home")
-        let sessionID = "11111111-0000-0000-0000-000000000001"
-        try sandbox.write(#"{"type":"user","message":{"role":"user","content":"hi"}}"# + "\n",
-                          to: "projects/-repo/\(sessionID).jsonl")
-        try sandbox.write(#"{"pid":4242,"sessionId":"\#(sessionID)"}"#, to: "sessions/4242.json", in: profile)
-        let service = ClaudePromptSourceService(
-            home: sandbox.userHome, environment: [:], usesTrash: false,
-            isProcessAlive: { $0 == 4242 }, profileHomes: { [profile] }
-        )
-        let chat = PromptChat(
-            id: sessionID, title: "hi", project: "repo", cwd: "/repo",
-            transcriptPath: sandbox.defaultHome.appendingPathComponent("projects/-repo/\(sessionID).jsonl").path,
-            lastActivity: .now, isRunning: true
-        )
-        do {
-            try await service.deleteChat(chat)
-            XCTFail("başka bir home'da çalışan sohbet silinmemeli")
-        } catch {}
-        XCTAssertTrue(ClaudeProfileFiles.exists(URL(fileURLWithPath: chat.transcriptPath)))
-    }
 }
 
 private final class PathRecorder: @unchecked Sendable {

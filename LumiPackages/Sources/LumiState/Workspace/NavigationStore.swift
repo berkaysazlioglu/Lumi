@@ -105,10 +105,12 @@ public final class NavigationStore {
     /// K34: repo-dışı route diskte `activeRoute` ile yaşar ve `activeTab`'ı
     /// EZER (repo tab'ındayken `activeRoute` null yazıldığı için çakışma olmaz).
     /// İkisi de boşsa (tüm tab'ları kapatıp çıkan eski sürüm) karar 119'un evi
-    /// All Terminals açılır — `.none` Welcome çıkmazı değil.
+    /// All Terminals açılır — `.none` Welcome çıkmazı değil. Kaldırılmış bir
+    /// route (karar 198: Tasks / Prompts) kayıtlı değilmiş gibi ele alınır.
     private static func restoreRoute(from state: UIState, resolvedTab: String?) -> WorkspaceRoute {
         if let raw = state.activeRoute, !raw.isEmpty {
-            return .content(ContentRouteID(rawValue: raw))
+            let id = ContentRouteID(rawValue: raw)
+            if !ContentRouteID.retired.contains(id) { return .content(id) }
         }
         return resolvedTab.map(WorkspaceRoute.repo) ?? .content(.allTerminals)
     }

@@ -1,6 +1,6 @@
 # Lumi Native — Agent History paylaşımı: Lumi Sessions Protocol v1
 
-> Karar 138 (2026-10-25). Agent History oturumları (Claude/Codex chat'leri) ekip arkadaşlarıyla **kullanıcının kendi sunucusu** üzerinden paylaşılır. Tasks'te olduğu gibi (karar 137, [`06-tasks-protocol.md`](06-tasks-protocol.md)) Lumi sunucu barındırmaz: açık, sürümlü bir HTTP protokolü tanımlar; kullanıcı setup prompt'unu kendi sunucu projesindeki ajana verir.
+> Karar 138 (2026-10-25). Agent History oturumları (Claude/Codex chat'leri) ekip arkadaşlarıyla **kullanıcının kendi sunucusu** üzerinden paylaşılır. Tasks'te olduğu gibi (karar 137, [`06-tasks-protocol.md`](06-tasks-protocol.md); Tasks karar 198'de kalktı) Lumi sunucu barındırmaz: açık, sürümlü bir HTTP protokolü tanımlar; kullanıcı setup prompt'unu kendi sunucu projesindeki ajana verir.
 
 ## 1. Kanonik metin
 
@@ -28,7 +28,7 @@ LumiKit      SharedSession · SharedSessionUploader · SessionServerInfo · Sess
              SessionShareFailure (istek, HTTP durumu, sunucu zarfı, yanıt başı, ipucu, agentReport)
              SessionShareSetupPrompt · AgentSessionTransferring.exportArchive/importArchive
 LumiServices LumiSessionsHTTPClient (+ LiveSessionSharingFactory, KeychainSessionServerCredentialStore)
-             Config/SessionServerCodec · Tasks/HTTPNetworkMessage (iki istemcinin ortak ağ hata dili)
+             Config/SessionServerCodec · Networking/HTTPNetworkMessage + ServerJSON + URLSessionTransport (karar 198'de Tasks'tan nötr klasöre taşındı)
 LumiState    SessionShareStore (AgentHistoryStore'un import/export yolunu kullanır)
 LumiUI       SessionShareBrowserOverlay (+ ConnectForm) · SessionShareBrowserContent · SessionShareExportOverlay
 LumiAppCore  RepoFeatureAssembly store'u kurar, iki overlay descriptor'ını kaydeder; ShellContext.sessionShare
@@ -45,7 +45,7 @@ Overlay durumları `DialogRouter`'da değil store'dadır (`isBrowserPresented`, 
 
 ## 4. Kalıcılık
 
-- `config.json` → additive `sessionServer: { id, name, baseURL }`; bağlantı yoksa `null` yazılır (merge eski kaydı bırakmasın — karar 56'nın `activeClaudeAccountId` kalıbı). Adres `TaskEndpoint.normalize` kuralına tabidir (https; http yalnız loopback).
+- `config.json` → additive `sessionServer: { id, name, baseURL }`; bağlantı yoksa `null` yazılır (merge eski kaydı bırakmasın — karar 56'nın `activeClaudeAccountId` kalıbı). Adres `ServerEndpoint.normalize` kuralına tabidir (https; http yalnız loopback; karar 198 öncesi adı `TaskEndpoint`).
 - Keychain → servis `com.lumi.sessions`, hesap sunucu kaydının kimliği. `Disconnect` ikisini de siler; `Reconnect…` kimliği koruyup token/adresi yeniler.
 
 ## 5. Dogfood (2026-10-25)

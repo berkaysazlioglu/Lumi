@@ -230,10 +230,6 @@ final class ConfigCodecIntegrityTests: XCTestCase {
             "/p": ProjectAppearance(color: .teal, icon: .symbol("star"), rootTitle: "dev"),
             "/tmp/selected": ProjectAppearance(icon: .emoji("🚀")),
         ],
-        taskSources: [
-            TaskSource(id: TaskSourceID("ts"), name: "Team", kind: .custom, baseURL: "https://tasks.example.com"),
-            TaskSource(id: TaskSourceID("demo"), name: "Demo", kind: .demo),
-        ],
         sessionServer: SessionServer(id: "ss", name: "Team sessions", baseURL: "https://sessions.example.com")
     )
 
@@ -250,7 +246,7 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         resumeSessions: [ResumeSession(
             repoPath: "/r/alpha", sessionID: "s-1", provider: .codex, codexHome: "/codex-home"
         )],
-        activeRoute: "tasks",
+        activeRoute: "remote",
         panelLayout: PanelLayout.defaults
             .moving(.fileTree, to: .right, index: 0)
             .settingVisible(.right, true)
@@ -260,10 +256,6 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         uiFontFamily: .jetBrainsMono,
         lastCheckouts: ["/r/alpha": "/r/alpha/wt"],
         projectToolsTab: "agentHistory",
-        taskLinks: [TaskAgentLinkRecord(
-            source: TaskSourceID("s"), taskID: "1", sessionID: "sess", checkoutPath: "/repo",
-            model: .opus, startedAt: Date(timeIntervalSince1970: 1_700_000_000), summary: "done"
-        )],
         allTerminalsGridLayout: GridLayout(mode: .auto, count: 2, heightMode: .scroll, heightRatio: .half),
         allTerminalsOrder: ["s-1", "s-2"],
         recentLooseLocations: ["/Users/me", "/Users/me/Desktop"],
@@ -271,9 +263,8 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         customViewGridLayouts: ["v-1": GridLayout(mode: .columns, count: 2, heightMode: .fit)],
         collapsedSidebarProjects: ["/r/alpha"],
         collapsedSidebarAgentLists: ["/r/alpha/wt"],
-        sidebarNavigationOrder: ["tasks", "view:v-1", "allTerminals", "remote"],
+        sidebarNavigationOrder: ["view:v-1", "allTerminals", "remote"],
         sidebarOtherCollapsed: true,
-        taskCollapsedColumns: ["src/archived": false, "*/done": true],
         sourceControlSection: "history",
         sourceControlChangesCollapsed: true
     )

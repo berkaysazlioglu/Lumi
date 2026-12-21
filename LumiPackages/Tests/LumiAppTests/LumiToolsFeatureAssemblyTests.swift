@@ -19,9 +19,8 @@ final class LumiToolsFeatureAssemblyTests: XCTestCase {
         let usage = UsageFeatureAssembly()
         let remote = RemoteFeatureAssembly(usage: usage)
         let customModels = CustomModelsAssembly()
-        let tasks = TasksFeatureAssembly(repo: repo, remote: remote)
-        let assembly = LumiToolsFeatureAssembly(repo: repo, terminal: terminal, remote: remote, customModels: customModels, usage: usage, tasks: tasks)
-        for part in [repo, terminal, usage, remote, customModels, tasks, assembly] as [any FeatureAssembly] {
+        let assembly = LumiToolsFeatureAssembly(repo: repo, remote: remote, customModels: customModels, usage: usage)
+        for part in [repo, terminal, usage, remote, customModels, assembly] as [any FeatureAssembly] {
             part.build(services: registry, shared: shared)
         }
         await assembly.start()

@@ -23,19 +23,20 @@ enum BundledClaudeMods {
     static let retiredIDs: [String] = ["lumi-remote"]
 
     /// Lumi araçları (karar 155): Lumi'nin loopback MCP sunucusunu tanıtır —
-    /// projeler, terminaller, ayarlar, task'ler ve Mac'ten Mac'e remote. Adres ve
+    /// projeler, terminaller, ayarlar, modeller ve Mac'ten Mac'e remote (1.0.1:
+    /// karar 198'de task araçları kalktı, açıklama güncellendi). Adres ve
     /// token terminalin ortamından açılır (`LumiToolsEndpoint.environment`); yoksa
     /// (Lumi dışında açılan claude) varsayılan kapalı porta düşer ve Claude Code
     /// sunucuyu yalnız "bağlanamadı" gösterir.
     static let lumi = BundledClaudeMod(
         id: "lumi",
-        version: "1.0.0",
+        version: "1.0.1",
         files: [
             ".claude-plugin/plugin.json": #"""
             {
               "name": "lumi",
-              "version": "1.0.0",
-              "description": "Drive Lumi from Claude: projects, terminals, settings, tasks and your other Macs (Lumi hubs)."
+              "version": "1.0.1",
+              "description": "Drive Lumi from Claude: projects, terminals, settings, models and your other Macs (Lumi hubs)."
             }
 
             """#,

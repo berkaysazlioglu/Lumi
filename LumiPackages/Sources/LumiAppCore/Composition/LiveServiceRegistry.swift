@@ -23,14 +23,10 @@ final class LiveServiceRegistry: ServiceRegistry {
     let customModels: any CustomModelServicing
     let ollama: any OllamaServicing
     let deepSeekBalance: any DeepSeekBalanceServicing
-    let taskProviders: any TaskProviderMaking = LiveTaskProviderFactory()
-    let taskImages: any TaskImageLoading
-    let taskCredentials: any TaskCredentialStoring = KeychainTaskCredentialStore()
     let remoteKeychain: any KeychainAccessing = SecurityKeychain()
     let lumiTools: any LumiToolsServing = LumiToolsServer()
     let sessionSharing: any SessionSharingMaking = LiveSessionSharingFactory()
     let sessionServerCredentials: any SessionServerCredentialStoring = KeychainSessionServerCredentialStore()
-    let taskAgentTools: any TaskAgentToolServing
     let appReleases: any AppReleaseChecking
     let appUpdateInstaller: any AppUpdateInstalling
     let claudeAccounts: any ClaudeAccountServicing
@@ -62,10 +58,6 @@ final class LiveServiceRegistry: ServiceRegistry {
     let terminalTranscripts: any TerminalTranscriptReading
     let terminalChatSource: any TerminalChatTranscriptSourcing = TerminalChatTranscriptSource()
     let terminalChatImages: any TerminalChatImageServicing
-    let promptLibrary: any PromptLibraryPersisting
-    let promptSource: any PromptSourceReading
-    let promptTagger: any PromptTagging
-    let promptChats: any PromptChatManaging
 
     private let usageServices: [AgentProvider: any UsageServicing]
     /// P1 ölçüm harness'ı somut manager'a bağlıdır (debug-only araç, design/04).
@@ -120,12 +112,7 @@ final class LiveServiceRegistry: ServiceRegistry {
         ollama = OllamaService(supportDirectory: paths.configDir)
         // Anahtar tek kaynaktan (DeepSeek kaydının env dosyası) okunur — servis onu saklamaz.
         deepSeekBalance = DeepSeekBalanceService(models: models)
-        taskImages = TaskImageCache(
-            directory: paths.configDir.appendingPathComponent("tasks/images"),
-            attachmentsRoot: paths.configDir.appendingPathComponent("tasks/attachments")
-        )
         terminalChatImages = TerminalChatImageService.live(temporaryDirectory: paths.tempDir)
-        taskAgentTools = TaskAgentMCPServer(directory: paths.configDir.appendingPathComponent("tasks/mcp"))
         appReleases = GitHubReleaseService()
         appUpdateInstaller = AppUpdateInstaller(root: paths.configDir.appendingPathComponent("updates"))
         let codexAccountService = CodexAccountService(config: configService, paths: paths)
@@ -169,12 +156,6 @@ final class LiveServiceRegistry: ServiceRegistry {
         // temizlenir (AgentChildEnvironment) — nested-oturum transcript hatası.
         chatSessions = ChatSessionService(environment: AgentChildEnvironment.cleaned())
         terminalTranscripts = TranscriptChatSource()
-        promptLibrary = PromptLibraryFile(directory: paths.promptsDir)
-        // Aynı actor iki yüzü taşır: tarama önbellekleri ve sohbet silme tek yerde.
-        let promptSourceService = ClaudePromptSourceService(profileHomes: { claudeProfiles.preparedHomesOnDisk() })
-        promptSource = promptSourceService
-        promptChats = promptSourceService
-        promptTagger = ClaudePromptTagService(runner: claudeRunner)
         let manager = TerminalSessionManager()
         terminalManager = manager
         terminal = manager

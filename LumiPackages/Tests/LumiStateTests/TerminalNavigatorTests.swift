@@ -42,9 +42,9 @@ final class TerminalNavigatorTests: XCTestCase {
         XCTAssertEqual(terminals.activeTerminalID, beta.id)
     }
 
-    func testRevealLeavesTasksForTheTerminalsSurface() {
+    func testRevealLeavesRemoteForTheTerminalsSurface() {
         let alpha = spawn("a", repo: "/r/alpha")
-        navigation.setRoute(.content(ContentRouteID("tasks")))
+        navigation.setRoute(.content(ContentRouteID("remote")))
 
         navigator.reveal(alpha.id)
 

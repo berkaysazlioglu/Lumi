@@ -9,10 +9,10 @@ import XCTest
 ///
 /// | Olay | View | PTY | Status makinesi | Coalescer |
 /// |---|---|---|---|---|
-/// | Tasks'a geçiş | detach | çalışır | `onBlur()` | 100ms |
-/// | Tasks açıkken resize | frame donuk | resize yok | değişmez | 100ms |
+/// | Remote'a geçiş | detach | çalışır | `onBlur()` | 100ms |
+/// | Remote açıkken resize | frame donuk | resize yok | değişmez | 100ms |
 /// | Grid'e dönüş | attach + tek fit | tek resize | `onFocus()` yalnız aktif | 16ms |
-/// | Tasks açıkken exit | — | reap | `onExit(code)` | flush |
+/// | Remote açıkken exit | — | reap | `onExit(code)` | flush |
 ///
 /// Status makinesi/coalescer tarafı `TerminalSurfaceStateTests`'te doğrulanır;
 /// burada store'un o kanala DOĞRU sinyali gönderdiği kilitlenir.
@@ -37,7 +37,7 @@ final class TerminalSurfaceIntentTests: XCTestCase {
 
     // MARK: - Tek intent
 
-    /// Tasks'a geçiş: yüzey arkaya düşer (→ `onBlur` + 100ms), servise
+    /// Remote'a geçiş: yüzey arkaya düşer (→ `onBlur` + 100ms), servise
     /// `setFocused(nil)` gider ama `activeTerminalID` KORUNUR — dönüşte
     /// aynı terminal geri odaklanabilsin.
     func testHidingSurfaceBackgroundsRepoAndClearsServiceFocusButKeepsActive() {
@@ -136,7 +136,7 @@ final class TerminalSurfaceIntentTests: XCTestCase {
 
     // MARK: - Beklenen davranış tablosu
 
-    /// "Tasks açıkken resize": store yüzey gizliyken PTY'ye resize trafiği üretmez.
+    /// "Remote açıkken resize": store yüzey gizliyken PTY'ye resize trafiği üretmez.
     func testNoResizeTrafficWhileSurfaceHidden() {
         makeTerminal("t1")
 
@@ -145,7 +145,7 @@ final class TerminalSurfaceIntentTests: XCTestCase {
         XCTAssertTrue(service.resizeCalls.isEmpty)
     }
 
-    /// "Tasks açıkken exit": yüzey gizliyken gelen exit normal işlenir —
+    /// "Remote açıkken exit": yüzey gizliyken gelen exit normal işlenir —
     /// terminal listeden düşer, komşu odağı hesaplanır, yüzey durumu bozulmaz.
     func testExitWhileSurfaceHiddenStillRemovesTerminalAndPicksNeighbor() {
         let first = makeTerminal("t1")

@@ -7,8 +7,8 @@ import LumiKit
 /// Her başarısız istek `SessionShareFailure` olarak fırlar — istek satırı,
 /// HTTP durumu, sunucunun hata zarfı ve yanıtın başıyla. Token yalnız
 /// `Authorization` başlığında gider; hiçbir hata metnine girmez. Değer
-/// okuma hoşgörüsü (sayı kimlik, kesirli tarih, `{ "error": "msg" }`) Tasks
-/// adapter'ının `LumiTasksWire`'ından gelir.
+/// okuma hoşgörüsü (sayı kimlik, kesirli tarih, `{ "error": "msg" }`)
+/// `ServerJSON`'dan gelir.
 public struct LumiSessionsHTTPClient: SessionSharing {
     static let prefix = "/lumi/sessions/v1"
     /// Heroku'nun uyuyan dyno'su ilk istekte ~10 sn uyanır.
@@ -35,7 +35,7 @@ public struct LumiSessionsHTTPClient: SessionSharing {
         guard let object = response.json as? [String: Any] else {
             throw invalid(response, "GET", "", "GET \(Self.prefix) must return a JSON object")
         }
-        guard object["protocol"] as? String == "lumi-sessions", LumiTasksWire.int(object["version"]) == 1 else {
+        guard object["protocol"] as? String == "lumi-sessions", ServerJSON.int(object["version"]) == 1 else {
             throw SessionShareFailure(
                 kind: .unsupportedVersion, request: line("GET", ""), httpStatus: response.raw.status,
                 responseExcerpt: Self.excerpt(response.raw.body)
@@ -45,7 +45,7 @@ public struct LumiSessionsHTTPClient: SessionSharing {
             throw invalid(response, "GET", "", #"Discovery must include "me": { "id", "name" }"#)
         }
         let name = (object["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        return SessionServerInfo(name: name, me: me, maxUploadBytes: LumiTasksWire.int(object["maxUploadBytes"]))
+        return SessionServerInfo(name: name, me: me, maxUploadBytes: ServerJSON.int(object["maxUploadBytes"]))
     }
 
     public func listSessions() async throws -> [SharedSession] {
@@ -60,7 +60,7 @@ public struct LumiSessionsHTTPClient: SessionSharing {
                 throw invalid(response, "GET", "/sessions", #"Expected { "sessions": [...], "nextCursor": … }"#)
             }
             sessions += items.compactMap(Self.session)
-            guard let next = LumiTasksWire.string((response.json as? [String: Any])?["nextCursor"]), !next.isEmpty,
+            guard let next = ServerJSON.string((response.json as? [String: Any])?["nextCursor"]), !next.isEmpty,
                   seenCursors.insert(next).inserted else { break }
             cursor = next
         }
@@ -112,19 +112,19 @@ public struct LumiSessionsHTTPClient: SessionSharing {
 
     static func session(_ value: Any?) -> SharedSession? {
         guard let object = value as? [String: Any],
-              let id = LumiTasksWire.string(object["id"]), !id.isEmpty,
+              let id = ServerJSON.string(object["id"]), !id.isEmpty,
               let uploader = uploader(object["uploader"]),
-              let uploadedAt = LumiTasksWire.date(object["uploadedAt"]) else { return nil }
+              let uploadedAt = ServerJSON.date(object["uploadedAt"]) else { return nil }
         let title = (object["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled session"
         return SharedSession(
             id: id, title: title, project: object["project"] as? String ?? "",
             provider: (object["provider"] as? String).flatMap(AgentProvider.init(rawValue:)),
-            uploader: uploader, uploadedAt: uploadedAt, sizeBytes: LumiTasksWire.int(object["size"])
+            uploader: uploader, uploadedAt: uploadedAt, sizeBytes: ServerJSON.int(object["size"])
         )
     }
 
     static func uploader(_ value: Any?) -> SharedSessionUploader? {
-        guard let object = value as? [String: Any], let id = LumiTasksWire.string(object["id"]), !id.isEmpty
+        guard let object = value as? [String: Any], let id = ServerJSON.string(object["id"]), !id.isEmpty
         else { return nil }
         let name = (object["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id
         return SharedSessionUploader(id: id, name: name)
@@ -174,7 +174,7 @@ public struct LumiSessionsHTTPClient: SessionSharing {
     }
 
     private func errorFailure(_ response: HTTPResponse, json: Any?, request: String) -> SessionShareFailure {
-        let envelope = LumiTasksWire.envelope(json)
+        let envelope = ServerJSON.envelope(json)
         let kind: SessionShareFailure.Kind = switch response.status {
         case 401: .unauthorized
         case 403: .forbidden

@@ -33,8 +33,9 @@ public extension PanelItemID {
     static let projects = PanelItemID("projects")
     static let projectTools = PanelItemID("projectTools")
 
-    /// Sol panelin Tasks/Remote sekmeleri (karar 55 — eski `sessions` öğesinin
-    /// yeri).
+    /// Sol panelin üst bölümü — All Terminals / Custom View'lar / Remote
+    /// satırları (karar 55 — eski `sessions` öğesinin yeri). Kimlik `ui-state`
+    /// `panelLayout`'unda yazılı olduğu için `tasks` kalır (karar 198).
     static let tasks = PanelItemID("tasks")
     /// Aktif repo'nun dosya ağacı ("Project Context").
     static let fileTree = PanelItemID("fileTree")

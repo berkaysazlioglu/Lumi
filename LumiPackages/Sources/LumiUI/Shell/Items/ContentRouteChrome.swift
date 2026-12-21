@@ -7,8 +7,8 @@ import SwiftUI
 
 /// Route'un görünümü kurulamadığında (feature store'u yok — önizleme ya da
 /// yarım kompozisyon) çizilir. Eski hâli "<Route> is coming soon" diyordu:
-/// karar 55'in yer tutucusuydu, Tasks (karar 137), Remote (karar 143) ve
-/// Prompts (karar 152) geldikten sonra yanıltıcı kaldı.
+/// karar 55'in yer tutucusuydu, gerçek route'lar (Remote — karar 143)
+/// geldikten sonra yanıltıcı kaldı.
 public struct RouteUnavailableView: View {
     let title: String
 
@@ -52,8 +52,8 @@ public extension ToolbarItemDescriptor {
     /// `route.<route id>`'dir. Grid ayarı ve `New <Provider>` terminal
     /// yüzeyine bağlı olduğundan bu route'larda zaten bar'dan düşer.
     ///
-    /// Tasks / Remote / Prompts / All Terminals aynı sekiz satırı ayrı ayrı
-    /// yazıyordu; kural (bölge, sıra, görünürlük kapısı) artık tek yerde.
+    /// Remote / All Terminals (eskiden Tasks / Prompts da) aynı sekiz satırı
+    /// ayrı ayrı yazıyordu; kural (bölge, sıra, görünürlük kapısı) tek yerde.
     static func routeTitle(
         for route: ContentRouteID, title: String, icon: String, dropsWhenNarrow: Bool = false
     ) -> ToolbarItemDescriptor {
@@ -70,7 +70,7 @@ public extension ToolbarItemDescriptor {
 
 #if DEBUG
 #Preview("RouteUnavailableView") {
-    RouteUnavailableView(title: "Tasks")
+    RouteUnavailableView(title: "Remote")
         .frame(width: 640, height: 360)
 }
 #endif

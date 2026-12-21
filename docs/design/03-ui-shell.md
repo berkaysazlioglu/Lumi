@@ -92,7 +92,6 @@ Hepsi `@Observable @MainActor final class`. **Tek process ⇒ doğrudan gözlem:
 | `LayoutStore` | `panelLayout: PanelLayout` (slots/visibleSlots/widths), `projectGridLayouts: [String: GridLayout]`, `allTerminalsGridLayout: GridLayout?` (karar 103), oturumluk `maximizedByScope: [TerminalScope: TerminalID]` + `arrangingScope: TerminalScope?` (Edit modu, karar 97/103), `isFocusMode` | UI intent'leri; açılışta `UIState` | Panel intent'leri: `toggleSlot`/`setSlotVisible`/`move(item:to:index:)`/`setWidth` — hepsi `PanelLayout`'un immutable mutasyonlarına iner ve **değişmediyse yazmaz**. Persist tek `LayoutSnapshot` üzerinden; `isFocusMode`, `maximizedByScope` ve `arrangingScope` persist **edilmez**. Grid/maximize/Edit intent'leri `TerminalScope` alır; `in repoPath:` imzaları `.repo` kısayoludur. `evict(repoPath)` tab kapanınca çağrılır |
 | `DialogRouter` | `active: ActiveDialog` (5 ayrı bool yerine sum type), `collapsedRepoGroups` | UI intent'leri + AppKit quit akışı | `isInputBlockingOverlayOpen` elle `\|\|` listesinden değil `active`'den **türer**. Quit sonucu `onQuitResolved` ile AppDelegate'e döner |
 | `TerminalListStore` | **Sıralı** `[TerminalMeta]`, `activeTerminalID`, `minimizedIDs`, `awaitingDecisionIDs`, `stalledIDs`, `lastActiveByRepo`, `surfaceScope: TerminalScope?`, `allArrangement: TerminalArrangement` (All Terminals'ın ayrı kart sırası, karar 103) | `TerminalEvent` stream | Kapanışta komşu-odak (silmeden önce hesap: önceki → sonraki → ilk, aynı repo); minimize-asla-otomatik-odak (tek istisna: bildirim tıklaması); yüzey intent'leri `activateSurface(_:)` / `setTerminalSurfaceVisible(_:in:)` / `deactivateSurface()` — toplu foreground'dan sonra kapsamdaki minimize kartlara `.minimized` yeniden yazılır; All Terminals öndeyken komşu-odak kapsamı tüm projelerdir; seçiciler (`terminals/visibleTerminals/minimizedTerminals(in:)`), takas ve ⌘1–9 gezinmesi kapsam alır ([01 §3.4](./01-terminal-subsystem.md)); `isFailureExit(_:)` → exit toast'ı |
-| `PromptQueueStore` | `queues: [TerminalID: [QueuedPrompt]]`, `pausedIDs` | `TerminalEvent` stream | §4.1 |
 | `RepoStore` | `repos`, kaynak-gruplu görünüm, `fileTrees` cache (stale-while-revalidate, scroll-pozisyon korumalı yenileme) | `RepoEvent` stream | Event → tam yeniden çekme (pull-after-push). Aktif tab'ın reposunu watch eder, tab kapanınca unwatch. `additionalPaths` `private(set)` + intent (iki yazar sorunu, Faz 5.4) |
 | `GitStore` | Repo başına commits/branches/status cache'leri; `selectedCommit`, `commitFiles`, `[FilePath: Loadable<UnifiedDiff>]` | `RepoEvent.fileTreeChanged` invalidation + intent'ler | Lazy commit-diff (karar 6). Eşzamanlı `git log` tavanı (TaskGroup sınırı) — N branch × 2 process patlaması kapatıldı |
 | `FileViewerStore` | `presentation: ViewerPresentation` (`hidden` / `file(repoPath, filePath, mode, Loadable<ViewerContent>)` / `commit(repoPath, CommitContext, filePath?, Loadable<ViewerContent>)`), `rendersMarkdown` | intent'ler + `GitContentReading` | 4 opsiyonel + mode kombinasyonu (48 durum, 5 geçerli) yerine sum type; elle nil temizliği yapısal olarak kalktı. `content` tek bir `Loadable`'dır ⇒ **tek hata kuralı**: yükleme hatası yalnız burada yaşar, ayrı bir `errorMessage` alanı yok. `isRenderedMarkdown` = `previewKind == .markdown && rendersMarkdown` **türevidir** |
@@ -104,9 +103,9 @@ Hepsi `@Observable @MainActor final class`. **Tek process ⇒ doğrudan gözlem:
 | `OnboardingStore` | Adım durumu + sistem kontrolleri | `SystemServicing` | "fail bloklar, warn bloklamaz" burada test edilir (view `@State`'inde değil) |
 | `FileTreeSearchModel<Rows>` | Arama kutusunun debounce/iptal/sonuç-sırası durum makinesi | UI girdisi | View'dan çıkarıldı (dört `@State` + elle Task yerine) |
 
-**Sahiplik:** `SharedStores` yalnız birden fazla feature'ın ya da AppKit kabuğunun dokunduğu store'ları taşır — `toasts`, `navigation`, `layout`, `dialogs`, `terminals`, `settings`. Kalanlar feature assembly'sinin içindedir: `promptQueue` (terminal), `repos`/`git`/`fileViewer` (repo), `usage`/`usageAutoRefresh` (usage), `sessionSchedule` (zamanlanmış oturum), `onboarding` (workspace boot).
+**Sahiplik:** `SharedStores` yalnız birden fazla feature'ın ya da AppKit kabuğunun dokunduğu store'ları taşır — `toasts`, `navigation`, `layout`, `dialogs`, `terminals`, `settings`. Kalanlar feature assembly'sinin içindedir: `looseTerminals`/`terminalChat` (terminal), `repos`/`git`/`fileViewer` (repo), `usage`/`usageAutoRefresh` (usage), `sessionSchedule` (zamanlanmış oturum), `onboarding` (workspace boot).
 
-**`StoreLifecycle` sözleşmesi** (Faz 3.4) servis stream'i tüketen store'ların tek kalıbıdır — `TerminalListStore`, `SettingsStore`, `RepoStore`, `PromptQueueStore`, `SessionScheduleStore`, `UsageAutoRefreshStore`:
+**`StoreLifecycle` sözleşmesi** (Faz 3.4) servis stream'i tüketen store'ların tek kalıbıdır — `TerminalListStore`, `SettingsStore`, `RepoStore`, `SessionScheduleStore`, `UsageAutoRefreshStore`:
 
 - `start()` **idempotent**'tir: ikinci çağrı ikinci tüketici kurmaz.
 - `stop()` **eşzamanlı**dır: döndükten sonra hiçbir event state'i değiştiremez.
@@ -132,22 +131,15 @@ Garantiyi `EventConsumer` taşır: stream Task'tan **önce** senkron alınır (b
 **Bootstrap UI zinciri** (native'e indirgenmiş): loading ekranı → `isFirstRun` → onboarding (3 adım: Welcome/SystemChecks/Ready; fail bloklar, warn bloklamaz; tamamlanınca All Terminals — karar 119) **veya** `repos + additionalPaths` paralel yükle → `uiState` yükle (migration repo listesini okur) → ana UI. `syncFromMain` adımı yoktur.
 
 
-### 4.1 Prompt kuyruğu (`PromptQueueStore`)
+### 4.1 Prompt kuyruğu — kaldırıldı (karar 198)
 
-Tasarımın ilk hâlinde hiç yoktu; canlı bir özelliktir (karar 19'un yanında ayrı yaşar). Kullanıcı çalışan bir terminale prompt biriktirir, kuyruk terminal **girdi beklemeye geçtiğinde** kendi kendine akar.
-
-- Model: `LumiKit.QueuedPrompt` (`id: UUID` + `text`). Stabil id şart: liste `id: \.offset` ile çizildiğinde `.onMove` sırasında satır kimlikleri kayıyordu. Kuyruk **persist edilmez** (oturumluk — karar 9 biçimleri değişmez).
-- Enjeksiyon koşulu saf bir predikattır (`canInject`): kuyruk boş değil **ve** duraklatılmamış **ve** karar beklenmiyor (`awaitingDecisionIDs` — OSC 9 permission sinyali, [01 §3.1](./01-terminal-subsystem.md)) **ve** durum `isWaiting`. Koşul sağlanınca kısa bir settle gecikmesinden sonra kuyruğun başı yazılır; koşul bozulursa bekleyen görev iptal edilir.
-- Yazım `LumiKit.PromptInjection.encode(_:)` ile **bracketed paste** (DECSET 2004) olarak kodlanır: `ESC[200~` + metin + `ESC[201~` + tek `CR`. Çok satırlı prompt'ta aradaki newline'lar erken submit'e yol açmaz; sondaki newline'lar kırpıldığı için çift submit de olmaz.
-- Hata yutulmaz (karar 5, Faz 1.14): başarısız yazımda kuyruk **korunur**, `injectFailureToastThreshold` ardışık hatada bir kez toast basılır.
-- Terminal `exited` olduğunda o terminale ait kuyruk, duraklatma ve sayaçlar temizlenir.
-- View'lar (`LumiUI/PromptQueue/`): `PromptQueueToggleButton` (kart başlığındaki sayaç/rozet), `PromptQueuePanel` (kompozisyon + liste), `PromptQueueRow` (tek eleman, sil/sürükle), `PromptQueueOverlayModifier` (kartın üzerine bindirme).
+Kart başlığındaki prompt kuyruğu (`PromptQueueStore`, `QueuedPrompt`, `LumiUI/PromptQueue/`) karar 198 ile kalktı; kuyruk persist edilmediği için diskte kalıntısı yoktur. Kalan ortak parça yazım biçimidir: `LumiKit.PromptInjection.encode(_:)` metni **bracketed paste** (DECSET 2004) olarak kodlar — `ESC[200~` + metin + `ESC[201~` + tek `CR`; çok satırlı prompt'ta aradaki newline'lar erken submit'e yol açmaz, sondaki newline'lar kırpıldığı için çift submit de olmaz. `TerminalListStore.submit` / `paste` (chat composer, Mention in Chat, Lumi araçlarının `send_to_terminal`'ı) bunu kullanır. "Karar bekliyor" sinyali (`awaitingDecisionIDs` — OSC 9 permission, [01 §3.1](./01-terminal-subsystem.md)) dikkat vurgusunu ve `send_to_terminal`'ın meşgul ajanı reddetmesini besler.
 
 ---
 
 ## 5. Tasarım sistemi (karar 13: semantic uyarlama)
 
-`LumiUI` klasörleri: `Theme/`, `Components/`, `Form/`, `Settings/`, `Shell/`, `Terminal/`, `Sidebar/`, `FileViewer/`, `Usage/`, `PromptQueue/`, `Presentation/`, `Preview/`, `Support/`.
+`LumiUI` klasörleri: `Theme/`, `Components/`, `Form/`, `Settings/`, `Shell/`, `Terminal/`, `Sidebar/`, `FileViewer/`, `Usage/`, `Presentation/`, `Preview/`, `Support/`.
 
 **Renk.** `Theme` namespace'i (`Theme/Theme.swift`): zemin `#0a0a12 / #12121f / #1a1a2e`, metin `#e2e2f0 / #8888a8 / #4a4a6a`, accent `#a78bfa / #8b5cf6 / #7c3aed / #22d3ee / #4ade80 / #fbbf24 / #f87171`, border `#2a2a4a` + glow. macOS system look benimsenmez. Git-status renk paleti tek kaynaktadır (karar 11).
 
@@ -215,7 +207,7 @@ Ortak kalıp: kabuğun her uzatma noktası bir **descriptor tipi** (LumiUI'da) +
 
 `@Observable @MainActor final class ShellContext` (LumiUI/Shell) tüm store'ları, köprüleri ve aksiyonları taşır:
 
-- **Store'lar:** `navigation`, `layout`, `dialogs`, `terminals`, `repos`, `git`, `fileViewer`, `settings`, `sessionSchedule`, `promptQueue`, `toasts`, `onboarding`, `usage: [AgentProvider: UsageStore]`.
+- **Store'lar:** `navigation`, `layout`, `dialogs`, `terminals`, `repos`, `git`, `fileViewer`, `settings`, `sessionSchedule`, `toasts`, `onboarding`, `usage: [AgentProvider: UsageStore]`.
 - **Köprüler (`@ObservationIgnored`):** `viewProvider: any TerminalViewProviding`, `highlighter: any SyntaxHighlighting`, `actions: ShellActions`.
 - **`ShellActions`** kabuğun sistem etkileşimleridir — `chooseFolder`, `reveal(repoPath, relativePath)`, `trash(repoPath, relativePath)`. View'lar servisleri asla görmez.
 - **Facade değildir:** `WorkspaceStore` kaldırıldı; üç alt store doğrudan sunulur. Burada yalnız **birden fazla store'a dokunan** koordinasyon intent'leri yaşar (`requestCloseTab`/`confirmCloseTab`/`cancelCloseTab`, `presentFile`/`presentDiff`/`presentCommit`, `reveal`/`trash`). Tek store'a giden her şey doğrudan çağrılır.
@@ -349,7 +341,7 @@ Katkı vermeyen assembly protokolü hiç uygulamaz. `ShellComposition.makeRegist
 
 ### 7.7 Yeni bir görünüm / panel öğesi / toolbar item ekleme
 
-1. **Kimlik sabiti** ekle: `extension ContentRouteID { static let tasks = ContentRouteID("tasks") }` (ya da `PanelItemID` / `ToolbarItemID` / `OverlayID`).
+1. **Kimlik sabiti** ekle: `extension ContentRouteID { static let reports = ContentRouteID("reports") }` (ya da `PanelItemID` / `ToolbarItemID` / `OverlayID`).
 2. **View'ı parametresiz yaz:** `init()` boş, bağlamı `@Shell private var shell` ile Environment'tan oku. Parent closure'ı alma.
 3. **Assembly'yi yaz:** `struct TasksAssembly: FeatureAssembly, ShellContributing` — servis + store + `StoreLifecycle` + `registerShellItems(into:)` içinde `registries.routes.register(...)` / `panels.register(...)` / `toolbar.register(...)`.
 4. **Komut gerekiyorsa** `AppCommands.all`'a bir satır + `MenuActionDispatcher`'a bir `register` (menü ve Shortcuts tablosu otomatik türer, §2).

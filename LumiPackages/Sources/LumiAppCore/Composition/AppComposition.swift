@@ -47,11 +47,7 @@ struct AppComposition {
         let statusBar = StatusBarFeatureAssembly()
         let remote = RemoteFeatureAssembly(usage: usage)
         let customModels = CustomModelsAssembly()
-        let tasks = TasksFeatureAssembly(repo: repo, remote: remote)
-        let lumiTools = LumiToolsFeatureAssembly(
-            repo: repo, terminal: terminal, remote: remote, customModels: customModels, usage: usage, tasks: tasks
-        )
-        let prompts = PromptsFeatureAssembly()
+        let lumiTools = LumiToolsFeatureAssembly(repo: repo, remote: remote, customModels: customModels, usage: usage)
         // Hesap değişince Claude göstergesi yeni hesabın kotasını göstermeli.
         let claudeAccounts = ClaudeAccountsAssembly(refreshClaudeUsage: { [weak usage] in
             guard let store = usage?.usageStores[.claude] else { return }
@@ -70,8 +66,8 @@ struct AppComposition {
                 // Hesap assembly'leri workspace restore'dan ÖNCE: resume edilen
                 // terminaller doğru hesapla doğsun (karar 80 / 190).
                 agentHooks, claudeMods, terminal, notifications, sessionSchedule, usage, repo, codexAccounts,
-                claudeAccounts, workspaceBoot, statusBar, remote, lumiTools, customModels, tasks, terminalLinks,
-                appUpdate, prompts,
+                claudeAccounts, workspaceBoot, statusBar, remote, lumiTools, customModels, terminalLinks,
+                appUpdate,
             ]
         )
         let shell = ShellComposition.make(
@@ -91,8 +87,8 @@ struct AppComposition {
             terminalLinks: terminalLinks,
             appUpdate: appUpdate,
             contributors: [
-                tasks, terminal, repo, usage, statusBar, claudeAccounts, codexAccounts, terminalLinks,
-                appUpdate, remote, prompts,
+                terminal, repo, usage, statusBar, claudeAccounts, codexAccounts, terminalLinks,
+                appUpdate, remote,
             ]
         )
         return AppComposition(

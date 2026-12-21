@@ -107,9 +107,6 @@ public final class RemoteService: RemoteServicing {
     /// Son yayının içeriği: `fetchedAt` her tazelemede değiştiği için raporun
     /// kendisi değil gönderilen payload karşılaştırılır.
     private var lastUsagePayload: Data?
-    /// Telefondaki Tasks: son `tasks` anlık görüntüsü (JSON) — relay bağlanınca
-    /// ve `welcome`'da yeniden gönderilir.
-    private var lastTasksPayload: Data?
 
     public init(
         paths: LumiPaths,
@@ -239,24 +236,6 @@ public final class RemoteService: RemoteServicing {
         await broadcast(type: "usage", payload: lastUsage.payload())
     }
 
-    /// Telefondaki Tasks komutlarının yürütücüsü (karar 137 mobil ek).
-    public func setTasksHandler(_ handler: any RemoteTasksHandling) {
-        commandHandler.tasks = handler
-    }
-
-    /// `tasks` anlık görüntüsü (JSON nesnesi). Aynısı tekrar gönderilmez.
-    public func publishTasks(_ payload: Data) async {
-        guard payload != lastTasksPayload else { return }
-        lastTasksPayload = payload
-        await sendTasks()
-    }
-
-    private func sendTasks() async {
-        guard running, let lastTasksPayload,
-              let object = try? JSONSerialization.jsonObject(with: lastTasksPayload) as? [String: Any] else { return }
-        await broadcast(type: "tasks", payload: object)
-    }
-
     /// `projects` anlık görüntüsünü değiştiren config alanları: ağaç (favoriler,
     /// workspace'ler), görünüm (karar 120), serbest konum kökleri ve terminal fontu.
     static func projectsInputsChanged(_ old: AppConfig, _ new: AppConfig) -> Bool {
@@ -369,7 +348,6 @@ public final class RemoteService: RemoteServicing {
                 await sendRepos()
                 await sendProjects()
                 await sendUsage()
-                await sendTasks()
                 await resyncChatSubscriptions()
             case "attach_request" where channel == .hub:
                 await handleAttachRequest(payload)
@@ -1209,11 +1187,11 @@ public final class RemoteService: RemoteServicing {
 
     enum HubAudience: Equatable { case everyone, chatWatchers, nobody }
 
-    /// Hub kanalında frame'in alıcısı. Controller'lar `usage`/`tasks`/`repos`'u kullanmaz.
+    /// Hub kanalında frame'in alıcısı. Controller'lar `usage`/`repos`'u kullanmaz.
     static func hubAudience(_ type: String) -> HubAudience {
         switch type {
         case "chat", "chat_append", "chat_status", "prompt": .chatWatchers
-        case "usage", "tasks", "repos": .nobody
+        case "usage", "repos": .nobody
         default: .everyone
         }
     }

@@ -183,7 +183,7 @@ Store tarafındaki tek intent kümesi (Faz 4.9): `TerminalListStore.setTerminalS
 
 | Olay | View | PTY | Status makinesi | Coalescer |
 |---|---|---|---|---|
-| Terminals → başka route (ör. Tasks) | `detachAll()` — detach, **yok edilmez** | çalışır | `onBlur()` | 100 ms |
+| Terminals → başka route (ör. Remote) | `detachAll()` — detach, **yok edilmez** | çalışır | `onBlur()` | 100 ms |
 | Başka route açıkken resize | frame donuk | resize yok | değişmez | 100 ms |
 | Terminals'a dönüş | `refreshAttachedViews()` + host'un tek fit'i | tek resize | `onFocus()` yalnız aktif terminale | 16 ms |
 | Başka route açıkken exit | — | reap | `onExit(code)` | flush |
@@ -198,7 +198,7 @@ PTY'ye giden **tüm** byte'lar tek metodda toplanır, sonra tek serial queue'dan
 klavye / IME / paste ──▶ TerminalViewDelegate.send(source:data:)     ┐
 SwiftTerm oto-yanıtları (CPR/DA/DECRQM/mouse — view iletir)          ┤
 launch komut enjeksiyonu (LaunchCommandGate, \r-sonlu)               ├─▶ @MainActor
-prompt kuyruğu enjeksiyonu (PromptInjection — [03 §4.1])             ┤   TerminalSession.write(_:)
+prompt yazımı (PromptInjection — submit/paste, [03 §4.1])            ┤   TerminalSession.write(_:)
 drag-drop path (ShellQuoting, karar 11)                              ┘
         │
         ▼
@@ -258,7 +258,7 @@ Terminal alt sisteminin **tek** uygulama-seviyesi `NSEvent` monitörü budur (Fa
 
 Aşağıdakiler Electron sürümünden **birebir** taşınır:
 
-- **OSC parser semantiği:** `ESC ] cmd ; payload (BEL | ESC \)` (önce gelen sonlandırıcı); OSC 0/2 → title event (✳ U+2733 prefix = Claude idle/`isWorking=false`; `claude` kelime-sınırı → hint; boş title → karar yok; ilk karakter + boşluk strip paritesi); OSC 9 → `turn/task (complete|completed|done|finished)` regex'i ve `waiting for input` / `all idle` / `idle state` literalleri → `codexTurnComplete` (karar 176'dan beri yalnız kimlik kanıtı); diğer tüm OSC kodları sessizce düşer; 4096-char partial cap; terminal kapanışında buffer temizliği. **Parite üstü ekleme:** `ClaudeSemantics` OSC 9'da "needs your permission" / `\bpermission\b` kalıbını `.permissionRequest` olarak yorumlar (turn-complete DEĞİL) ve zincirde codex'ten önce sınanır — prompt kuyruğu "karar bekliyor"da duraklar, "turn bitti"de akar (`DecisionTracker`).
+- **OSC parser semantiği:** `ESC ] cmd ; payload (BEL | ESC \)` (önce gelen sonlandırıcı); OSC 0/2 → title event (✳ U+2733 prefix = Claude idle/`isWorking=false`; `claude` kelime-sınırı → hint; boş title → karar yok; ilk karakter + boşluk strip paritesi); OSC 9 → `turn/task (complete|completed|done|finished)` regex'i ve `waiting for input` / `all idle` / `idle state` literalleri → `codexTurnComplete` (karar 176'dan beri yalnız kimlik kanıtı); diğer tüm OSC kodları sessizce düşer; 4096-char partial cap; terminal kapanışında buffer temizliği. **Parite üstü ekleme:** `ClaudeSemantics` OSC 9'da "needs your permission" / `\bpermission\b` kalıbını `.permissionRequest` olarak yorumlar (turn-complete DEĞİL) ve zincirde codex'ten önce sınanır — "karar bekliyor" sinyali (`DecisionTracker`) turn bitişinden ayrı tutulur; dikkat vurgusu ve `send_to_terminal`'ın meşgul ajanı reddetmesi bunu okur (prompt kuyruğu karar 198'de kalktı).
 - **StatusStateMachine:** 6 durum; `focused × windowFocused` etkin odak; geçiş tablosu (onTitleChange/onTurnFailed/onFocus/onBlur/onWindowFocus/onWindowBlur/onExit/reset); Codex'in çıktı/Enter girdileri karar 176 ile kalktı, OSC 7501 `error`'ı `onTurnFailed` (karar 189).
 - **Provider inference:** input `^claude/^codex`, output `"openai codex"`/`"claude code"`, OSC kaynaklı hint'ler; codex silence heuristiği yalnız hint==codex iken aktif.
 - **Parite üstü — hook otoritesi (karar 45):** yukarıdaki üç madde yalnız hook bağlı DEĞİLKEN durumu sürer. Claude/Codex hook'u geldiği andan itibaren durumun kaynağı `AgentHookStatusReducer`'dır (§3.5); OSC başlığı yalnız görünen adı günceller. Electron/Orca'daki gibi "başlıktan tahmin" yerine "ajanın söylediği" geçerlidir.

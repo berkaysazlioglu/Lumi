@@ -52,18 +52,10 @@ public protocol ServiceRegistry: AnyObject {
     var codexAccounts: any CodexAccountServicing { get }
     /// Lumi terminallerine yüklenen Claude modları (karar 142).
     var claudeMods: any ClaudeModServicing { get }
-    /// Tasks planı: bağlı task kaynağı → adapter.
-    var taskProviders: any TaskProviderMaking { get }
-    /// Task görsellerinin indirme/önbelleği.
-    var taskImages: any TaskImageLoading { get }
-    /// Task kaynağı token'ları (Keychain).
-    var taskCredentials: any TaskCredentialStoring { get }
     /// Claude terminallerinin Lumi araçları için loopback MCP sunucusu (karar 155).
     var lumiTools: any LumiToolsServing { get }
     /// Mac'ten Mac'e remote'un gizli kayıtları — hub şifre hash'i ve `hubKey` (docs/design/08).
     var remoteKeychain: any KeychainAccessing { get }
-    /// Task ajanlarının MCP sunucusu (`get_task`, `submit_for_review`).
-    var taskAgentTools: any TaskAgentToolServing { get }
 
     /// Oturum kontrolü + görünüm ayarı (ISP: `TerminalServicing` bileşimi).
     /// Somut `TerminalSessionManager` bu yüzeyin ARDINDA kalır.
@@ -100,14 +92,6 @@ public protocol ServiceRegistry: AnyObject {
     /// Karar 154/192: kart chat görünümünün canlı transkript akışı ve görselleri.
     var terminalChatSource: any TerminalChatTranscriptSourcing { get }
     var terminalChatImages: any TerminalChatImageServicing { get }
-
-    /// Karar 152: prompt kütüphanesinin diski, Claude kayıtlarından okuma ve
-    /// haiku etiketleyicisi.
-    var promptLibrary: any PromptLibraryPersisting { get }
-    var promptSource: any PromptSourceReading { get }
-    var promptTagger: any PromptTagging { get }
-    /// Karar 153: Claude sohbetlerinin (transcript dosyaları) listesi ve silinmesi.
-    var promptChats: any PromptChatManaging { get }
 
     /// Sağlayıcı başına kullanım servisi (karar 32). Sözlük yerine fonksiyon:
     /// yeni sağlayıcı eklendiğinde çağıranlar `nil` ele almak zorunda kalmaz.

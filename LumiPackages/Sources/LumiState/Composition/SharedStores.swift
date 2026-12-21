@@ -18,9 +18,9 @@ import LumiKit
 /// | `recency` | En son kullanılan terminaller (karar 161); ⌃Tab değiştiricisi okur |
 /// | `settings` | Config aynası; menü aksiyonu (`aiProvider.launchCommand`) ve Settings ekranı okur |
 ///
-/// Feature'a ait kalanlar: `promptQueue` (terminal), `repoStore`/`gitStore`/
-/// `fileViewer` (repo), `usageStores`/`usageAutoRefresh` (usage),
-/// `sessionSchedule` (zamanlanmış oturum).
+/// Feature'a ait kalanlar: `looseTerminals`/`terminalChat` (terminal),
+/// `repoStore`/`gitStore`/`fileViewer` (repo), `usageStores`/`usageAutoRefresh`
+/// (usage), `sessionSchedule` (zamanlanmış oturum).
 ///
 /// **Faz 6.1:** `WorkspaceStore` facade'ı kaldırıldı — üç alt store artık
 /// doğrudan burada durur ve `ShellContext` üzerinden view'lara ulaşır.

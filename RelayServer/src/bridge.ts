@@ -17,7 +17,6 @@ export interface SnapshotCache {
   repos: unknown[] | null
   projects: unknown | null
   usage: unknown | null
-  tasks: unknown | null
 }
 
 /**
@@ -40,8 +39,6 @@ export function welcomePayload(cache: SnapshotCache, macOnline: boolean, lastSee
     display: proj?.display ?? {},
     // Kota göstergeleri (Mac top bar paritesi) — additive; Mac henüz göndermediyse null.
     usage: cache.usage ?? null,
-    // Tasks (karar 137 mobil ek) — additive; Mac henüz göndermediyse null.
-    tasks: cache.tasks ?? null,
     macOnline,
     lastSeenAt,
   }
@@ -72,9 +69,8 @@ export function relayMacFrame(cache: SnapshotCache, env: Envelope, broadcast: (d
     case 'usage':
       cache.usage = env.payload
       break
-    case 'tasks':
-      cache.tasks = env.payload
-      break
+    // Karar 198: Tasks kalktı — eski bir Mac'in `tasks` frame'i tanınmayan
+    // tip olarak düşer (ne cache'lenir ne iletilir).
     default:
       if (!STREAM_FRAMES.has(env.type)) return false
   }

@@ -28,14 +28,19 @@ final class ConfigGoldenBytesTests: XCTestCase {
     }
 
     /// Bilinmeyen/legacy anahtarlar (`maxTerminals`, `activeView`, `gridColumns`)
-    /// dahil gerçek Electron çıktısı.
+    /// dahil gerçek Electron çıktısı. Karar 198: kaldırılan Tasks'ın anahtarları
+    /// (`taskSources`, `taskLinks`, `taskCollapsedColumns`) artık okunmaz ama
+    /// eski dosyada durur — yazımdan sonra AYNEN korunmalıdır.
     private let configFixture = """
     {
       "projectsRoot": "/Users/dev/wkspaces/Unity",
       "aiProvider": "claude",
       "maxTerminals": 12,
       "theme": "dark",
-      "terminalFontSize": 13
+      "terminalFontSize": 13,
+      "taskSources": [
+        { "id": "ts-1", "name": "Team", "kind": "custom", "baseURL": "https://tasks.example.com" }
+      ]
     }
     """
 
@@ -47,7 +52,9 @@ final class ConfigGoldenBytesTests: XCTestCase {
       "rightSidebarOpen": false,
       "gridColumns": "auto",
       "activeView": "terminals",
-      "windowMaximized": false
+      "windowMaximized": false,
+      "taskLinks": [ { "source": "s", "taskID": "1" } ],
+      "taskCollapsedColumns": { "*/done": true }
     }
     """
 
@@ -98,10 +105,6 @@ final class ConfigGoldenBytesTests: XCTestCase {
                 "/Users/dev/selected": ProjectAppearance(color: .teal, icon: .symbol("star"), rootTitle: "dev"),
                 "/Users/dev/another": ProjectAppearance(color: .pink),
             ]
-            // Tasks planı Faz 2 additive anahtar — token asla yazılmaz.
-            config.taskSources = [
-                TaskSource(id: TaskSourceID("ts-1"), name: "Team", kind: .custom, baseURL: "https://tasks.example.com"),
-            ]
             // Karar 138 additive anahtar — token asla yazılmaz.
             config.sessionServer = SessionServer(id: "ss-1", name: "Team sessions", baseURL: "https://sessions.example.com")
         }
@@ -124,7 +127,7 @@ final class ConfigGoldenBytesTests: XCTestCase {
             state.windowBounds = WindowBounds(x: 580, y: 214.5, width: 1400, height: 900)
             state.windowMaximized = true
             state.resumeSessions = [ResumeSession(repoPath: "/r/alpha", sessionID: "s-1")]
-            state.activeRoute = "tasks"
+            state.activeRoute = "remote"
             // K34 (additive): iki yeni anahtar — `panelLayout` + `visibleSlots`.
             // Eski `leftSidebarOpen`/`rightSidebarOpen` PROJEKSİYON olarak
             // yazılmaya devam eder (yukarıda set edildi).
@@ -253,7 +256,7 @@ final class ConfigGoldenBytesTests: XCTestCase {
     """
     private static let expectedUIStateJSON = """
     {
-      "activeRoute" : "tasks",
+      "activeRoute" : "remote",
       "activeTab" : "/r/beta",
       "activeView" : "terminals",
       "gridColumns" : "auto",
@@ -300,6 +303,15 @@ final class ConfigGoldenBytesTests: XCTestCase {
         }
       ],
       "rightSidebarOpen" : true,
+      "taskCollapsedColumns" : {
+        "*/done" : true
+      },
+      "taskLinks" : [
+        {
+          "source" : "s",
+          "taskID" : "1"
+        }
+      ],
       "visibleSlots" : [
         "right"
       ],

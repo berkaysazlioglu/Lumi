@@ -187,7 +187,7 @@ public final class LayoutStore {
     @ObservationIgnored var hasSourceControlSectionKey = false
     @ObservationIgnored var hasSourceControlChangesCollapsedKey = false
 
-    /// Karar 151: sol üst bölümün (All Terminals / view'lar / Tasks / Remote)
+    /// Karar 151: sol üst bölümün (All Terminals / view'lar / Remote)
     /// kayıtlı satır sırası — `SidebarNavigationItem.key` dizisi. Canlı
     /// view'larla birleşimi `sidebarNavigationItems(views:)` yapar; hiç
     /// sıralanmadıysa `nil` (anahtar diske girmez, karar 9).

@@ -352,21 +352,14 @@ test('mac usage → telefonlara yayınlanır ve sonraki welcome\'a iliştirilir'
   expect(late.last().payload.usage).toEqual(usage)
 })
 
-test('mac tasks → telefonlara yayınlanır ve sonraki welcome\'a iliştirilir', () => {
+// Karar 198: Tasks kalktı — eski Mac'in `tasks` frame'i ne iletilir ne cache'lenir.
+test('mac tasks frame\'i düşer; welcome tasks taşımaz', () => {
   const { bridge, phone, macSession } = paired()
-  const tasks = { sources: [{ id: 's', name: 'Team', phase: 'ready' }], tasks: [{ source: 's', id: '1', title: 'T', status: 'todo' }] }
-  bridge.handleMessage(macSession, env('tasks', tasks))
-  expect(phone.last().type).toBe('tasks')
-  expect(phone.last().payload).toEqual(tasks)
+  const before = phone.sent.length
+  bridge.handleMessage(macSession, env('tasks', { sources: [], tasks: [] }))
+  expect(phone.sent.length).toBe(before)
 
   const late = new FakeClient()
   bridge.handleHello(late, env('hello', { role: 'phone', token: TOKEN }))
-  expect(late.last().payload.tasks).toEqual(tasks)
-})
-
-test('tasks yokken welcome tasks=null taşır', () => {
-  const { bridge } = paired()
-  const late = new FakeClient()
-  bridge.handleHello(late, env('hello', { role: 'phone', token: TOKEN }))
-  expect(late.last().payload.tasks).toBeNull()
+  expect(late.last().payload).not.toHaveProperty('tasks')
 })

@@ -65,7 +65,6 @@ struct ShellComposition {
             settings: shared.settings,
             remote: remote.remoteStore,
             sessionSchedule: sessionSchedule.sessionSchedule,
-            promptQueue: terminal.promptQueue,
             looseTerminals: terminal.looseTerminals,
             toasts: shared.toasts,
             onboarding: workspaceBoot.onboarding,

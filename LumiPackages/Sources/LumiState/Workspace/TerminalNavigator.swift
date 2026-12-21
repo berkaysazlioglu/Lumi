@@ -7,7 +7,7 @@ import LumiKit
 /// solo kartı hedefe çevir" dizisi üç yerde ayrı ayrı yazılıydı
 /// (`ShellContext.focusAgent`, `NavigationHistory.apply`, toast/bildirim
 /// tıklaması) ve bildirim tıklaması yüzeyi hiç değiştirmiyordu: başka bir
-/// checkout'taki ya da Tasks/Remote'tayken gelen "Claude finished" toast'ına
+/// checkout'taki ya da Remote'tayken gelen "Claude finished" toast'ına
 /// tıklamak ekranda olmayan bir terminale odak veriyordu. Kurallar artık
 /// LumiState'te, view'sız test edilir; `ShellContext` ve AppKit köprüleri
 /// yalnız çağırır.

@@ -31,7 +31,7 @@ struct HoverReader<Content: View>: View {
 ///
 /// Pasif (`.disabled`) buton hover'da aydınlanmaz — pasif bir satırın
 /// tıklanabilir gibi parlaması yanıltıcıydı. Soluklaştırma stilin işi DEĞİLDİR:
-/// salt okunur değer gösteren menü butonları (Tasks rozetleri) pasifken de
+/// salt okunur değer gösteren menü butonları pasifken de
 /// tam opak kalır; soluklaşması gereken bileşen (`IconButton`,
 /// `PopoverMenu` satırı) bunu `Theme.Interaction.disabledOpacity` ile yapar.
 struct HoverButtonStyle: ButtonStyle {

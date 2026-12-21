@@ -36,7 +36,7 @@ final class AllTerminalsShellTests: XCTestCase {
         XCTAssertEqual(shell.activeTerminalScope, .all)
         XCTAssertNil(shell.activeRepoPath, "repo'ya bağlı eylemlerin kapısı kapalı kalır")
 
-        shell.navigation.setRoute(.content(TasksPanelSection.tasks.routeID))
+        shell.navigation.setRoute(.content(TasksPanelSection.remote.routeID))
         XCTAssertNil(shell.activeTerminalScope)
     }
 

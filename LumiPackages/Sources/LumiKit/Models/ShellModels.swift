@@ -28,12 +28,16 @@ public extension ContentRouteID {
     /// `WorkspaceRoute.terminalScope`. Kimlik LumiKit'tedir çünkü route
     /// geçiş sözleşmesi (`NavigationStore`) onu tanımak zorundadır.
     static let allTerminals = ContentRouteID("allTerminals")
+
+    /// Karar 198: kaldırılan Tasks ve Prompts route'ları. Eski `ui-state`'te
+    /// `activeRoute` olarak kalmışlarsa açılış onları geri yüklemez.
+    static let retired: Set<ContentRouteID> = [ContentRouteID("tasks"), ContentRouteID("prompts")]
 }
 
 /// Kabuğun orta alanında ne gösterildiği (refactor 5.1).
 ///
 /// `.repo` bir repo tab'ıdır (bugünkü tek durum); `.content` repo'dan bağımsız
-/// bir görünümdür (Faz 6'da Tasks vb.); `.none` hiçbir tab açık değil demektir.
+/// bir görünümdür (All Terminals, Remote…); `.none` hiçbir tab açık değil demektir.
 /// `activeTab: String?` bu tipin `.repo` projeksiyonudur — adaptör
 /// `WorkspaceStore` facade'ında yaşar.
 public enum WorkspaceRoute: Hashable, Sendable {

@@ -24,9 +24,9 @@ final class ShellToolbarCompositionTests: XCTestCase {
         // `AppComposition.live` ile AYNI katkıcı listesi.
         registries = ShellComposition.makeRegistries(
             contributors: [
-                TasksFeatureAssembly(repo: RepoFeatureAssembly()), TerminalFeatureAssembly(), RepoFeatureAssembly(), UsageFeatureAssembly(),
+                TerminalFeatureAssembly(), RepoFeatureAssembly(), UsageFeatureAssembly(),
                 StatusBarFeatureAssembly(), TerminalLinkActionsAssembly(), AppUpdateFeatureAssembly(),
-                RemoteFeatureAssembly(usage: UsageFeatureAssembly()), PromptsFeatureAssembly(),
+                RemoteFeatureAssembly(usage: UsageFeatureAssembly()),
             ]
         )
     }
@@ -120,7 +120,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
     }
 
     /// Karar 73: kenar hover'ı overlay'i AÇIK BİR REPO İSTEMEZ. Sabit paneller
-    /// de istemiyor; eski `activeRepoPath != nil` kapısı Tasks/Remote
+    /// de istemiyor; eski `activeRepoPath != nil` kapısı Remote
     /// route'unda ve hiç proje seçili değilken auto-reveal'ı sessizce
     /// kapatıyordu. Tek koşul, yuvanın kenar hover'ına uygun olmasıdır.
     func testPanelRevealOverlayIsPresentedWithoutAnActiveRepo() {
@@ -209,28 +209,32 @@ final class ShellToolbarCompositionTests: XCTestCase {
         XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal], "geri dönüşte geri gelir")
     }
 
-    // MARK: - Tasks/Remote route'ları (karar 55)
+    // MARK: - Remote route'u (karar 55)
 
     /// Route değişince orta bölge o route'un KENDİ öğesine döner: grid ayarı ve
     /// CTA düşer, yerine route başlığı gelir.
-    func testTasksRouteReplacesTheProductionGroupWithItsOwnItem() {
+    func testRemoteRouteReplacesTheProductionGroupWithItsOwnItem() {
         fixture.openRepo()
         XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal])
 
-        fixture.context.navigation.setRoute(.content(TasksPanelSection.tasks.routeID))
-        XCTAssertEqual(ids(.center), [ToolbarItemID("route.tasks")])
-
         fixture.context.navigation.setRoute(.content(TasksPanelSection.remote.routeID))
-        XCTAssertEqual(ids(.center), [ToolbarItemID("route.remote")], "her route yalnız kendi öğesini gösterir")
+        XCTAssertEqual(ids(.center), [ToolbarItemID("route.remote")], "route yalnız kendi öğesini gösterir")
+    }
 
-        fixture.context.navigation.setRoute(.content(TasksPanelSection.prompts.routeID))
-        XCTAssertEqual(ids(.center), [ToolbarItemID("route.prompts")])
+    /// Karar 198: kaldırılan Tasks / Prompts route'larının ne kendi içeriği
+    /// (registry terminals'a düşer) ne de başlık öğesi kayıtlıdır.
+    func testRetiredTasksAndPromptsRoutesAreNotRegistered() {
+        for retired in ContentRouteID.retired {
+            XCTAssertNotEqual(registries.routes.resolve(retired)?.id, retired, retired.rawValue)
+            fixture.context.navigation.setRoute(.content(retired))
+            XCTAssertEqual(ids(.center), [], retired.rawValue)
+        }
     }
 
     /// Panel satırından dönüş: bir projeye tıklamak repo route'unu geri açar.
     func testOpeningARepoRestoresTheProductionGroup() {
-        fixture.context.navigation.setRoute(.content(TasksPanelSection.tasks.routeID))
-        XCTAssertEqual(ids(.center), [ToolbarItemID("route.tasks")])
+        fixture.context.navigation.setRoute(.content(TasksPanelSection.remote.routeID))
+        XCTAssertEqual(ids(.center), [ToolbarItemID("route.remote")])
 
         fixture.openRepo()
         XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal])
@@ -375,7 +379,6 @@ private struct ShellFixture {
             settings: shared.settings,
             remote: RemoteStore(service: FakeRemoteService()),
             sessionSchedule: SessionScheduleStore(starter: FakeSessionStarterService()),
-            promptQueue: PromptQueueStore(service: terminalService, toasts: toasts),
             looseTerminals: LooseTerminalStore(config: config, toasts: toasts),
             toasts: toasts,
             onboarding: OnboardingStore(

@@ -14,7 +14,6 @@ struct TerminalGridView: View {
     /// Karar bekleyen terminaller (karar 77 vurgusunun ikinci kaynağı).
     var awaitingDecisionIDs: Set<TerminalID> = []
     let viewProvider: any TerminalViewProviding
-    let promptQueue: PromptQueueStore
     let onFocus: (TerminalID) -> Void
     let onMinimize: (TerminalID) -> Void
     let onMaximize: (TerminalID) -> Void
@@ -96,7 +95,6 @@ struct TerminalGridView: View {
                             isSelected: activeTerminalID == meta.id
                         ),
                         viewProvider: viewProvider,
-                        promptQueue: promptQueue,
                         onFocus: { onFocus(meta.id) },
                         onMinimize: { onMinimize(meta.id) },
                         onMaximize: { onMaximize(meta.id) },
@@ -173,7 +171,6 @@ struct TerminalCardView: View {
     var isAwaitingDecision = false
     var needsAttention = false
     let viewProvider: any TerminalViewProviding
-    let promptQueue: PromptQueueStore
     let onFocus: () -> Void
     let onMinimize: () -> Void
     let onMaximize: () -> Void
@@ -188,15 +185,11 @@ struct TerminalCardView: View {
         let isDropTarget: Bool
     }
 
-    @State private var isQueueOpen = false
-
     var body: some View {
         TerminalCardChrome(
             isActive: isActive || arrangement?.isDropTarget == true,
             needsAttention: needsAttention,
-            terminalID: meta.id,
-            promptQueue: promptQueue,
-            isQueueOpen: $isQueueOpen
+            terminalID: meta.id
         ) {
             TerminalCardHeader(
                 meta: meta,
@@ -205,8 +198,6 @@ struct TerminalCardView: View {
                 isAwaitingDecision: isAwaitingDecision,
                 needsAttention: needsAttention,
                 style: .grid,
-                promptQueue: promptQueue,
-                isQueueOpen: $isQueueOpen,
                 zoomIcon: "arrow.up.left.and.arrow.down.right",
                 zoomLabel: "Maximize \(meta.displayTitle)",
                 onZoom: onMaximize,

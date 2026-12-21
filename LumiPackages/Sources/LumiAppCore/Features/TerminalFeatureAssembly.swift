@@ -4,8 +4,8 @@ import LumiState
 import LumiUI
 import SwiftUI
 
-/// Terminal özelliği (refactor 3.3): prompt kuyruğu, görünüm ayarlarının canlı
-/// uygulanması ve kapanışta PTY temizliği.
+/// Terminal özelliği (refactor 3.3): görünüm ayarlarının canlı uygulanması ve
+/// kapanışta PTY temizliği.
 ///
 /// `.system` fazı: hiçbir spawn bu assembly'den önce olamaz — `AppContainer`
 /// prelude'ünde `fixProcessPath()` koşar, sonra ilk faz burasıdır.
@@ -13,7 +13,6 @@ import SwiftUI
 final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     let bootstrapPhase = BootstrapPhase.system
 
-    private(set) var promptQueue: PromptQueueStore!
     /// Serbest terminallerin konumu (karar 108).
     private(set) var looseTerminals: LooseTerminalStore!
     /// Kart içi chat görünümü (karar 154/192); varsayılan görünüm ayarı (karar
@@ -25,7 +24,6 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     func build(services: any ServiceRegistry, shared: SharedStores) {
         self.services = services
         self.shared = shared
-        promptQueue = PromptQueueStore(service: services.terminal, toasts: shared.toasts)
         looseTerminals = LooseTerminalStore(config: services.config, toasts: shared.toasts)
         terminalChat = TerminalChatStore(
             source: services.terminalChatSource,
@@ -55,6 +53,18 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     /// Karar 55: Sessions panel öğesi kaldırıldı — canlı ajanlar Projects
     /// panelinde checkout başına listeleniyor.
     func registerShellItems(into registries: ShellRegistries) {
+        // Sol panelin üst bölümü: All Terminals / Custom View'lar / Remote
+        // satırları. Kimlik `tasks` kalır — `ui-state` `panelLayout`'u bu
+        // anahtarla yazılıdır (karar 9); Tasks satırı karar 198'de kalktı.
+        // Projects'ten önce kaydedilir (yerleşimsiz kayıt sırası korunur).
+        registries.panels.register(PanelItemDescriptor(
+            id: .tasks,
+            title: "Navigation",
+            icon: "sidebar.left",
+            defaultSlot: .left,
+            sizing: .fit,
+            makeView: { AnyView(TasksPanelItem()) }
+        ))
         registries.routes.register(ContentRouteDescriptor(
             id: .terminals,
             title: "Terminals",
@@ -92,7 +102,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         ))
         // Üretim bölgesi (Faz 6.4): grid ayarı, Edit ve birincil CTA her
         // terminal yüzeyinde (repo ya da All Terminals — CTA orada serbest
-        // terminal açar, karar 108). Repo-dışı bir route'ta (Tasks/Remote)
+        // terminal açar, karar 108). Repo-dışı bir route'ta (Remote)
         // veya hiç tab yokken hepsi bar'dan düşer.
         registries.toolbar.register(ToolbarItemDescriptor(
             id: .gridSettings,
@@ -123,7 +133,6 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         applyAppearance(config)
         shared.terminals.applyAutoMinimize(config.autoMinimizeOnSend)
         terminalChat.applyOpensByDefault(config.claudeChatViewByDefault)
-        promptQueue.start()
     }
 
     /// Font/cursor callback dansı (eski `ConfigSideEffectCoordinator` +
@@ -159,7 +168,6 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     }
 
     func shutdown() async {
-        promptQueue.stop()
         services.terminal.killAll()
         // Global NSEvent monitörleri (klavye/odak) bırakılır — sızıntı önlemi.
         services.terminal.shutdown()

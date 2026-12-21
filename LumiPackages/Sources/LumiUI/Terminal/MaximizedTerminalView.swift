@@ -16,13 +16,10 @@ struct MaximizedTerminalView: View {
     var isAwaitingDecision = false
     var needsAttention = false
     let viewProvider: any TerminalViewProviding
-    let promptQueue: PromptQueueStore
     let onSwitch: (TerminalID) -> Void
     let onMinimize: (TerminalID) -> Void
     let onClose: (TerminalID) -> Void
     let onRestore: () -> Void
-
-    @State private var isQueueOpen = false
 
     var body: some View {
         VStack(spacing: Theme.Spacing.md) {
@@ -40,9 +37,7 @@ struct MaximizedTerminalView: View {
             // Maximize edilen kart her zaman "aktif" çerçeveyi taşır.
             isActive: true,
             needsAttention: needsAttention,
-            terminalID: maximized.id,
-            promptQueue: promptQueue,
-            isQueueOpen: $isQueueOpen
+            terminalID: maximized.id
         ) {
             TerminalCardHeader(
                 meta: maximized,
@@ -51,8 +46,6 @@ struct MaximizedTerminalView: View {
                 isAwaitingDecision: isAwaitingDecision,
                 needsAttention: needsAttention,
                 style: .maximized,
-                promptQueue: promptQueue,
-                isQueueOpen: $isQueueOpen,
                 // Geri-küçült (maximize'ı kapatır)
                 zoomIcon: "arrow.down.right.and.arrow.up.left",
                 zoomLabel: "Restore \(maximized.displayTitle)",

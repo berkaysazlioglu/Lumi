@@ -54,7 +54,6 @@ public final class ShellContext {
     public let settings: SettingsStore
     public let remote: RemoteStore
     public let sessionSchedule: SessionScheduleStore
-    public let promptQueue: PromptQueueStore
     /// Serbest terminallerin konumu (karar 108).
     public let looseTerminals: LooseTerminalStore
     public let toasts: ToastStore
@@ -116,7 +115,6 @@ public final class ShellContext {
         settings: SettingsStore,
         remote: RemoteStore,
         sessionSchedule: SessionScheduleStore,
-        promptQueue: PromptQueueStore,
         looseTerminals: LooseTerminalStore,
         toasts: ToastStore,
         onboarding: OnboardingStore,
@@ -156,7 +154,6 @@ public final class ShellContext {
         self.settings = settings
         self.remote = remote
         self.sessionSchedule = sessionSchedule
-        self.promptQueue = promptQueue
         self.looseTerminals = looseTerminals
         self.toasts = toasts
         self.onboarding = onboarding

@@ -150,7 +150,7 @@ public final class ClaudeAccountStore {
     }
 
     /// Karar 191 eki: geçiş dialogunun içeriği — devam edilecek konuşma var mı,
-    /// yeni oturum sunulur mu (task'e bağlı terminalde hayır), turn sürüyor mu.
+    /// turn sürüyor mu.
     public func switchDialog(
         for id: TerminalID, to selection: ClaudeAccountSelection, in terminals: TerminalListStore
     ) -> SwitchTerminalAccountDialogState? {
@@ -158,8 +158,7 @@ public final class ClaudeAccountStore {
               terminalSelection(of: meta) != selection else { return nil }
         return SwitchTerminalAccountDialogState(
             terminalID: id, terminalTitle: meta.displayTitle, target: selection, targetLabel: label(for: selection),
-            canContinue: meta.claudeSessionID != nil, isTaskBound: terminals.isTaskBound(id),
-            isBusy: terminals.isBusyForRestart(id)
+            canContinue: meta.claudeSessionID != nil, isBusy: terminals.isBusyForRestart(id)
         )
     }
 

@@ -126,8 +126,8 @@ private struct SessionShareServerMenu: View {
     }
 }
 
-/// Bağlanma formu — Tasks'in Connect akışının sadeleşmiş eşi: setup prompt'u,
-/// adres, token; Connect discovery + listeyi dener, hata ayrıntısı ajana kopyalanır.
+/// Bağlanma formu: setup prompt'u, adres, token; Connect discovery + listeyi
+/// dener, hata ayrıntısı ajana kopyalanır.
 struct SessionShareConnectForm: View {
     @Bindable var store: SessionShareStore
     @Shell private var shell

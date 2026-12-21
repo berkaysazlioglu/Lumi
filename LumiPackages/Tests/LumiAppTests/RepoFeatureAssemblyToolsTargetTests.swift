@@ -145,13 +145,13 @@ final class RepoFeatureAssemblyToolsTargetTests: XCTestCase {
         XCTAssertNil(assembly.repoStore.fileTrees[checkouts[0]])
     }
 
-    /// Hedef `nil`e inince (Tasks route'u) izleme kapanır ama önbellek kalır;
+    /// Hedef `nil`e inince (Remote route'u) izleme kapanır ama önbellek kalır;
     /// bir sonraki farklı hedef onu bırakır.
     func testLeavingToNonTerminalRouteKeepsCacheUntilNextTarget() async throws {
         let ids = try await startInAllTerminals()
         try await settle(on: ids[0], checkouts[0])
 
-        shared.navigation.setRoute(.content(ContentRouteID("tasks")))
+        shared.navigation.setRoute(.content(ContentRouteID("remote")))
         await waitForLiveWatchers([])
         XCTAssertNotNil(assembly.repoStore.fileTrees[checkouts[0]], "geri dönüş için tutulur")
 

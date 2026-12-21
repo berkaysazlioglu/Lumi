@@ -2,9 +2,9 @@ import Foundation
 
 /// Oturum sunucusuna giden başarısız bir isteğin kaydı (karar 138).
 ///
-/// Tasks'in `TaskRequestFailure`'ı gibi amaç sunucuyu yazan kişinin (ya da
-/// ajanın) hatayı tek bakışta düzeltmesidir: istek satırı, HTTP durumu,
-/// sunucunun hata zarfı ve yanıtın başı. Token ASLA girmez.
+/// Amaç sunucuyu yazan kişinin (ya da ajanın) hatayı tek bakışta
+/// düzeltmesidir: istek satırı, HTTP durumu, sunucunun hata zarfı ve yanıtın
+/// başı. Token ASLA girmez.
 public struct SessionShareFailure: Error, LocalizedError, Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
         case unauthorized

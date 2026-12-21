@@ -47,7 +47,6 @@ public extension ShellContext {
             settings: shared.settings,
             remote: RemoteStore(service: PreviewRemoteService()),
             sessionSchedule: SessionScheduleStore(starter: PreviewSessionStarterService()),
-            promptQueue: PromptQueueStore(service: terminal, toasts: shared.toasts),
             looseTerminals: LooseTerminalStore(config: config, toasts: shared.toasts),
             toasts: shared.toasts,
             onboarding: OnboardingStore(

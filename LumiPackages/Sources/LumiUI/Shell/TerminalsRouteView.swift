@@ -75,7 +75,6 @@ public struct TerminalsRouteView: View {
                 isSelected: shell.terminals.activeTerminalID == maxMeta.id
             ),
             viewProvider: shell.viewProvider,
-            promptQueue: shell.promptQueue,
             onSwitch: { shell.layout.maximize($0, in: scope) },
             onMinimize: { shell.terminals.minimize($0) },
             onClose: { shell.terminals.close($0) },
@@ -91,7 +90,6 @@ public struct TerminalsRouteView: View {
             stalledIDs: shell.terminals.stalledIDs,
             awaitingDecisionIDs: shell.terminals.awaitingDecisionIDs,
             viewProvider: shell.viewProvider,
-            promptQueue: shell.promptQueue,
             onFocus: { shell.terminals.focus($0) },
             onMinimize: { shell.terminals.minimize($0) },
             onMaximize: { shell.layout.maximize($0, in: scope) },

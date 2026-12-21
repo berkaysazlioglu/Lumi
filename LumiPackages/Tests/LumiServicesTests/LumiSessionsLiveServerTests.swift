@@ -24,7 +24,7 @@ final class LumiSessionsLiveServerTests: XCTestCase {
     private func client(token key: String = "LUMI_SESSIONS_E2E_TOKEN", override: String? = nil) throws -> LumiSessionsHTTPClient {
         let environment = ProcessInfo.processInfo.environment
         guard let address = environment["LUMI_SESSIONS_E2E_URL"], let token = override ?? environment[key],
-              case .success(let url) = TaskEndpoint.normalize(address)
+              case .success(let url) = ServerEndpoint.normalize(address)
         else { throw XCTSkip("LUMI_SESSIONS_E2E_URL / \(key) not set") }
         return LumiSessionsHTTPClient(baseURL: url, token: token, transport: URLSessionTransport())
     }

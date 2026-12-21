@@ -212,7 +212,7 @@ final class ToolbarRegistryTests: XCTestCase {
         var panels = PanelItemRegistry()
         panels.register(PanelItemDescriptor(
             id: .tasks,
-            title: "Tasks",
+            title: "Navigation",
             icon: "square",
             defaultSlot: .left,
             isAvailable: { $0.activeRepoPath != nil },

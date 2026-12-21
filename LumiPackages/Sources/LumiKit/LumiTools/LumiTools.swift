@@ -4,14 +4,13 @@ import Foundation
 ///
 /// Her Lumi Claude terminali gömülü `lumi` modu (karar 142) üzerinden TEK bir
 /// loopback MCP sunucusu görür; araçlar alan başına gruplanır ve `tools/list`
-/// bu listeyi aynen döner. Task ajanının (`TaskAgentTools`) sunucusu ayrıdır:
-/// farklı süreçlere, farklı yetkiyle verilir.
+/// bu listeyi aynen döner.
 public enum LumiTools {
     /// Mod ve MCP sunucu adı — Claude araçları `mcp__plugin_lumi_lumi__<ad>` olarak görür.
     public static let serverName = "lumi"
 
     public static let specs: [MCPToolSpec] =
-        LumiProjectTools.specs + LumiTerminalTools.specs + LumiSettingsTools.specs + LumiTaskTools.specs
+        LumiProjectTools.specs + LumiTerminalTools.specs + LumiSettingsTools.specs
             + LumiModelTools.specs + LumiOllamaTools.specs + RemoteMCPTools.specs
 
     static let emptySchema = #"{"type":"object","properties":{},"additionalProperties":false}"#

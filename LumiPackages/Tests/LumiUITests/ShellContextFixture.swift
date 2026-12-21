@@ -63,7 +63,6 @@ struct ShellContextFixture {
             settings: shared.settings,
             remote: RemoteStore(service: FakeRemoteService()),
             sessionSchedule: SessionScheduleStore(starter: FakeSessionStarterService()),
-            promptQueue: PromptQueueStore(service: terminalService, toasts: toasts),
             looseTerminals: LooseTerminalStore(config: config, toasts: toasts),
             toasts: toasts,
             onboarding: OnboardingStore(

@@ -6,7 +6,7 @@ import LumiKit
 /// Geçmiş dizinleri varsayılan home'unkine linklenir: hesap değişince
 /// transcript'ler kaybolmaz, `claude --resume <id>` her hesapta çalışır ve
 /// Lumi'nin `~/.claude/projects`'i okuyan bütün yüzeyleri (Agent History,
-/// Prompts/Chats, terminal chat'i, telefon) yönetilen hesapların sohbetlerini
+/// terminal chat'i, telefon) yönetilen hesapların sohbetlerini
 /// de görür. `sessions` BİLEREK paylaşılmaz: canlı süreç kaydı home'a özeldir.
 /// `history.jsonl` varsayılan home'daki dosyaya linklenir; profilde zaten
 /// biriken satırlar önce (tekrarsız) oraya eklenir.

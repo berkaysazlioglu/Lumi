@@ -56,8 +56,9 @@ public enum LumiTerminalTools {
             name: sendToTerminal,
             description: """
             Type text into a terminal. With `submit` (default true) Enter is pressed too — for an agent \
-            this sends a prompt, for a shell it runs a command. A busy agent gets the prompt queued and \
-            delivered when it finishes its current turn. With `submit` false the text is only pasted.
+            this sends a prompt, for a shell it runs a command. An agent that is busy or waiting for a \
+            decision is refused and nothing is sent; try again once it is waiting for input. With \
+            `submit` false the text is only pasted.
             """,
             inputSchema: #"{"type":"object","properties":{"# + LumiTools.terminalArgument + #","text":{"type":"string"},"submit":{"type":"boolean"}},"required":["terminal_id","text"],"additionalProperties":false}"#
         ),

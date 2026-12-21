@@ -122,10 +122,10 @@ final class TerminalSwitcherStoreTests: XCTestCase {
         let a = spawn("a"), b = spawn("b")
         terminals.focus(a.id)
         terminals.focus(b.id)
-        shared.navigation.setRoute(.content(ContentRouteID("tasks")))
+        shared.navigation.setRoute(.content(ContentRouteID("remote")))
 
         store.cycle(reverse: false)
-        XCTAssertEqual(store.commit(), b.id, "Tasks'tayken aktif terminal ekranda değildir")
+        XCTAssertEqual(store.commit(), b.id, "Remote'tayken aktif terminal ekranda değildir")
     }
 
     func testPreviewIsScreenTail() {

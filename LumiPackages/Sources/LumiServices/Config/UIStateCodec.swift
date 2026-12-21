@@ -66,10 +66,6 @@ enum UIStateCodec {
         if let raw = dict["projectToolsTab"] as? String {
             state.projectToolsTab = raw
         }
-        // Karar 137 (additive): task ↔ ajan bağlantıları; bozuk girdi atılır.
-        if let raw = dict["taskLinks"] as? [Any] {
-            state.taskLinks = raw.compactMap(TaskLinkCodec.decode)
-        }
         // Karar 103 (additive): All Terminals yerleşimi ve kart sırası. Yoksa/
         // bozuksa varsayılan; sıradaki String olmayan girdiler atılır.
         state.allTerminalsGridLayout = GridLayoutCodec.decode(dict["allTerminalsGridLayout"] as? [String: Any])
@@ -106,10 +102,6 @@ enum UIStateCodec {
         // Karar 150 eki (additive): Projects ▸ `Other` daraltması. Yoksa nil → açık.
         if let collapsed = JSONValue.bool(dict["sidebarOtherCollapsed"]) {
             state.sidebarOtherCollapsed = collapsed
-        }
-        // Tasks durum kataloğu (additive): Board kolon daraltmaları.
-        if let raw = dict["taskCollapsedColumns"] as? [String: Any] {
-            state.taskCollapsedColumns = raw.compactMapValues(JSONValue.bool)
         }
         // Additive: Source Control bölümü + Changes daraltması. Yoksa nil →
         // Changes, açık liste; bilinmeyen bölüm değerini LumiState düşürür.
@@ -172,9 +164,6 @@ enum UIStateCodec {
         if let tab = state.projectToolsTab {
             overlay["projectToolsTab"] = tab
         }
-        if let links = state.taskLinks {
-            overlay["taskLinks"] = links.map(TaskLinkCodec.overlay)
-        }
         // Karar 103 (additive): ikisi de yalnız DOLU iken yazılır. Sıra boşalınca
         // diskte kalan eski liste zararsızdır: resume listesi (her yazımda
         // yazılır) boştur, eşleşecek oturum doğmaz; ilk dolu yazım onu ezer.
@@ -211,9 +200,6 @@ enum UIStateCodec {
         // `false` da yazılır.
         if let collapsed = state.sidebarOtherCollapsed {
             overlay["sidebarOtherCollapsed"] = collapsed
-        }
-        if let columns = state.taskCollapsedColumns {
-            overlay["taskCollapsedColumns"] = columns
         }
         // Additive: hiç dokunulmadıysa yazılmaz (karar 9); sonra varsayılan
         // değer de yazılır (karar 150 kuralı).

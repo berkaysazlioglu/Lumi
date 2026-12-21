@@ -36,7 +36,7 @@ struct MarkdownStyle {
     var tableRowBackground: Color
     var tableStripeBackground: Color
 
-    /// FileViewer / Tasks — önceki sabit değerlerin birebir aynısı.
+    /// FileViewer — önceki sabit değerlerin birebir aynısı.
     static var document: MarkdownStyle {
         MarkdownStyle(
             text: Theme.textPrimary,

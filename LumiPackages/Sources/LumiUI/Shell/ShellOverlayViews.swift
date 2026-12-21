@@ -80,7 +80,7 @@ public struct ToastOverlayHost: View {
 
     public var body: some View {
         // Terminale bağlı toast (bell, karar 145 "Claude finished") terminale
-        // GİDER: başka checkout'ta ya da Tasks/Remote'tayken yalnız odak
+        // GİDER: başka checkout'ta ya da Remote'tayken yalnız odak
         // vermek kartı ekrana getirmiyordu.
         ToastOverlay(store: shell.toasts) { terminalID in
             shell.switchToTerminal(terminalID)

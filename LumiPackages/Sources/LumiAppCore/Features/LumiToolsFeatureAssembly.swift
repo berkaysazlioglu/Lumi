@@ -5,7 +5,7 @@ import LumiState
 
 /// Lumi araç sunucusu (karar 155): her Lumi Claude terminalinin gömülü `lumi`
 /// modu üzerinden gördüğü tek loopback MCP sunucusu — projeler, terminaller,
-/// ayarlar, model kayıtları + yerel Ollama (karar 182), task'ler ve Mac'ten Mac'e remote.
+/// ayarlar, model kayıtları + yerel Ollama (karar 182) ve Mac'ten Mac'e remote.
 ///
 /// `.config` fazı: sunucu terminaller açılmadan (resume `.ui` fazındadır) önce
 /// kalkar ki adres + token ilk spawn'ların ortamına girsin. Toolbox'ların
@@ -16,20 +16,16 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
     let bootstrapPhase = BootstrapPhase.config
 
     private let repo: RepoFeatureAssembly
-    private let terminal: TerminalFeatureAssembly
     private let remote: RemoteFeatureAssembly
     private let customModels: CustomModelsAssembly
     private let usage: UsageFeatureAssembly
-    private let tasks: TasksFeatureAssembly
     private var services: (any ServiceRegistry)!
     private var shared: SharedStores!
 
-    init(repo: RepoFeatureAssembly, terminal: TerminalFeatureAssembly, remote: RemoteFeatureAssembly,
-         customModels: CustomModelsAssembly, usage: UsageFeatureAssembly, tasks: TasksFeatureAssembly) {
+    init(repo: RepoFeatureAssembly, remote: RemoteFeatureAssembly,
+         customModels: CustomModelsAssembly, usage: UsageFeatureAssembly) {
         self.usage = usage
-        self.tasks = tasks
         self.repo = repo
-        self.terminal = terminal
         self.remote = remote
         self.customModels = customModels
     }
@@ -64,7 +60,6 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
             repos: repo.repoStore,
             transcripts: services.terminalTranscripts,
             screenText: { id in String(decoding: terminalService.serializeScrollback(id).data, as: UTF8.self) },
-            promptQueue: terminal.promptQueue,
             trust: ClaudeWorkspaceTrust.live(paths: services.paths),
             customModels: { [customModels] in customModels.customModels?.models ?? [] }
         )
@@ -83,12 +78,6 @@ final class LumiToolsFeatureAssembly: FeatureAssembly {
         if let store = customModels.customModels {
             groups.append((LumiModelTools.specs, LumiModelToolbox(models: store)))
             groups.append((LumiOllamaTools.specs, LumiOllamaToolbox(models: store)))
-        }
-        if let store = tasks.tasks {
-            let toolbox = LumiTaskToolbox(tasks: store, startAgent: { [tasks] key, payload in
-                await tasks.startTaskAgent(key, payload: payload)
-            })
-            groups.append((LumiTaskTools.specs, toolbox))
         }
         return LumiToolRouter(groups: groups)
     }

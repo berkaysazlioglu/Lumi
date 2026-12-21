@@ -76,7 +76,7 @@ final class OverlayRegistryTests: XCTestCase {
         XCTAssertEqual(presentedIDs(), [.focusModeBar])
         shell.navigation.setRoute(AllTerminalsRoute.route)
         XCTAssertEqual(presentedIDs(), [.focusModeBar])
-        shell.navigation.setRoute(.content(TasksPanelSection.tasks.routeID))
+        shell.navigation.setRoute(.content(TasksPanelSection.remote.routeID))
         XCTAssertEqual(presentedIDs(), [.focusModeBar])
         shell.layout.toggleFocusMode()
         XCTAssertEqual(presentedIDs(), [])

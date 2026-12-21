@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class ContentRouteRegistryTests: XCTestCase {
     /// Kabuğun terminals dışında bir route'u da taşıyabildiğinin kanıtı
-    /// (ileride "Tasks" bunun yerine geçecek).
+    /// (All Terminals, Remote).
     private static let placeholder = ContentRouteID("placeholder")
 
     private func descriptor(_ id: ContentRouteID) -> ContentRouteDescriptor {

@@ -10,7 +10,6 @@ import XCTest
 final class LumiTerminalToolboxTests: XCTestCase {
     private var service: FakeTerminalService!
     private var terminals: TerminalListStore!
-    private var promptQueue: PromptQueueStore!
     private var trust: FakeClaudeWorkspaceTrust!
     private var transcripts: FakeTerminalTranscripts!
     private var screens: [TerminalID: String] = [:]
@@ -23,7 +22,6 @@ final class LumiTerminalToolboxTests: XCTestCase {
         let toasts = ToastStore(autoDismissAfter: 60)
         service = FakeTerminalService()
         terminals = TerminalListStore(service: service, toasts: toasts)
-        promptQueue = PromptQueueStore(service: service, toasts: toasts)
         let repos = RepoStore(service: FakeRepoService(repos: [api]))
         await repos.reload()
         let workspaces = ProjectWorkspaceStore(
@@ -37,7 +35,7 @@ final class LumiTerminalToolboxTests: XCTestCase {
         toolbox = LumiTerminalToolbox(
             terminals: terminals, workspaces: workspaces, repos: repos, transcripts: transcripts,
             screenText: { [unowned self] id in self.screens[id] ?? "" },
-            promptQueue: promptQueue, trust: trust,
+            trust: trust,
             customModels: { [unowned self] in self.models },
             directoryExists: { $0 != "/nope" }
         )
@@ -200,22 +198,28 @@ final class LumiTerminalToolboxTests: XCTestCase {
 
     // MARK: - send / press key / close
 
-    func testSendSubmitsPastesOrQueues() async {
+    func testSendSubmitsOrPastesAndRefusesBusyAgents() async {
         let idle = terminal("login", status: .waitingSeen)
         let busy = terminal("build", status: .working)
+        let deciding = terminal("deploy", status: .waitingSeen)
+        terminals.apply(.awaitingDecisionChanged(deciding.id, true))
         let shell = terminal("zsh", provider: nil, status: .working)
 
         let sent = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": idle.id.description, "text": "devam et"])
         let pasted = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": idle.id.description, "text": "taslak", "submit": false])
-        let queued = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": busy.id.description, "text": "sonra"])
+        let refusedBusy = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": busy.id.description, "text": "sonra"])
+        let refusedDeciding = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": deciding.id.description, "text": "evet"])
         let command = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": shell.id.description, "text": "ls"])
 
-        for result in [sent, pasted, queued, command] { XCTAssertFalse(result.isError, result.text) }
+        for result in [sent, pasted, command] { XCTAssertFalse(result.isError, result.text) }
+        // Karar 198: prompt kuyruğu yok — meşgul / karar bekleyen ajana hiçbir şey yazılmaz.
+        XCTAssertTrue(refusedBusy.isError)
+        XCTAssertTrue(refusedBusy.text.contains("working"), refusedBusy.text)
+        XCTAssertTrue(refusedDeciding.isError)
+        XCTAssertTrue(refusedDeciding.text.contains("awaiting-decision"), refusedDeciding.text)
         XCTAssertEqual(service.writtenTexts.map(\.text), [
             PromptInjection.encode("devam et"), PromptInjection.encodePaste("taslak"), PromptInjection.encode("ls"),
         ])
-        XCTAssertTrue(queued.text.contains("queued at position 1"))
-        XCTAssertEqual(promptQueue.prompts(for: busy.id).map(\.text), ["sonra"])
         let empty = await run(LumiTerminalTools.sendToTerminal, ["terminal_id": idle.id.description, "text": " "])
         XCTAssertTrue(empty.isError)
     }

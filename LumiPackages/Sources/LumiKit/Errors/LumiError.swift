@@ -11,10 +11,6 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
     case plasticFailed(operation: String, detail: String)
     /// Commit mesajı üretimi (`claude -p`) başarısız ya da boş yanıt (karar 47).
     case commitMessageGenerationFailed(detail: String)
-    /// Karar 152: prompt etiketleme / etiket önerisi (haiku) başarısız.
-    case promptTaggingFailed(detail: String)
-    /// Karar 153: Claude sohbeti silinemedi (çalışıyor, kök dışı yol, dosya hatası).
-    case chatDeletionFailed(detail: String)
     /// Hızlı komut üretimi (`claude -p`, karar 92) başarısız ya da script'siz yanıt.
     case quickCommandGenerationFailed(detail: String)
     case pathOutsideRepo(path: String)
@@ -52,10 +48,6 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
             return "Plastic SCM \(operation) failed: \(detail)"
         case .commitMessageGenerationFailed(let detail):
             return "Could not generate commit message: \(detail)"
-        case .promptTaggingFailed(let detail):
-            return "Could not tag prompts: \(detail)"
-        case .chatDeletionFailed(let detail):
-            return "Could not delete chat: \(detail)"
         case .quickCommandGenerationFailed(let detail):
             return "Could not generate command: \(detail)"
         case .pathOutsideRepo(let path):

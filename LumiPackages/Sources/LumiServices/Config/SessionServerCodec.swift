@@ -10,7 +10,7 @@ enum SessionServerCodec {
         guard let raw = value as? [String: Any],
               let id = raw["id"] as? String, !id.isEmpty,
               let address = raw["baseURL"] as? String,
-              case .success(let url) = TaskEndpoint.normalize(address) else { return nil }
+              case .success(let url) = ServerEndpoint.normalize(address) else { return nil }
         let name = (raw["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url.host ?? address
         return SessionServer(id: id, name: name, baseURL: url.absoluteString)
     }
