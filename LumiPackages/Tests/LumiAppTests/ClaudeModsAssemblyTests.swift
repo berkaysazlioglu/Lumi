@@ -17,6 +17,7 @@ final class ClaudeModsAssemblyTests: XCTestCase {
         registry = FakeServiceRegistry()
         modService = FakeClaudeModService(mods: [
             ClaudeMod(id: "image-preview", name: "image-preview", path: "/m/image-preview", isBundled: true),
+            ClaudeMod(id: "lumi", name: "lumi", path: "/m/lumi", isBundled: true),
             ClaudeMod(id: "mine", name: "mine", path: "/m/mine"),
         ])
         registry.claudeMods = modService
@@ -30,12 +31,13 @@ final class ClaudeModsAssemblyTests: XCTestCase {
         registry.removeTemporaryDirectories()
     }
 
-    func testStartPublishesLumiModsButNotUserModsByDefault() async {
+    /// Karar 204: `image-preview` kurulur ama varsayılan kapalıdır.
+    func testStartPublishesLumiModsButNotUserModsOrImagePreviewByDefault() async {
         await assembly.start()
 
         let installs = await modService.installCount
         XCTAssertEqual(installs, 1)
-        XCTAssertEqual(registry.fakeTerminal.claudePluginDirectories.last, ["/m/image-preview"])
+        XCTAssertEqual(registry.fakeTerminal.claudePluginDirectories.last, ["/m/lumi"])
     }
 
     func testToggleRepublishesOnlyWhenModMapChanges() async {
@@ -48,9 +50,9 @@ final class ClaudeModsAssemblyTests: XCTestCase {
         XCTAssertEqual(registry.fakeTerminal.claudePluginDirectories.count, afterStart)
 
         var swapped = unrelated
-        swapped.claudeMods = ["image-preview": false, "mine": true]
+        swapped.claudeMods = ["image-preview": true, "lumi": false, "mine": true]
         assembly.configDidChange(old: unrelated, new: swapped)
-        XCTAssertEqual(registry.fakeTerminal.claudePluginDirectories.last, ["/m/mine"])
+        XCTAssertEqual(registry.fakeTerminal.claudePluginDirectories.last, ["/m/image-preview", "/m/mine"])
     }
 
     func testRescanRepublishesAndKeepsNewUserModOffUntilEnabled() async {

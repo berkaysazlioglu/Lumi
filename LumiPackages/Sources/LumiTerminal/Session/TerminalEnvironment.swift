@@ -56,8 +56,9 @@ enum TerminalEnvironment {
         }
         // Claude Code terminal görsellerini (kitty grafikleri) yalnız XTVERSION
         // cevabı kitty/ghostty diyen terminalde açar; SwiftTerm kendi adını
-        // söyler ama kitty Unicode placeholder'larını çizer. Mod'ların `Image`
-        // öğesi (yapıştırılan görsel önizlemesi) bu kapıdan geçer.
+        // söyler ama kitty Unicode placeholder'larını çizer. Claude Code'un
+        // kendi görsel çizimi ve mod'ların `Image` öğesi bu kapıdan geçer —
+        // `image-preview` modundan bağımsızdır (karar 204).
         environment["CLAUDE_CODE_FORCE_TERMINAL_IMAGES"] = "1"
         // Karar 142: açık Lumi modları, `--plugin-dir` vermeden her claude'a.
         if !claudePluginDirectories.isEmpty {

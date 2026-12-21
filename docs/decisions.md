@@ -2357,6 +2357,15 @@ Kullanıcı isteği: "kasmanın nedeni chat'e image renderladığımız için de
 - **Yer.** `LumiTerminal/Parsing/{KittyImageTransmissionRewriter,KittyImageDownsampler}`, `LumiTerminal/Session/TerminalPipeline`, `LumiState/{TerminalChatStore,ClaudePastedImageStore}`.
 - **Testler.** `KittyImageTransmissionRewriterTests` (dönüşüm, her bölme noktası, bayt bayt besleme, aynen geçenler, büyük aktarım, rastgele bayt turu), `KittyImageDownsampleIntegrationTests` (gerçek PNG + gerçek SwiftTerm: görsel çizilir, geçici dosya tüketilir), `TerminalChatStoreTests`.
 
+### 204. `image-preview` modu varsayılan kapalı (2026-12-21)
+
+Kullanıcı isteği: "claude zaten görselleri terminalde gösterme logici getirmiş bu yüzden bu image-preview claude mode'unu default disable et ama kaldırma belki açmak isteriz." Karar 142'nin "Lumi'nin modları varsayılan açık" kuralı `image-preview` için değişti; mod, kurulumu ve Settings ▸ Agent ▸ Claude Mods anahtarı yerinde durur.
+
+- **Kural.** Config'de kaydı olmayan `image-preview` kapalıdır (`ClaudeMods.defaultDisabledModIDs`, `isEnabledByDefault`). Lumi'nin diğer modu (`lumi`, karar 155) varsayılan açık kalır, kullanıcının eklediği mod varsayılan kapalı kalır. `config.json`'daki `claudeMods["image-preview"]` kaydı her iki yönde de kazanır: anahtarı elle açmış (ya da kapatmış) kullanıcının seçimi korunur. Format değişmez, migration yoktur.
+- **Değişmeyenler.** `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1` moddan bağımsız, her Lumi terminaline verilmeye devam eder — Claude Code'un kendi görsel çizimi bu kapıdan geçer (SwiftTerm kendini kitty/ghostty diye tanıtmaz). Terminaldeki `[Image #N]` linki ve popover'ı (karar 139), çizilen görsele tıklayınca Lumi viewer'ında açılması (karar 149), ham piksel aktarımı (karar 203) ve terminal kartının chat görünümündeki görseller (karar 192) Lumi'nin kendi kodudur, moda bağlı değildir.
+- **Hub.** Paylaşım açılırken saklanan "önceki durum" artık kayıtsız modda `false`'tur (eskiden `true` varsayılıyordu): paylaşım turu kapalı modu açmaz (karar 143 eki).
+- **Yer.** `LumiKit/Models/ClaudeMod.swift`. Testler: `ClaudeModsTests`, `ClaudeModsHubTests`, `ClaudeModsAssemblyTests`.
+
 ### 205. Agent History'nin oturum sunucusu üzerinden paylaşımı kaldırıldı (2026-12-21)
 
 Kullanıcı isteği: "agent history'de server'a ekleyip paylaşma logici var onu kaldırabiliriz. direkt server'a import export özelliklerini kaldır … direkt ui'ı filan da kalksın". Karar 138 geri alındı. Karar 52'nin dosyaya dışa/içe aktarımı (`.lumisession.json`) değişmedi.

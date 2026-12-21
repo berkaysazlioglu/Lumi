@@ -37,11 +37,21 @@ public enum ClaudeMods {
     /// mutlak klasör yolları.
     public static let pluginDirsVariable = "CLAUDE_CODE_PLUGIN_DIRS"
 
-    /// Config'de kaydı olmayan mod: Lumi'ninki açık, kullanıcınınki kapalı —
-    /// klasöre dosya bırakabilen her süreç (ör. bir ajan) kendi kodunu sonraki
-    /// her claude'a onaysız yükletemesin; kullanıcının modu anahtarla açılır.
+    /// Lumi'nin kurduğu ama kayıtsızken KAPALI duran modlar (karar 204):
+    /// Claude Code terminal görsellerini artık kendisi çiziyor, `image-preview`
+    /// aynı görseli ikinci kez basardı. Mod kurulu kalır; anahtarla açılır.
+    public static let defaultDisabledModIDs: Set<String> = ["image-preview"]
+
+    /// Config'de kaydı olmayan modun durumu: Lumi'ninki açık
+    /// (`defaultDisabledModIDs` hariç), kullanıcınınki kapalı — klasöre dosya
+    /// bırakabilen her süreç (ör. bir ajan) kendi kodunu sonraki her claude'a
+    /// onaysız yükletemesin; kullanıcının modu anahtarla açılır.
+    public static func isEnabledByDefault(id: String, isBundled: Bool) -> Bool {
+        isBundled && !defaultDisabledModIDs.contains(id)
+    }
+
     public static func isEnabled(_ mod: ClaudeMod, in config: AppConfig) -> Bool {
-        config.claudeMods[mod.id] ?? mod.isBundled
+        config.claudeMods[mod.id] ?? isEnabledByDefault(id: mod.id, isBundled: mod.isBundled)
     }
 
     /// Yeni terminallerin `CLAUDE_CODE_PLUGIN_DIRS`'ine yazılacak yollar.
@@ -51,7 +61,8 @@ public enum ClaudeMods {
 
     /// Hub olarak paylaşılan Mac'te kapalı tutulan Lumi modları (karar 143 ek):
     /// `image-preview` terminale kitty görsel verisi basar — controller'lara relay
-    /// üzerinden giderdi. Hepsi Lumi'nin modudur (kayıtsızken açık).
+    /// üzerinden giderdi. Hepsi Lumi'nin modudur; kayıtsızken durumu
+    /// `isEnabledByDefault` verir.
     public static let hubIncompatibleModIDs: Set<String> = ["image-preview"]
 
     /// Paylaşım açılınca modları kapatıp önceki durumlarını saklar; kapanınca geri
@@ -60,7 +71,7 @@ public enum ClaudeMods {
         var config = config
         if isSharing {
             for id in hubIncompatibleModIDs.sorted() where config.hubSuspendedClaudeMods[id] == nil {
-                config.hubSuspendedClaudeMods[id] = config.claudeMods[id] ?? true
+                config.hubSuspendedClaudeMods[id] = config.claudeMods[id] ?? isEnabledByDefault(id: id, isBundled: true)
                 config.claudeMods[id] = false
             }
         } else {

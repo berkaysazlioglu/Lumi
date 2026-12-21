@@ -61,7 +61,9 @@ enum BundledClaudeMods {
     /// `ToolGroup`). Görsel Claude Code'un kitty grafikleriyle dosyadan çizilir
     /// (`CLAUDE_CODE_FORCE_TERMINAL_IMAGES`, `TerminalEnvironment`) — tıklayınca
     /// Lumi viewer'ında açılır (karar 149); yapıştırılan görselin yol kuralı
-    /// `ClaudePastedImages` ile aynıdır.
+    /// `ClaudePastedImages` ile aynıdır. Karar 204: kurulur ama varsayılan
+    /// KAPALIDIR (`ClaudeMods.defaultDisabledModIDs`) — Claude Code görselleri
+    /// terminalde artık kendisi çiziyor.
     static let imagePreview = BundledClaudeMod(
         id: "image-preview",
         version: "1.1.0",

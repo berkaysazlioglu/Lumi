@@ -5,8 +5,8 @@ import SwiftUI
 
 /// Settings ▸ Agent ▸ Claude Mods (karar 142): mod klasöründeki her mod için
 /// bir anahtar. Açık modlar yeni Lumi terminallerindeki claude'a
-/// `CLAUDE_CODE_PLUGIN_DIRS` ile yüklenir; kullanıcının eklediği mod açılana
-/// kadar kapalıdır.
+/// `CLAUDE_CODE_PLUGIN_DIRS` ile yüklenir; kullanıcının eklediği mod ve
+/// Lumi'nin `image-preview`'ı (karar 204) açılana kadar kapalıdır.
 struct ClaudeModsSettingsSection: View {
     @Shell private var shell
 
