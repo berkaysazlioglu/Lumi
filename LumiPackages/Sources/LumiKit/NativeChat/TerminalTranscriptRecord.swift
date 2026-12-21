@@ -9,6 +9,8 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
     public enum Role: Sendable, Equatable {
         case user
         case assistant
+        /// Harness kaydı (sıkıştırma sınırı, skill listesi) — kimsenin mesajı değil.
+        case system
     }
 
     public enum Part: Sendable, Equatable {
@@ -16,8 +18,23 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
         /// Kullanıcının prompt'a yapıştırdığı görsel.
         case image(TerminalChatImage)
         case toolUse(TerminalChatToolCall)
-        /// Aracın sonucu: metni taşınmaz, yalnız hata bayrağı ve görselleri.
-        case toolResult(toolUseID: String, isError: Bool, images: [TerminalChatImage])
+        /// Alt ajan çağrısı (`Agent` / `Task`) — kendi kartında görünür.
+        case agentUse(TerminalChatAgentRun)
+        case toolResult(TerminalChatToolResult)
+        /// Arka plan görevinin haberi (bildirim, durdurma, teslim edilen rapor).
+        case taskUpdate(TerminalChatTaskUpdate)
+        /// Kullanıcının çalıştırdığı slash komutu (`/model`, `/compact`…).
+        case command(name: String, args: String)
+        /// Kullanıcının bash modunda (`!`) çalıştırdığı shell komutu.
+        case shellCommand(String)
+        /// Yerel komutun çıktısı (`Set model to …`); ANSI'siz.
+        case commandOutput(text: String, isError: Bool)
+        /// Sıkıştırma sınırı (`compact_boundary`).
+        case compaction(TerminalChatCompaction)
+        /// Sıkıştırmanın özeti (Claude'un devraldığı metin).
+        case compactSummary(String)
+        /// Oturumun skill / özel komut listesi; `isInitial` değilse ektir.
+        case skills([TerminalChatSkill], isInitial: Bool)
     }
 
     /// Transkript kaydının `uuid`'si (yoksa `idx-N`).
@@ -25,12 +42,15 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
     public let role: Role
     public let timestamp: Date?
     public let parts: [Part]
+    /// Asistan kaydını üreten modelin kimliği (`claude-fable-5-2`).
+    public let model: String?
 
-    public init(id: String, role: Role, timestamp: Date?, parts: [Part]) {
+    public init(id: String, role: Role, timestamp: Date?, parts: [Part], model: String? = nil) {
         self.id = id
         self.role = role
         self.timestamp = timestamp
         self.parts = parts
+        self.model = model
     }
 }
 
@@ -103,7 +123,8 @@ public struct TranscriptImageLocation: Sendable, Hashable {
     }
 }
 
-/// Tek araç çağrısı: chat'te soluk araç satırında görünen ad + kısa argüman.
+/// Tek araç çağrısı: chat'te soluk araç satırında görünen ad + kısa argüman;
+/// satır açılınca tam girdi (`detail`) ve çıktı (`output`) görünür (karar 196).
 public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
     /// `tool_use.id` — sonucu çağrıya bağlar.
     public let id: String
@@ -113,23 +134,40 @@ public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
     public let label: String
     /// Dosya araçlarında tam yol — `Read`'in okuduğu görselin özgün dosyası.
     public let filePath: String?
+    /// Tam girdi (Bash'te komutun tamamı) — kırpılmış.
+    public let detail: String
     public var isError: Bool
     public var images: [TerminalChatImage]
+    /// Sonucun metni (kırpılmış); `nil` = sonuç henüz gelmedi.
+    public var output: String?
+    /// Arka planda başlatılan shell.
+    public var shell: TerminalChatShellRun?
 
     public init(
         id: String,
         name: String,
         label: String,
         filePath: String? = nil,
+        detail: String = "",
         isError: Bool = false,
-        images: [TerminalChatImage] = []
+        images: [TerminalChatImage] = [],
+        output: String? = nil,
+        shell: TerminalChatShellRun? = nil
     ) {
         self.id = id
         self.name = name
         self.label = label
         self.filePath = filePath
+        self.detail = detail
         self.isError = isError
         self.images = images
+        self.output = output
+        self.shell = shell
+    }
+
+    /// Satır açılınca gösterilecek bir şey var mı.
+    public var hasDetail: Bool {
+        !detail.isEmpty || !(output ?? "").isEmpty
     }
 }
 

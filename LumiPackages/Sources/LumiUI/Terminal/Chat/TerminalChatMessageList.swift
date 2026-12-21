@@ -13,6 +13,8 @@ struct TerminalChatMessageList: View {
     let documents: TerminalChatDocumentCache
     /// Her artışta liste dibe iner (gönderim).
     let scrollToBottomRequest: Int
+    /// Arka plan görev çipinden seçilen satır.
+    var revealRequest: TerminalChatRevealRequest?
 
     @State private var isAtBottom = true
     @State private var jumpRequest = 0
@@ -39,6 +41,13 @@ struct TerminalChatMessageList: View {
                 .overlay(alignment: .bottom) {
                     if !isAtBottom { jumpToBottomButton }
                 }
+                .onChange(of: revealRequest) { _, request in
+                    guard let request else { return }
+                    // Bir tur sonra: sayfa yeni açıldıysa satır o zaman ağaçtadır.
+                    DispatchQueue.main.async {
+                        withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(request.entryID, anchor: .center) }
+                    }
+                }
                 .onChange(of: session.currentMatchID) { _, id in
                     guard let id else { return }
                     withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(id, anchor: .center) }
@@ -58,7 +67,7 @@ struct TerminalChatMessageList: View {
             ForEach(session.pendingEntries) { entry in
                 row(entry, column: column).id(entry.id)
             }
-            if meta.status == .working {
+            if meta.status == .working || session.isCompacting {
                 workingRow
             }
         }
@@ -83,7 +92,7 @@ struct TerminalChatMessageList: View {
     private var workingRow: some View {
         HStack(spacing: Theme.Spacing.sm) {
             LumiSpinner(size: .body, color: Theme.Chat.textMuted, label: "Claude is working")
-            Text("Working…")
+            Text(session.isCompacting ? "Compacting conversation…" : "Working…")
                 .font(Theme.Chat.meta)
                 .foregroundStyle(Theme.Chat.textMuted)
         }

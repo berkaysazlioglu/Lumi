@@ -20,6 +20,14 @@ struct TerminalChatRow: View {
             TerminalChatToolRow(entry: entry)
         case .message:
             message
+        case .agent:
+            TerminalChatAgentCard(entry: entry, documents: documents)
+        case .command:
+            TerminalChatCommandRow(entry: entry, columnWidth: columnWidth)
+        case .notice:
+            TerminalChatNoticeRow(entry: entry)
+        case .compaction:
+            TerminalChatCompactionRow(entry: entry, documents: documents)
         }
     }
 
@@ -138,9 +146,14 @@ final class TerminalChatDocumentCache {
     private var documents: [String: (text: String, document: MarkdownDocument)] = [:]
 
     func document(for entry: TerminalChatEntry, parser: any MarkdownParsing) -> MarkdownDocument {
-        if let cached = documents[entry.id], cached.text == entry.text { return cached.document }
-        let document = parser.parse(entry.text)
-        documents[entry.id] = (entry.text, document)
+        document(id: entry.id, text: entry.text, parser: parser)
+    }
+
+    /// Satırın gövdesi dışındaki markdown'lar (ajan raporu, sıkıştırma özeti).
+    func document(id: String, text: String, parser: any MarkdownParsing) -> MarkdownDocument {
+        if let cached = documents[id], cached.text == text { return cached.document }
+        let document = parser.parse(text)
+        documents[id] = (text, document)
         return document
     }
 }

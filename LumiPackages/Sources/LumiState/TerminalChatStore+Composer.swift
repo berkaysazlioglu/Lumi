@@ -63,6 +63,38 @@ public extension TerminalChatStore {
             composer.notice = "The message wasn't sent — finish it in the terminal."
             return
         }
+        if TerminalChatSlashCommands.parse(text)?.name == TerminalChatSlashCommands.compactName {
+            // Okuma ve yazma ayrı ifadelerde: aynı sözlüğe iç içe erişim çakışır.
+            let baseline = sessions[id]?.entries.count
+            sessions[id]?.compactionBaseline = baseline
+        }
+        // Karar 196: TUI'de ekran açan komut (`/config`, argümansız `/model`…)
+        // chat'te görünmez — kullanıcı terminalde sürdürür.
+        if imagePaths.isEmpty, TerminalChatSlashCommands.opensTerminalScreen(text), isOpen(id) {
+            toggle(id)
+        }
+    }
+
+    /// Composer taslağına dokunmadan tek bir slash komutu gönderir (model
+    /// seçici — karar 196). Yalnız Claude boştayken: çalışırken yazılan komut
+    /// kuyruğa düşer ve sonucu beklenen anda görünmez.
+    @discardableResult
+    func sendCommand(_ text: String, to id: TerminalID) async -> Bool {
+        let composer = composer(for: id)
+        guard !composer.isSending, composerAvailability(id) == .ready(isWorking: false) else { return false }
+        composer.isSending = true
+        defer { composer.isSending = false }
+        composer.notice = nil
+        guard await terminals.isClaudeInForeground(id) != false else {
+            composer.notice = "Claude isn't running in this terminal — the command wasn't sent."
+            return false
+        }
+        guard composerAvailability(id) == .ready(isWorking: false),
+              await deliver(text: text, imagePaths: [], to: id) else {
+            composer.notice = "The command wasn't sent — finish it in the terminal."
+            return false
+        }
+        return true
     }
 
     /// Çalışırken alan boşsa gönder butonu Stop olur: Esc turn'ü keser.

@@ -22,9 +22,9 @@ final class TerminalChatTranscriptTests: XCTestCase {
         let entries = TerminalChatTimeline.entries(from: [
             record("u1", .user, [.text("merhaba")], at: 2),
             record("a1", .assistant, [call("t1")]),
-            record("r1", .user, [.toolResult(toolUseID: "t1", isError: false, images: [])]),
+            record("r1", .user, [.toolResult(TerminalChatToolResult(toolUseID: "t1", isError: false, images: []))]),
             record("a2", .assistant, [call("t2")]),
-            record("r2", .user, [.toolResult(toolUseID: "t2", isError: true, images: [])]),
+            record("r2", .user, [.toolResult(TerminalChatToolResult(toolUseID: "t2", isError: true, images: []))]),
             record("a3", .assistant, [.text("bitti")]),
             record("a4", .assistant, [call("t3")]),
         ])
@@ -49,8 +49,8 @@ final class TerminalChatTranscriptTests: XCTestCase {
         let entries = TerminalChatTimeline.entries(from: [
             record("a1", .assistant, [call("t1", "Read", filePath: "/shots/1.png")]),
             record("a2", .assistant, [call("t2", "Read", filePath: "/docs/a.pdf")]),
-            record("r1", .user, [.toolResult(toolUseID: "t1", isError: false, images: [image("r1#0.0")])]),
-            record("r2", .user, [.toolResult(toolUseID: "t2", isError: false, images: [image("r2#0.0")])]),
+            record("r1", .user, [.toolResult(TerminalChatToolResult(toolUseID: "t1", isError: false, images: [image("r1#0.0")]))]),
+            record("r2", .user, [.toolResult(TerminalChatToolResult(toolUseID: "t2", isError: false, images: [image("r2#0.0")]))]),
         ])
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries[0].images.map(\.id), ["r1#0.0", "r2#0.0"])

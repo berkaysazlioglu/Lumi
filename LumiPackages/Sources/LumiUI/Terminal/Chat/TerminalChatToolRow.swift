@@ -4,12 +4,22 @@ import SwiftUI
 /// Ardışık araç çağrılarının tek soluk satırı (karar 192, Claude desktop app'in
 /// `Read  1.png ›` satırı): son çağrının adı + kısa argümanı ve kaç adım
 /// olduğu. Tık çağrıların listesini açar (ad + argüman; hatalılar işaretli).
-/// Araç çıktısı gösterilmez; araç sonucundaki görseller satırın altında
-/// kendiliğinden açık durur.
+/// Listede bir çağrıya tık onun tam girdisini (Bash'te komutun tamamı) ve
+/// çıktısını açar (karar 196); arka planda başlatılan shell durumuyla
+/// rozetlenir. Araç sonucundaki görseller satırın altında kendiliğinden açık durur.
 struct TerminalChatToolRow: View {
     let entry: TerminalChatEntry
 
-    @State private var isExpanded = false
+    @State private var isExpanded: Bool
+    /// Girdisi + çıktısı açık çağrılar.
+    @State private var openCalls: Set<String>
+
+    /// `startsExpanded`: liste ve bütün çağrıların ayrıntısı açık başlar (önizleme).
+    init(entry: TerminalChatEntry, startsExpanded: Bool = false) {
+        self.entry = entry
+        _isExpanded = State(initialValue: startsExpanded)
+        _openCalls = State(initialValue: startsExpanded ? Set(entry.tools.map(\.id)) : [])
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
@@ -75,26 +85,144 @@ struct TerminalChatToolRow: View {
     private var callList: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             ForEach(entry.tools) { call in
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
-                    Image(systemName: call.isError ? "xmark.circle" : "circle.fill")
-                        .font(Theme.Typography.ui(call.isError ? .caption : .micro))
-                        .foregroundStyle(call.isError ? Theme.Chat.error : Theme.Chat.textMuted)
-                        .accessibilityLabel(call.isError ? "Failed" : "Done")
-                    Text(call.name)
-                        .font(Theme.Chat.meta.weight(.medium))
-                        .foregroundStyle(Theme.Chat.textSecondary)
-                    Text(call.label)
-                        .font(Theme.Typography.mono(.label))
-                        .foregroundStyle(Theme.Chat.textMuted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    callLine(call)
+                    if openCalls.contains(call.id) {
+                        TerminalChatToolDetail(call: call)
+                    }
                 }
             }
         }
         .padding(.leading, Theme.Spacing.md)
         .overlay(alignment: .leading) {
             Rectangle().fill(Theme.Chat.divider).frame(width: Theme.Stroke.hairline)
+        }
+    }
+
+    private func callLine(_ call: TerminalChatToolCall) -> some View {
+        Button {
+            guard call.hasDetail else { return }
+            if openCalls.contains(call.id) { openCalls.remove(call.id) } else { openCalls.insert(call.id) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                Image(systemName: call.isError ? "xmark.circle" : "circle.fill")
+                    .font(Theme.Typography.ui(call.isError ? .caption : .micro))
+                    .foregroundStyle(call.isError ? Theme.Chat.error : Theme.Chat.textMuted)
+                    .accessibilityLabel(call.isError ? "Failed" : "Done")
+                Text(call.name)
+                    .font(Theme.Chat.meta.weight(.medium))
+                    .foregroundStyle(Theme.Chat.textSecondary)
+                Text(call.label)
+                    .font(Theme.Typography.mono(.label))
+                    .foregroundStyle(Theme.Chat.textMuted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let shell = call.shell {
+                    TerminalChatShellBadge(shell: shell)
+                }
+                if call.hasDetail {
+                    Image(systemName: openCalls.contains(call.id) ? "chevron.down" : "chevron.right")
+                        .font(Theme.Typography.ui(.micro, weight: .semibold))
+                        .foregroundStyle(Theme.Chat.textMuted)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(call.hasDetail ? "Show input and output" : "")
+    }
+}
+
+/// Açılan araç çağrısı: tam girdi + çıktı, mono; uzun çıktı katlanır.
+private struct TerminalChatToolDetail: View {
+    let call: TerminalChatToolCall
+
+    @State private var showsFullOutput = false
+
+    private var output: String { call.output ?? "" }
+    private var isLongOutput: Bool {
+        output.split(whereSeparator: \.isNewline).count > Theme.Chat.outputCollapsedLines
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            if !call.detail.isEmpty {
+                block(call.detail, color: Theme.Chat.codeChipText, lineLimit: nil)
+                    .overlay(alignment: .topTrailing) {
+                        CopyIconButton(text: call.detail, label: "Copy input")
+                            .padding(Theme.Spacing.xs)
+                    }
+            }
+            if !output.isEmpty {
+                block(
+                    output,
+                    color: call.isError ? Theme.Chat.error : Theme.Chat.textSecondary,
+                    lineLimit: showsFullOutput ? nil : Theme.Chat.outputCollapsedLines
+                )
+                if isLongOutput {
+                    TerminalChatDisclosureLink(isExpanded: $showsFullOutput, more: "Show all output", less: "Show less")
+                }
+            } else if call.output == nil {
+                Text("No result yet")
+                    .font(Theme.Chat.caption)
+                    .foregroundStyle(Theme.Chat.textMuted)
+            }
+        }
+        .padding(.leading, Theme.Spacing.lg)
+        .padding(.bottom, Theme.Spacing.xs)
+        .environment(\.iconButtonTint, TerminalChatPalette.iconTint)
+    }
+
+    private func block(_ text: String, color: Color, lineLimit: Int?) -> some View {
+        Text(text)
+            .font(Theme.Typography.mono(.label))
+            .foregroundStyle(color)
+            .lineLimit(lineLimit)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .padding(Theme.Spacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.Chat.codeBlock, in: RoundedRectangle(cornerRadius: Theme.Radius.lg))
+    }
+}
+
+/// Arka planda başlatılan shell'in durumu: `background · running`.
+struct TerminalChatShellBadge: View {
+    let shell: TerminalChatShellRun
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            if shell.status == .running {
+                LumiSpinner(size: .caption, color: Theme.Chat.textSecondary, label: "Running in background")
+            }
+            Text(text)
+                .font(Theme.Chat.caption)
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.horizontal, Theme.Spacing.sm)
+        .padding(.vertical, Theme.Spacing.xxxs)
+        .background(Theme.Chat.hover, in: Capsule())
+        .help(shell.summary ?? text)
+    }
+
+    private var text: String {
+        switch shell.status {
+        case .running: "background · running"
+        case .completed: "background · done"
+        case .failed: "background · failed"
+        case .stopped: "background · stopped"
+        }
+    }
+
+    private var color: Color {
+        switch shell.status {
+        case .running: Theme.Chat.textSecondary
+        case .completed: Theme.Chat.success
+        case .failed: Theme.Chat.error
+        case .stopped: Theme.Chat.textMuted
         }
     }
 }

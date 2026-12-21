@@ -1,8 +1,9 @@
 import Foundation
 
-/// Terminal kartının chat görünümündeki tek satır (karar 154, 192): kullanıcı
-/// balonu, Claude'un markdown cevabı ya da ardışık araç çağrılarının tek soluk
-/// satırı. Pikselleri değil görsellerin yerini taşır.
+/// Terminal kartının chat görünümündeki tek satır (karar 154, 192, 196):
+/// kullanıcı balonu, Claude'un markdown cevabı, ardışık araç çağrılarının tek
+/// soluk satırı, alt ajan kartı, slash komutu + çıktısı ya da sıkıştırma
+/// ayracı. Pikselleri değil görsellerin yerini taşır.
 public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
     public enum Author: Sendable, Equatable {
         case user
@@ -13,6 +14,14 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         case message
         /// Ardışık araç çağrıları (`tools`); metni yoktur.
         case tools
+        /// Alt ajan kartı (`agent`).
+        case agent
+        /// Kullanıcının çalıştırdığı slash komutu; `text` = `/model opus`.
+        case command
+        /// Yerel komutun çıktısı (`text`); `isError` = stderr.
+        case notice
+        /// Sıkıştırma sınırı (`compaction`); `text` = özet.
+        case compaction
     }
 
     public let id: String
@@ -28,6 +37,10 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
     /// Metinde kalan `[Image #N]` numaraları — küçük resimde `#N` rozeti çıkar.
     public let inlineImageNumbers: Set<Int>
     public let tools: [TerminalChatToolCall]
+    public let agent: TerminalChatAgentRun?
+    public let compaction: TerminalChatCompaction?
+    /// `notice` satırında: çıktı stderr'den geldi.
+    public let isError: Bool
     /// Gönderildi, transkripte henüz düşmedi (karar 192 pending echo).
     public let isPending: Bool
 
@@ -41,6 +54,9 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         images: [TerminalChatImage] = [],
         inlineImageNumbers: Set<Int> = [],
         tools: [TerminalChatToolCall] = [],
+        agent: TerminalChatAgentRun? = nil,
+        compaction: TerminalChatCompaction? = nil,
+        isError: Bool = false,
         isPending: Bool = false
     ) {
         self.id = id
@@ -52,6 +68,9 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         self.images = images
         self.inlineImageNumbers = inlineImageNumbers
         self.tools = tools
+        self.agent = agent
+        self.compaction = compaction
+        self.isError = isError
         self.isPending = isPending
     }
 }
@@ -73,9 +92,9 @@ public struct TerminalChatSearchQuery: Equatable, Sendable {
         isCaseSensitive ? [] : [.caseInsensitive, .diacriticInsensitive]
     }
 
-    /// Araç satırlarının metni yoktur; eşleşmez.
+    /// Yalnız mesaj balonları aranır (araç, ajan, komut ve sıkıştırma satırları değil).
     public func matches(_ entry: TerminalChatEntry) -> Bool {
-        guard let needle else { return false }
+        guard let needle, entry.kind == .message else { return false }
         return entry.text.range(of: needle, options: compareOptions) != nil
     }
 

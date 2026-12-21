@@ -24,6 +24,9 @@ struct ComposerTextView: NSViewRepresentable {
     let onEscape: () -> Bool
     /// Doluysa panodaki / bırakılan görseller metin yerine buraya gider.
     var onImages: (([PasteboardImages.Item]) -> Void)?
+    /// Açık bir menü (chat'in `/` menüsü) tuşu tüketirse `true` döner; o zaman
+    /// alan tuşu işlemez (karar 196).
+    var onMenuKey: ((ComposerMenuKey) -> Bool)?
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -60,6 +63,8 @@ struct ComposerTextView: NSViewRepresentable {
         // Gönderim taslağı boşaltır; yazım sırasında metin zaten aynıdır.
         guard textView.string != text, !textView.hasMarkedText() else { return }
         textView.string = text
+        // Dışarıdan yazılan metinde (komut tamamlama) imleç sonda dursun.
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         scrollView.invalidateIntrinsicContentSize()
     }
 
@@ -81,6 +86,7 @@ struct ComposerTextView: NSViewRepresentable {
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             // IME kompozisyonu: ↩ adayı onaylar, mesajı göndermez.
             guard !textView.hasMarkedText() else { return false }
+            if let key = ComposerMenuKey(selector: selector), parent.onMenuKey?(key) == true { return true }
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
                 // ⇧↩ alt satır; düz ↩ gönderir (⌥↩ zaten `insertNewlineIgnoringFieldEditor`).
@@ -95,6 +101,30 @@ struct ComposerTextView: NSViewRepresentable {
             default:
                 return false
             }
+        }
+    }
+}
+
+/// Composer'ın üstünde açık bir menünün dinlediği tuşlar.
+enum ComposerMenuKey {
+    case up
+    case down
+    case tab
+    case enter
+    case escape
+
+    @MainActor
+    init?(selector: Selector) {
+        switch selector {
+        case #selector(NSResponder.moveUp(_:)): self = .up
+        case #selector(NSResponder.moveDown(_:)): self = .down
+        case #selector(NSResponder.insertTab(_:)): self = .tab
+        case #selector(NSResponder.cancelOperation(_:)): self = .escape
+        case #selector(NSResponder.insertNewline(_:)):
+            // ⇧↩ alt satırdır; menü yalnız düz ↩'i görür.
+            guard NSApp.currentEvent?.modifierFlags.contains(.shift) != true else { return nil }
+            self = .enter
+        default: return nil
         }
     }
 }

@@ -9,7 +9,8 @@ import Observation
 ///
 /// Transkript yalnız görünüm ekrandayken takip edilir (`follow` görünümün
 /// `.task`'ından koşar ve onunla iptal olur). Mesaj gönderme
-/// `TerminalChatStore+Composer`'dadır, arama `+Search`'te.
+/// `TerminalChatStore+Composer`'dadır, arama `+Search`'te, `/` menüsü ve
+/// model değiştirme `+Commands`'ta (karar 196).
 @MainActor
 @Observable
 public final class TerminalChatStore {
@@ -51,6 +52,16 @@ public final class TerminalChatStore {
         public var isLoaded = false
         public var visibleLimit = TerminalChatStore.pageSize
         public var search = Search()
+        /// Hâlâ koşan arka plan ajanları / shell'leri (karar 196).
+        public var backgroundTasks: [TerminalChatBackgroundTask] = []
+        /// Oturumun şu anki modeli (`Fable 5.2`); bilinmiyorsa `nil`.
+        public var modelName: String?
+        /// Oturumun bildirdiği skill / özel komutlar (`/` menüsü).
+        public var skills: [TerminalChatSkill] = []
+        /// Chat'ten `/compact` gönderildi, sonucu henüz transkripte düşmedi:
+        /// gönderim anındaki satır sayısı. Claude Code sıkıştırma sürerken hiçbir
+        /// şey yazmaz ve durum `working` olmaz — gösterge buna bakar.
+        public var compactionBaseline: Int?
 
         public init() {}
 
@@ -65,6 +76,8 @@ public final class TerminalChatStore {
         }
 
         public var hiddenCount: Int { max(0, entries.count - visibleLimit) }
+
+        public var isCompacting: Bool { compactionBaseline != nil }
 
         /// Aramanın seçili balonu (görünüm buna kaydırır).
         public var currentMatchID: String? {
@@ -146,6 +159,8 @@ public final class TerminalChatStore {
             session.records = []
             session.entries = []
             session.pending = []
+            session.backgroundTasks = []
+            session.compactionBaseline = nil
             session.isLoaded = false
             session.visibleLimit = Self.pageSize
             session.search.isOpen = false
@@ -165,6 +180,10 @@ public final class TerminalChatStore {
         sessions[id]?.followedSessionID = sessionID
         sessions[id]?.records = []
         sessions[id]?.entries = []
+        sessions[id]?.backgroundTasks = []
+        sessions[id]?.modelName = nil
+        sessions[id]?.skills = []
+        sessions[id]?.compactionBaseline = nil
         sessions[id]?.isLoaded = false
         sessions[id]?.visibleLimit = Self.pageSize
         refreshMatches(for: id, keepingCurrent: false)
@@ -180,12 +199,24 @@ public final class TerminalChatStore {
         sessions[id]?.visibleLimit = session.visibleLimit + Self.pageSize
     }
 
+    /// Bir satır sayfalanmış (gizli) kısımdaysa onu kapsayacak kadar sayfa açılır
+    /// (arka plan görev çipi o satıra kaydırır — karar 196).
+    public func reveal(entryID: String, in id: TerminalID) {
+        guard let session = sessions[id],
+              let index = session.entries.firstIndex(where: { $0.id == entryID }) else { return }
+        let needed = session.entries.count - index
+        guard needed > session.visibleLimit else { return }
+        let pages = (needed + Self.pageSize - 1) / Self.pageSize
+        sessions[id]?.visibleLimit = pages * Self.pageSize
+    }
+
     /// Görselin diskteki dosyası (özgün ya da transkriptten önbelleğe yazılan).
     public func imageFile(for image: TerminalChatImage) async -> URL? {
         await images.file(for: image)
     }
 
-    private func apply(_ event: TerminalChatTranscriptEvent, to id: TerminalID) {
+    /// Transkript olayını oturuma işler (`follow` döngüsünün tek adımı).
+    func apply(_ event: TerminalChatTranscriptEvent, to id: TerminalID) {
         guard var session = sessions[id] else { return }
         switch event {
         case .snapshot(let records):
@@ -197,7 +228,18 @@ public final class TerminalChatStore {
             guard !fresh.isEmpty else { return }
             session.records.append(contentsOf: fresh)
         }
-        session.entries = TerminalChatTimeline.entries(from: session.records)
+        // Terminal doğmadan önce başlatılmış görevleri koşturan süreç artık yok.
+        let snapshot = TerminalChatTimeline.snapshot(
+            from: session.records, liveSince: terminals.meta(for: id)?.createdAt
+        )
+        session.entries = snapshot.entries
+        session.backgroundTasks = snapshot.backgroundTasks
+        session.modelName = snapshot.modelName
+        session.skills = snapshot.skills
+        // Sınır satırı (ya da komutun hata çıktısı) geldi: sıkıştırma bitti.
+        if let baseline = session.compactionBaseline, session.entries.count != baseline {
+            session.compactionBaseline = nil
+        }
         session.pending = TerminalChatPendingEchoes.retiring(session.pending, entries: session.entries)
         sessions[id] = session
         refreshMatches(for: id, keepingCurrent: true)

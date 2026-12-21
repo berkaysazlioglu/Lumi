@@ -1,6 +1,7 @@
 import AppKit
 import LumiKit
 import LumiState
+import LumiWire
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,6 +11,9 @@ import UniformTypeIdentifiers
 ///
 /// Yalnız claude ön plandayken ve karar beklemiyorken yazılabilir; aksi hâlde
 /// nedeni ve `Show Terminal` görünür (metin shell'e ya da izin menüsüne düşmesin).
+///
+/// Karar 196: taslak `/` ile başlayınca kutunun üstünde komut menüsü açılır;
+/// alt satırda oturumun modeli görünür ve oradan değiştirilir.
 struct TerminalChatComposerView: View {
     let meta: TerminalMeta
     let store: TerminalChatStore
@@ -41,7 +45,12 @@ struct TerminalChatComposerView: View {
     // MARK: - Yazılabilir
 
     private func editor(isWorking: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+        let menu = store.slashMenu(for: meta.id)
+        return VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            if let menu {
+                TerminalChatSlashMenuView(menu: menu, onPick: accept)
+                Rectangle().fill(Theme.Chat.divider).frame(height: Theme.Stroke.hairline)
+            }
             if let notice = composer.notice {
                 noticeRow(notice)
             }
@@ -58,11 +67,12 @@ struct TerminalChatComposerView: View {
                     focusesWhenShown: isActiveCard,
                     onSubmit: submit,
                     onEscape: { interrupt(isWorking: isWorking) },
-                    onImages: addImages
+                    onImages: addImages,
+                    onMenuKey: handleMenuKey
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 if composer.draft.isEmpty {
-                    Text("Reply to Claude…")
+                    Text("Reply to Claude… (/ for commands)")
                         .font(Theme.Chat.body)
                         .foregroundStyle(Theme.Chat.textMuted)
                         .lineLimit(1)
@@ -79,6 +89,13 @@ struct TerminalChatComposerView: View {
                     action: chooseImages
                 )
                 Spacer(minLength: 0)
+                if store.canSwitchModel(meta.id) {
+                    TerminalChatModelPicker(
+                        modelName: store.session(for: meta.id)?.modelName,
+                        isIdle: !isWorking && !composer.isSending,
+                        onPick: { alias in Task { await store.switchModel(to: alias, in: meta.id) } }
+                    )
+                }
                 if isWorking && !composer.hasContent {
                     RoundActionButton(systemName: "stop.fill", label: "Stop Claude") { store.stop(meta.id) }
                 } else {
@@ -163,6 +180,33 @@ struct TerminalChatComposerView: View {
         guard composer.hasContent, !composer.isSending else { return }
         Task { await store.send(meta.id) }
         onSend()
+    }
+
+    // MARK: - `/` menüsü
+
+    /// Menü açıkken ↑↓ gezer, ↩ çalıştırır, ⇥ tamamlar, Esc kapatır.
+    private func handleMenuKey(_ key: ComposerMenuKey) -> Bool {
+        guard let menu = store.slashMenu(for: meta.id) else { return false }
+        switch key {
+        case .up:
+            store.moveSlashSelection(by: -1, in: meta.id)
+        case .down:
+            store.moveSlashSelection(by: 1, in: meta.id)
+        case .tab:
+            if let command = menu.selected { store.completeSlashCommand(command, in: meta.id) }
+        case .enter:
+            guard let command = menu.selected else { return false }
+            accept(command)
+        case .escape:
+            store.dismissSlashMenu(meta.id)
+        }
+        return true
+    }
+
+    private func accept(_ command: TerminalChatSlashCommand) {
+        Task {
+            if await store.acceptSlashCommand(command, in: meta.id) { onSend() }
+        }
     }
 
     /// Esc yalnız koşan turn'ü keser; boştayken tuş sisteme kalır.

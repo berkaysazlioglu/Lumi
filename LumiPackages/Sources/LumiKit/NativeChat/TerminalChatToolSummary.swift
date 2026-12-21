@@ -2,10 +2,13 @@ import Foundation
 
 /// Araç çağrısının chat'teki kısa hâli (karar 192, Claude desktop app'in soluk
 /// `Read  1.png` satırı): dosya araçlarında dosya adı, Bash'te komut, arama
-/// araçlarında desen; uzun argüman kısaltılır. Araç ÇIKTISI hiç gösterilmez.
+/// araçlarında desen; uzun argüman kısaltılır. Tam girdi (`detail`) ve çıktı
+/// yalnız satır açılınca görünür (karar 196).
 public enum TerminalChatToolSummary {
     /// Etiketin en fazla karakter sayısı (sonuna `…` eklenir).
     static let maxLabelLength = 80
+    /// Açılan satırdaki tam girdinin üst sınırı.
+    static let maxDetailLength = 4_000
     private static let mcpPrefix = "mcp__"
 
     private static let fileTools: Set<String> = [
@@ -28,8 +31,27 @@ public enum TerminalChatToolSummary {
             id: id,
             name: displayName(name),
             label: label(name: name, fields: fields, filePath: filePath),
-            filePath: filePath
+            filePath: filePath,
+            detail: detail(fields: fields, filePath: filePath)
         )
+    }
+
+    /// Açılan satırda gösterilen tam girdi: dosya yolu, komut/desen/URL'nin
+    /// tamamı; tanınan anahtar yoksa basit değerler `anahtar: değer` olarak.
+    static func detail(fields: [String: Any], filePath: String?) -> String {
+        if let filePath { return filePath }
+        if let key = ClaudeContentBlockDecoding.primaryInputKeys.first(where: { fields[$0] is String }),
+           let value = fields[key] as? String {
+            return TerminalChatText.clipped(value, limit: maxDetailLength)
+        }
+        let lines = fields.keys.sorted().compactMap { key -> String? in
+            switch fields[key] {
+            case let value as String: return "\(key): \(value)"
+            case let value as NSNumber: return "\(key): \(value)"
+            default: return nil
+            }
+        }
+        return TerminalChatText.clipped(lines.joined(separator: "\n"), limit: maxDetailLength)
     }
 
     /// `mcp__server__tool` → `tool`; yerleşik araçlar olduğu gibi.

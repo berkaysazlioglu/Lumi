@@ -32,7 +32,7 @@ final class TerminalTranscriptRecordDecoderTests: XCTestCase {
         XCTAssertEqual(image.location, TranscriptImageLocation(line: line, path: [.key("message"), .key("content"), .index(1)]))
     }
 
-    func testToolUseKeepsIDAndFilePathAndResultKeepsOnlyImages() throws {
+    func testToolUseKeepsIDAndFilePathAndResultKeepsOutputAndImages() throws {
         let use = try XCTUnwrap(decode(#"""
         {"type":"assistant","uuid":"a1","message":{"content":[
           {"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"/tmp/shots/1.png"}}]}}
@@ -47,17 +47,19 @@ final class TerminalTranscriptRecordDecoderTests: XCTestCase {
         {"type":"user","uuid":"u2","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":true,
           "content":[{"type":"text","text":"çıktı"},{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"BBBB"}}]}]}}
         """#))
-        guard case let .toolResult(toolUseID, isError, images) = result.parts.first else {
+        guard case let .toolResult(toolResult) = result.parts.first else {
             return XCTFail("araç sonucu bekleniyordu")
         }
-        XCTAssertEqual(toolUseID, "toolu_1")
-        XCTAssertTrue(isError)
+        let images = toolResult.images
+        XCTAssertEqual(toolResult.toolUseID, "toolu_1")
+        XCTAssertTrue(toolResult.isError)
+        XCTAssertEqual(toolResult.output, "çıktı")
         XCTAssertEqual(images.map(\.id), ["u2#0.1"])
         XCTAssertEqual(images.first?.location?.path, [.key("message"), .key("content"), .index(0), .key("content"), .index(1)])
         XCTAssertEqual(images.first?.candidatePaths, [])
     }
 
-    func testQueuedPromptBecomesUserTextAndTaskNotificationIsDropped() throws {
+    func testQueuedPromptBecomesUserTextAndUnknownAttachmentsAreDropped() throws {
         let queued = try XCTUnwrap(decode(#"""
         {"type":"attachment","uuid":"q1","attachment":{"type":"queued_command","prompt":"devam et","commandMode":"prompt"}}
         """#))
@@ -65,17 +67,20 @@ final class TerminalTranscriptRecordDecoderTests: XCTestCase {
         XCTAssertEqual(queued.parts, [.text("devam et")])
         XCTAssertNil(try decode(#"""
         {"type":"attachment","uuid":"q2","attachment":{"type":"queued_command","prompt":"<task-notification>x</task-notification>","commandMode":"task-notification"}}
-        """#))
+        """#), "görev kimliği olmayan bildirim bir şeye bağlanamaz")
         XCTAssertNil(try decode(#"{"type":"attachment","uuid":"n1","attachment":{"type":"nested_memory","path":"/x"}}"#))
     }
 
-    func testHarnessTurnsAreHiddenAndSkillEnvelopeIsTyped() throws {
-        XCTAssertNil(try decode(#"{"type":"user","uuid":"h1","message":{"content":"<command-name>/clear</command-name>"}}"#))
+    func testMetaAndSidechainTurnsAreHiddenAndCommandEnvelopeBecomesACommand() throws {
         XCTAssertNil(try decode(#"{"type":"user","uuid":"m1","isMeta":true,"message":{"content":"x"}}"#))
+        XCTAssertNil(try decode(#"{"type":"user","uuid":"sc","isSidechain":true,"message":{"content":"alt ajan"}}"#))
+        XCTAssertNil(try decode(#"{"type":"user","uuid":"sr","message":{"content":"<system-reminder>x</system-reminder>"}}"#))
+        let builtIn = try XCTUnwrap(decode(#"{"type":"user","uuid":"h1","message":{"content":"<command-name>/clear</command-name>"}}"#))
+        XCTAssertEqual(builtIn.parts, [.command(name: "clear", args: "")])
         let skill = try XCTUnwrap(decode(#"""
         {"type":"user","uuid":"s1","message":{"content":"<command-name>/review</command-name><command-args>pr 12</command-args>"}}
         """#))
-        XCTAssertEqual(skill.parts, [.text("/review pr 12")])
+        XCTAssertEqual(skill.parts, [.command(name: "review", args: "pr 12")])
     }
 
     func testInterruptNoteNextToAToolResultIsNotABubble() throws {
@@ -83,7 +88,7 @@ final class TerminalTranscriptRecordDecoderTests: XCTestCase {
         {"type":"user","uuid":"i1","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"x"},
           {"type":"text","text":"[Request interrupted by user for tool use]"}]}}
         """#))
-        XCTAssertEqual(record.parts, [.toolResult(toolUseID: "t1", isError: false, images: [])])
+        XCTAssertEqual(record.parts, [.toolResult(TerminalChatToolResult(toolUseID: "t1", output: "x"))])
     }
 
     func testThinkingIsDroppedAndMissingUUIDFallsBackToIndex() throws {

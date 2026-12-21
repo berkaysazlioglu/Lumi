@@ -8,7 +8,19 @@ import Foundation
 /// Claude'un çalışırken teslim ettiği kuyruk prompt'ları (`attachment` /
 /// `queued_command`) kullanıcı mesajı sayılır. Karar 95'in harness filtresi
 /// aynen uygulanır. Base64 asla okunmaz — yalnız yeri kaydedilir.
+///
+/// Karar 196: harness kayıtları da çözülür — slash komutu ve çıktısı, alt
+/// ajan çağrısı / sonucu / teslim raporu, arka plan görev bildirimi,
+/// sıkıştırma sınırı + özeti, skill listesi (`TerminalTranscriptHarnessDecoding`);
+/// araç sonucunun metni kırpılarak taşınır.
 public enum TerminalTranscriptRecordDecoder {
+    /// Araç çıktısının ve ajan prompt'unun chat'te tutulan en fazla uzunluğu.
+    static let toolOutputLimit = 4_000
+    static let agentPromptLimit = 6_000
+    private static let agentTools: Set<String> = ["Agent", "Task"]
+    private static let skillListingType = "skill_listing"
+    private static let taskNotificationMode = "task-notification"
+
     private static let queuedCommandType = "queued_command"
     private static let queuedPromptMode = "prompt"
 
@@ -18,8 +30,15 @@ public enum TerminalTranscriptRecordDecoder {
         line: TranscriptLineLocation,
         fallbackCwd: String
     ) -> TerminalTranscriptRecord? {
-        guard record["isMeta"] as? Bool != true else { return nil }
+        // Eski sürümlerin ana transkripte yazdığı alt ajan mesajları konuşma değildir.
+        guard record["isSidechain"] as? Bool != true else { return nil }
         let id = (record["uuid"] as? String) ?? "idx-\(index)"
+        let stamp = timestamp(record["timestamp"] as? String)
+        // Alt ajanın teslim raporu `isMeta` bir user kaydıdır — filtreden önce.
+        if let handback = TerminalTranscriptHarnessDecoding.handback(record) {
+            return TerminalTranscriptRecord(id: id, role: .user, timestamp: stamp, parts: [.taskUpdate(handback)])
+        }
+        guard record["isMeta"] as? Bool != true else { return nil }
         let context = Context(
             recordID: id,
             line: line,
@@ -31,29 +50,29 @@ public enum TerminalTranscriptRecordDecoder {
         )
         let role: TerminalTranscriptRecord.Role
         let parts: [TerminalTranscriptRecord.Part]
+        var model: String?
         switch record["type"] as? String {
         case "user":
             role = .user
-            let content = (record["message"] as? [String: Any])?["content"]
-            parts = userParts(content, basePath: [.key("message"), .key("content")], context: context)
+            parts = userRecordParts(record, context: context)
         case "assistant":
             role = .assistant
-            let content = (record["message"] as? [String: Any])?["content"]
-            parts = assistantParts(content)
+            let message = record["message"] as? [String: Any]
+            parts = assistantParts(message?["content"])
+            model = message?["model"] as? String
         case "attachment":
-            guard let attachment = record["attachment"] as? [String: Any],
-                  attachment["type"] as? String == queuedCommandType,
-                  (attachment["commandMode"] as? String ?? queuedPromptMode) == queuedPromptMode
-            else { return nil }
-            role = .user
-            parts = userParts(attachment["prompt"], basePath: [.key("attachment"), .key("prompt")], context: context)
+            guard let attachment = record["attachment"] as? [String: Any] else { return nil }
+            role = attachment["type"] as? String == skillListingType ? .system : .user
+            parts = attachmentParts(attachment, context: context)
+        case "system":
+            guard record["subtype"] as? String == "compact_boundary" else { return nil }
+            role = .system
+            parts = [.compaction(TerminalTranscriptHarnessDecoding.compaction(record))]
         default:
             return nil
         }
         guard !parts.isEmpty else { return nil }
-        return TerminalTranscriptRecord(
-            id: id, role: role, timestamp: timestamp(record["timestamp"] as? String), parts: parts
-        )
+        return TerminalTranscriptRecord(id: id, role: role, timestamp: stamp, parts: parts, model: model)
     }
 
     private struct Context {
@@ -61,6 +80,49 @@ public enum TerminalTranscriptRecordDecoder {
         let line: TranscriptLineLocation
         let imageDirectory: String
         let pasteNumbers: [Int]
+        /// Kayıttaki TEK araç sonucunun yapısal hâli (`toolUseResult`).
+        var structuredResult: [String: Any]?
+    }
+
+    private static func userRecordParts(_ record: [String: Any], context: Context) -> [TerminalTranscriptRecord.Part] {
+        let content = (record["message"] as? [String: Any])?["content"]
+        if record["isCompactSummary"] as? Bool == true {
+            let summary = TerminalTranscriptHarnessDecoding.compactSummary(plainText(content))
+            return summary.isEmpty ? [] : [.compactSummary(summary)]
+        }
+        // `/compact`'ın stdout'u özeti yineler; sınır satırı zaten onu taşır.
+        guard record["repeatsCompactSummary"] as? Bool != true else { return [] }
+        var context = context
+        context.structuredResult = record["toolUseResult"] as? [String: Any]
+        return userParts(content, basePath: [.key("message"), .key("content")], context: context)
+    }
+
+    private static func attachmentParts(_ attachment: [String: Any], context: Context) -> [TerminalTranscriptRecord.Part] {
+        switch attachment["type"] as? String {
+        case skillListingType:
+            let skills = TerminalTranscriptHarnessDecoding.skills(attachment)
+            return skills.isEmpty ? [] : [.skills(skills, isInitial: attachment["isInitial"] as? Bool ?? true)]
+        case queuedCommandType:
+            switch attachment["commandMode"] as? String ?? queuedPromptMode {
+            case queuedPromptMode:
+                return userParts(attachment["prompt"], basePath: [.key("attachment"), .key("prompt")], context: context)
+            case taskNotificationMode:
+                return TerminalTranscriptHarnessDecoding.taskNotification(
+                    plainText(attachment["prompt"]), usage: attachment["usage"] as? [String: Any]
+                ).map { [.taskUpdate($0)] } ?? []
+            default:
+                return []
+            }
+        default:
+            return []
+        }
+    }
+
+    private static func plainText(_ content: Any?) -> String {
+        if let string = content as? String { return string }
+        let blocks = content as? [[String: Any]] ?? []
+        return blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+            .joined(separator: "\n")
     }
 
     // MARK: - Kullanıcı
@@ -71,12 +133,14 @@ public enum TerminalTranscriptRecordDecoder {
         context: Context
     ) -> [TerminalTranscriptRecord.Part] {
         if let string = content as? String {
-            return visibleText(string).map { [.text($0)] } ?? []
+            return textParts(string)
         }
         guard let blocks = content as? [[String: Any]] else { return [] }
         var texts: [String] = []
         var others: [TerminalTranscriptRecord.Part] = []
         var imageOrdinal = 0
+        var context = context
+        if blocks.filter({ $0["type"] as? String == "tool_result" }).count != 1 { context.structuredResult = nil }
         for (index, block) in blocks.enumerated() {
             let path = basePath + [.index(index)]
             switch block["type"] as? String {
@@ -87,7 +151,7 @@ public enum TerminalTranscriptRecordDecoder {
                 imageOrdinal += 1
                 others.append(.image(image(block, path: path, pasteNumber: number, context: context)))
             case "tool_result":
-                others.append(toolResult(block, path: path, context: context))
+                others.append(contentsOf: toolResult(block, path: path, context: context))
             default:
                 continue
             }
@@ -95,32 +159,42 @@ public enum TerminalTranscriptRecordDecoder {
         // Karar 95: düz metin turu bütün olarak sınıflandırılır; araç sonucu ya da
         // görselle karışık turda her metin ayrı süzülür (kesme notu balon olmasın).
         guard others.isEmpty else {
-            return texts.compactMap { HarnessInjectedTurn.displayText(forUserText: $0) }.map { .text($0) } + others
+            return texts.flatMap(textParts) + others
         }
-        guard !texts.isEmpty, let visible = visibleText(texts.joined(separator: "\n")) else { return [] }
-        return [.text(visible)]
+        return texts.isEmpty ? [] : textParts(texts.joined(separator: "\n"))
     }
 
-    private static func visibleText(_ raw: String) -> String? {
-        guard let text = trimmedText(raw) else { return nil }
-        return HarnessInjectedTurn.displayText(forUserText: text)
+    /// Kullanıcı metni: slash komutu / komut çıktısı / görev bildirimi kendi
+    /// kısmına çevrilir; geri kalanı karar 95 filtresinden geçer.
+    private static func textParts(_ raw: String) -> [TerminalTranscriptRecord.Part] {
+        guard let text = trimmedText(raw) else { return [] }
+        if let special = TerminalTranscriptHarnessDecoding.part(forUserText: text) { return [special] }
+        return HarnessInjectedTurn.displayText(forUserText: text).map { [.text($0)] } ?? []
     }
 
+    /// Araç sonucu (+ `TaskStop` ise durdurulan görevin haberi).
     private static func toolResult(
         _ block: [String: Any],
         path: [TranscriptJSONPathStep],
         context: Context
-    ) -> TerminalTranscriptRecord.Part {
+    ) -> [TerminalTranscriptRecord.Part] {
         let inner = block["content"] as? [[String: Any]] ?? []
         let images = inner.enumerated().compactMap { offset, item -> TerminalChatImage? in
             guard item["type"] as? String == "image" else { return nil }
             return image(item, path: path + [.key("content"), .index(offset)], pasteNumber: nil, context: context)
         }
-        return .toolResult(
+        let structured = context.structuredResult
+        let output = TerminalChatText.strippingANSI(plainText(block["content"]))
+        let result = TerminalChatToolResult(
             toolUseID: block["tool_use_id"] as? String ?? "",
             isError: block["is_error"] as? Bool ?? false,
-            images: images
+            images: images,
+            output: TerminalChatText.clipped(output, limit: toolOutputLimit),
+            backgroundTaskID: structured?["backgroundTaskId"] as? String,
+            agent: structured.flatMap(TerminalTranscriptHarnessDecoding.agentOutcome)
         )
+        let stopped = structured.flatMap(TerminalTranscriptHarnessDecoding.stoppedTask)
+        return [.toolResult(result)] + (stopped.map { [.taskUpdate($0)] } ?? [])
     }
 
     private static func image(
@@ -152,11 +226,25 @@ public enum TerminalTranscriptRecordDecoder {
                 return trimmedText(block["text"]).map { .text($0) }
             case "tool_use":
                 let name = block["name"] as? String ?? "tool"
-                return .toolUse(TerminalChatToolSummary.call(id: block["id"] as? String ?? "", name: name, input: block["input"]))
+                let id = block["id"] as? String ?? ""
+                if let agent = agentRun(id: id, name: name, input: block["input"]) { return .agentUse(agent) }
+                return .toolUse(TerminalChatToolSummary.call(id: id, name: name, input: block["input"]))
             default:
                 return nil   // thinking + tanınmayan → gösterilmez
             }
         }
+    }
+
+    private static func agentRun(id: String, name: String, input: Any?) -> TerminalChatAgentRun? {
+        guard agentTools.contains(name), let fields = input as? [String: Any],
+              let prompt = fields["prompt"] as? String else { return nil }
+        return TerminalChatAgentRun(
+            toolUseID: id,
+            description: trimmedText(fields["description"]) ?? "Agent",
+            agentType: fields["subagent_type"] as? String ?? "",
+            model: fields["model"] as? String,
+            prompt: TerminalChatText.clipped(prompt, limit: agentPromptLimit)
+        )
     }
 
     // MARK: - Yardımcılar

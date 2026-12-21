@@ -30,6 +30,8 @@ public extension Theme {
         /// Aramanın seçili balonu.
         public static let matchRing = Color(hex: 0xE3B341)
         public static let error = Color(hex: 0xE5735F)
+        /// Biten ajan / arka plan görevi.
+        public static let success = Color(hex: 0x7FB77E)
 
         /// AppKit metin görünümü (composer) için.
         public enum NS {
@@ -80,6 +82,18 @@ public extension Theme {
         /// Gönder / Stop / `+` butonlarının çapı.
         public static var composerButtonSide: CGFloat { Theme.scaled(30) }
         public static var composerMaxLines: Int { 10 }
+
+        // MARK: Karar 196 — ajan kartı, komutlar, arka plan görevleri
+
+        public static var cardRadius: CGFloat { Theme.scaled(12) }
+        /// `/` menüsünün en fazla yüksekliği (sonra kayar).
+        public static var slashMenuMaxHeight: CGFloat { Theme.scaled(248) }
+        /// Arka plan görev çipinin en fazla genişliği.
+        public static var taskChipMaxWidth: CGFloat { Theme.scaled(220) }
+        /// Katlanmış araç çıktısı / komut çıktısı / ajan prompt'u satır sınırları.
+        public static let outputCollapsedLines = 12
+        public static let noticeCollapsedLines = 8
+        public static let promptCollapsedLines = 6
     }
 }
 

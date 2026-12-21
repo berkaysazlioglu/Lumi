@@ -29,6 +29,8 @@ struct TerminalChatView: View {
     @Shell private var shell
     @State private var documents = TerminalChatDocumentCache()
     @State private var scrollToBottomRequest = 0
+    /// Arka plan görev çipinden seçilen satır (liste ona kayar).
+    @State private var revealRequest: TerminalChatRevealRequest?
 
     private var session: TerminalChatStore.Session {
         store.session(for: meta.id) ?? TerminalChatStore.Session()
@@ -44,6 +46,13 @@ struct TerminalChatView: View {
         VStack(spacing: 0) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !session.backgroundTasks.isEmpty {
+                TerminalChatBackgroundTasksBar(tasks: session.backgroundTasks, onPick: reveal)
+                    .frame(maxWidth: Theme.Chat.columnWidth)
+                    .padding(.horizontal, Theme.Spacing.xl)
+                    .padding(.top, Theme.Spacing.xs)
+                    .frame(maxWidth: .infinity)
+            }
             TerminalChatComposerView(
                 meta: meta,
                 store: store,
@@ -79,7 +88,7 @@ struct TerminalChatView: View {
             placeholder("No Claude session in this terminal")
         } else if !session.isLoaded {
             LumiSpinner(color: Theme.Chat.textMuted)
-        } else if session.entries.isEmpty && session.pending.isEmpty && meta.status != .working {
+        } else if session.entries.isEmpty && session.pending.isEmpty && meta.status != .working && !session.isCompacting {
             placeholder("No messages yet")
         } else {
             TerminalChatMessageList(
@@ -87,7 +96,8 @@ struct TerminalChatView: View {
                 session: session,
                 store: store,
                 documents: documents,
-                scrollToBottomRequest: scrollToBottomRequest
+                scrollToBottomRequest: scrollToBottomRequest,
+                revealRequest: revealRequest
             )
         }
     }
@@ -96,6 +106,12 @@ struct TerminalChatView: View {
         Text(text)
             .font(Theme.Chat.body)
             .foregroundStyle(Theme.Chat.textMuted)
+    }
+
+    /// Görevin satırı sayfalanmış kısımdaysa önce açılır, sonra liste ona kayar.
+    private func reveal(_ task: TerminalChatBackgroundTask) {
+        store.reveal(entryID: task.entryID, in: meta.id)
+        revealRequest = TerminalChatRevealRequest(entryID: task.entryID, serial: (revealRequest?.serial ?? 0) + 1)
     }
 
     // MARK: - Klavye
@@ -147,4 +163,10 @@ struct TerminalChatView: View {
         }
         return true
     }
+}
+
+/// Listeyi bir satıra kaydırma isteği; aynı satır yeniden istenebilsin diye numaralı.
+struct TerminalChatRevealRequest: Equatable {
+    let entryID: String
+    let serial: Int
 }

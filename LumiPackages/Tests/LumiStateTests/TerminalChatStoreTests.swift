@@ -145,7 +145,7 @@ final class TerminalChatStoreTests: XCTestCase {
         let store = await followedStore([
             .snapshot([TerminalTranscriptRecord(id: "a1", role: .assistant, timestamp: nil, parts: [.toolUse(call)])]),
             .append([TerminalTranscriptRecord(id: "r1", role: .user, timestamp: nil, parts: [
-                .toolResult(toolUseID: "t1", isError: false, images: [TerminalChatImage(id: "r1#0.0")]),
+                .toolResult(TerminalChatToolResult(toolUseID: "t1", isError: false, images: [TerminalChatImage(id: "r1#0.0")])),
             ])]),
         ])
         let entries = store.session(for: id)?.entries ?? []
