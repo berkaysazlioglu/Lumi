@@ -31,6 +31,10 @@ public struct AppConfig: Sendable, Equatable {
     public var terminalCursorStyle: String
     /// Caret yanıp-sönmesi. Additive (karar 9): yoksa true.
     public var terminalCursorBlink: Bool
+    /// Karar 197: terminal kaydırma hızı çarpanı (trackpad / tekerlek adımı
+    /// başına). Değer her zaman `terminalScrollSpeedSteps`'ten biridir.
+    /// Additive (karar 9): yoksa/geçersizse 1.
+    public var terminalScrollSpeed: Double
     public var notifications: NotificationSettings
     /// Mesaj gönderilen (working'e geçen) terminal otomatik minimize edilir;
     /// turn bitince ya da girdi beklenince otomatik restore edilir (karar 24).
@@ -119,6 +123,19 @@ public struct AppConfig: Sendable, Equatable {
         min(max(size, terminalFontSizeRange.lowerBound), terminalFontSizeRange.upperBound)
     }
 
+    /// Karar 197: seçilebilir kaydırma hızlarının TEK tanımı — Settings
+    /// segmenti, Lumi araçları kataloğu ve codec aynı listeden türer.
+    public static let terminalScrollSpeedSteps: [Double] = [0.25, 0.5, 0.75, 1, 1.5, 2, 3]
+    public static let defaultTerminalScrollSpeed: Double = 1
+
+    /// Diskten ya da araçtan gelen değeri en yakın adıma oturtur; geçersiz
+    /// (sıfır, negatif, sonsuz) değer varsayılana düşer.
+    public static func normalizedTerminalScrollSpeed(_ value: Double) -> Double {
+        guard value.isFinite, value > 0 else { return defaultTerminalScrollSpeed }
+        return terminalScrollSpeedSteps.min { abs($0 - value) < abs($1 - value) }
+            ?? defaultTerminalScrollSpeed
+    }
+
     public static let defaults = AppConfig(
         projectsRoot: "",
         onboardingCompleted: false,
@@ -129,6 +146,7 @@ public struct AppConfig: Sendable, Equatable {
         terminalFontFamily: "",
         terminalCursorStyle: TerminalCursorShape.block.rawValue,
         terminalCursorBlink: true,
+        terminalScrollSpeed: defaultTerminalScrollSpeed,
         notifications: .defaults,
         autoMinimizeOnSend: false,
         sessionTrigger: .defaults,
@@ -166,6 +184,7 @@ public struct AppConfig: Sendable, Equatable {
         terminalFontFamily: String,
         terminalCursorStyle: String,
         terminalCursorBlink: Bool,
+        terminalScrollSpeed: Double = AppConfig.defaultTerminalScrollSpeed,
         notifications: NotificationSettings,
         autoMinimizeOnSend: Bool = false,
         sessionTrigger: SessionTrigger = .defaults,
@@ -203,6 +222,7 @@ public struct AppConfig: Sendable, Equatable {
         self.terminalFontFamily = terminalFontFamily
         self.terminalCursorStyle = terminalCursorStyle
         self.terminalCursorBlink = terminalCursorBlink
+        self.terminalScrollSpeed = terminalScrollSpeed
         self.notifications = notifications
         self.autoMinimizeOnSend = autoMinimizeOnSend
         self.sessionTrigger = sessionTrigger

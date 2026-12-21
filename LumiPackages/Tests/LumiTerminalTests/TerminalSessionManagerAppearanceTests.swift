@@ -74,6 +74,37 @@ final class TerminalSessionManagerAppearanceTests: XCTestCase {
         )
     }
 
+    /// Karar 197: kaydırma hızı canlı oturuma iner — SwiftTerm'in kendi
+    /// kaydırması da aynı çarpanı kullanır.
+    func testApplyScrollSpeedUpdatesLiveSessions() throws {
+        // Arrange
+        let manager = TerminalSessionManager()
+        defer { manager.killAll(); manager.shutdown() }
+        let session = try spawnSession(manager)
+        let view = try XCTUnwrap(session.terminalView as? DropAwareTerminalView)
+
+        // Act
+        manager.applyScrollSpeed(0.5)
+
+        // Assert
+        XCTAssertEqual(view.scrollSpeed, 0.5)
+        XCTAssertEqual(view.scrollSensitivity, 0.5)
+    }
+
+    func testApplyScrollSpeedIsInheritedByLaterSpawns() throws {
+        // Arrange
+        let manager = TerminalSessionManager()
+        defer { manager.killAll(); manager.shutdown() }
+
+        // Act
+        manager.applyScrollSpeed(2)
+        let session = try spawnSession(manager)
+
+        // Assert
+        let view = try XCTUnwrap(session.terminalView as? DropAwareTerminalView)
+        XCTAssertEqual(view.scrollSensitivity, 2)
+    }
+
     /// Protokol bölünmesi gerçekten iki yüzü de karşılıyor mu (existential kontrol).
     func testManagerSatisfiesBothProtocolFaces() {
         let manager = TerminalSessionManager()

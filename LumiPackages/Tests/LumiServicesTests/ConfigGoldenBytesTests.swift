@@ -67,6 +67,8 @@ final class ConfigGoldenBytesTests: XCTestCase {
             config.terminalFontFamily = "Menlo"
             config.terminalCursorStyle = "bar"
             config.terminalCursorBlink = false
+            // Karar 197 additive anahtar.
+            config.terminalScrollSpeed = 0.5
             // `agentFinished`/`needsInput`/`sound` additive anahtarlar (karar 145).
             config.notifications = NotificationSettings(
                 agentFinished: false, needsInput: true, sound: false,
@@ -233,6 +235,7 @@ final class ConfigGoldenBytesTests: XCTestCase {
       "terminalFontFamily" : "Menlo",
       "terminalFontSize" : 17,
       "terminalLinkActionsEnabled" : false,
+      "terminalScrollSpeed" : 0.5,
       "theme" : "light",
       "usageAutoRefresh" : {
         "enabled" : true,

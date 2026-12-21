@@ -49,6 +49,23 @@ struct TerminalSettingsTab: SettingsTabContent {
 
     @ViewBuilder
     private var behaviorFields: some View {
+        // Karar 197
+        LumiField(
+            title: "Scroll Speed",
+            hint: "How far one trackpad swipe or wheel notch moves a terminal — in the "
+                + "scrollback and in apps that scroll themselves, like Claude Code."
+        ) {
+            LumiSegmented(
+                options: AppConfig.terminalScrollSpeedSteps.map {
+                    .init(value: $0, label: Self.scrollSpeedLabel($0))
+                },
+                selection: Binding(
+                    get: { current.terminalScrollSpeed },
+                    set: { shell.settings.setTerminalScrollSpeed($0) }
+                )
+            )
+            .accessibilityLabel("Terminal scroll speed")
+        }
         // Karar 195
         SettingsToggleField(
             "Open Claude in Chat View",
@@ -112,6 +129,11 @@ struct TerminalSettingsTab: SettingsTabContent {
         )
         .frame(width: Self.fontFamilyWidth, alignment: .leading)
         .accessibilityLabel("Terminal font family")
+    }
+
+    /// `0.25×`, `1×`, `1.5×` — gereksiz sıfırlar yazılmaz.
+    static func scrollSpeedLabel(_ speed: Double) -> String {
+        String(format: "%g×", speed)
     }
 
     /// Native `Stepper` yerine Lumi'nin adımlayıcısı: değer okların arasında,

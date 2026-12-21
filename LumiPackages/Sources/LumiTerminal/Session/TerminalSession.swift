@@ -478,6 +478,11 @@ final class TerminalSession {
         (terminalView as? DropAwareTerminalView)?.isLinkActionsEnabled = enabled
     }
 
+    /// Karar 197: kaydırma hızı çarpanı (Settings ▸ Terminal).
+    func setScrollSpeed(_ speed: Double) {
+        (terminalView as? DropAwareTerminalView)?.scrollSpeed = CGFloat(speed)
+    }
+
     // MARK: - Test yardımcıları (LumiTerminalTests)
 
     @MainActor

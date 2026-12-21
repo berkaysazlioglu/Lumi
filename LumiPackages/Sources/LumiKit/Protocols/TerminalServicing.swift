@@ -138,6 +138,9 @@ public protocol TerminalAppearanceControlling: AnyObject, Sendable {
     /// Karar 57: düz tıkla açılan link eylemleri. Kapalıyken düz tık terminale
     /// aittir (seçim/caret); ⌘ / ⇧⌘ ile doğrudan açma etkilenmez.
     func applyLinkActions(enabled: Bool)
+    /// Karar 197: kaydırma hızı çarpanı (`AppConfig.terminalScrollSpeedSteps`);
+    /// canlı tüm oturumlara uygulanır ve sonraki spawn'lara devreder.
+    func applyScrollSpeed(_ speed: Double)
 }
 
 /// Terminal servisinin tam yüzü. Geriye uyumluluk + "her ikisini de uygulayan"

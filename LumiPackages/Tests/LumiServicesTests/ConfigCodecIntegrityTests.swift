@@ -175,6 +175,7 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         terminalFontFamily: "Menlo",
         terminalCursorStyle: TerminalCursorShape.bar.rawValue,
         terminalCursorBlink: false,
+        terminalScrollSpeed: 1.5,
         notifications: NotificationSettings(
             agentFinished: false,
             needsInput: false,

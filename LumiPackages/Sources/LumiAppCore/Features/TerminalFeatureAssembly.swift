@@ -144,6 +144,10 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         if old.terminalLinkActionsEnabled != new.terminalLinkActionsEnabled {
             services.terminal.applyLinkActions(enabled: new.terminalLinkActionsEnabled)
         }
+        // Karar 197
+        if old.terminalScrollSpeed != new.terminalScrollSpeed {
+            services.terminal.applyScrollSpeed(new.terminalScrollSpeed)
+        }
         // Karar 24
         if old.autoMinimizeOnSend != new.autoMinimizeOnSend {
             shared.terminals.applyAutoMinimize(new.autoMinimizeOnSend)
@@ -167,6 +171,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         applyFont(config)
         applyCursor(config)
         services.terminal.applyLinkActions(enabled: config.terminalLinkActionsEnabled)
+        services.terminal.applyScrollSpeed(config.terminalScrollSpeed)
     }
 
     /// Karar 61: kullanıcının font boyutu ayarı arayüz ölçeğiyle ÇARPILIR —

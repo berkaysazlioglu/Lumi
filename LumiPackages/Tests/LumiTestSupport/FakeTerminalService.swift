@@ -240,6 +240,13 @@ public final class FakeTerminalService: TerminalServicing {
         appliedLinkActions.append(enabled)
     }
 
+    /// Karar 197: uygulanan kaydırma hızlarının kaydı.
+    public private(set) var appliedScrollSpeeds: [Double] = []
+
+    public func applyScrollSpeed(_ speed: Double) {
+        appliedScrollSpeeds.append(speed)
+    }
+
     public func events() -> AsyncStream<TerminalEvent> {
         broadcaster.stream()
     }

@@ -258,6 +258,7 @@ final class FakeTerminalServicing: TerminalServicing {
     func applyFont(_ font: NSFont) {}
     func applyCursor(shape: TerminalCursorShape, blink: Bool) {}
     func applyLinkActions(enabled: Bool) {}
+    func applyScrollSpeed(_ speed: Double) {}
 
     func subscribeOutput(_ id: TerminalID) -> AsyncStream<Data> {
         subscribedIDs.append(id)

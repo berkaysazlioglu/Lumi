@@ -35,6 +35,9 @@ enum AppConfigCodec {
         if let value = JSONValue.bool(dict["terminalCursorBlink"]) {
             config.terminalCursorBlink = value
         }
+        if let value = JSONValue.double(dict["terminalScrollSpeed"]) {
+            config.terminalScrollSpeed = AppConfig.normalizedTerminalScrollSpeed(value)
+        }
         config.notifications = NotificationSettingsCodec.decode(nested(dict, "notifications"))
         if let value = JSONValue.bool(dict["autoMinimizeOnSend"]) {
             config.autoMinimizeOnSend = value
@@ -97,6 +100,7 @@ enum AppConfigCodec {
             "terminalFontFamily": config.terminalFontFamily,
             "terminalCursorStyle": config.terminalCursorStyle,
             "terminalCursorBlink": config.terminalCursorBlink,
+            "terminalScrollSpeed": config.terminalScrollSpeed,
             "notifications": NotificationSettingsCodec.overlay(config.notifications),
             "autoMinimizeOnSend": config.autoMinimizeOnSend,
             "sessionTrigger": SessionTriggerCodec.overlay(config.sessionTrigger),

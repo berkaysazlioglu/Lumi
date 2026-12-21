@@ -116,6 +116,13 @@ struct LumiSetting: Sendable {
             $0.terminalCursorStyle = $1
         },
         bool("terminalCursorBlink", { $0.terminalCursorBlink }, { $0.terminalCursorBlink = $1 }),
+        LumiSetting(key: "terminalScrollSpeed", kind: .numberChoice(AppConfig.terminalScrollSpeedSteps), storage: .config(
+            read: { .number($0.terminalScrollSpeed) },
+            write: { config, value in
+                guard let speed = value.number else { return }
+                config.terminalScrollSpeed = AppConfig.normalizedTerminalScrollSpeed(speed)
+            }
+        )),
         bool("terminalLinkActionsEnabled", { $0.terminalLinkActionsEnabled }, { $0.terminalLinkActionsEnabled = $1 }),
         bool("autoMinimizeOnSend", { $0.autoMinimizeOnSend }, { $0.autoMinimizeOnSend = $1 }),
         bool("notifications.agentFinished", { $0.notifications.agentFinished }, { $0.notifications.agentFinished = $1 }),

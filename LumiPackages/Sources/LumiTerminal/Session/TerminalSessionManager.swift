@@ -26,6 +26,8 @@ public final class TerminalSessionManager: TerminalServicing {
     private var cursorStyle: CursorStyle = .blinkBlock
     /// Karar 57: düz tıkla açılan link eylemleri (Settings ▸ Terminal).
     private var linkActionsEnabled = true
+    /// Karar 197: kaydırma hızı çarpanı (Settings ▸ Terminal). Canlı uygulanır.
+    private var scrollSpeed = AppConfig.defaultTerminalScrollSpeed
     /// Odağın tek otoritesi (Faz 4.3/4.9): `setFocused` ile gelen seçim burada
     /// tutulur ki yüzey geçişleri (`setSurfaceState`) odağı yeniden türetmek
     /// yerine aynı kaynaktan okusun — foreground olmak tek başına odak
@@ -93,6 +95,13 @@ public final class TerminalSessionManager: TerminalServicing {
         sessions.forEach { $0.setLinkActionsEnabled(enabled) }
     }
 
+    /// Karar 197: ayar canlı uygulanır ve sonraki spawn'lar devralır.
+    public func applyScrollSpeed(_ speed: Double) {
+        guard scrollSpeed != speed else { return }
+        scrollSpeed = speed
+        sessions.forEach { $0.setScrollSpeed(speed) }
+    }
+
     public var terminals: [TerminalMeta] {
         sessions.map(\.meta)
     }
@@ -145,6 +154,7 @@ public final class TerminalSessionManager: TerminalServicing {
         // DropAwareTerminalView zaten TerminalTheme.lumi uygular).
         session.setCursorStyle(cursorStyle)
         session.setLinkActionsEnabled(linkActionsEnabled)
+        session.setScrollSpeed(scrollSpeed)
         // Katman sınırı (Faz 4.1): oturum superview'a dokunmaz; hücre boyutu
         // değişince yeniden yerleşimi registry üzerinden host'tan ister.
         let sessionID = session.id

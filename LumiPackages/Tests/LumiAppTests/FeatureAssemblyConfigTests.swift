@@ -235,6 +235,26 @@ final class FeatureAssemblyConfigTests: XCTestCase {
         XCTAssertTrue(registry.fakeTerminal.appliedCursors.isEmpty, "cursor'a dokunulmaz")
     }
 
+    /// Karar 197: kaydırma hızı canlı terminallere uygulanır.
+    func testScrollSpeedChangeAppliesToTerminals() {
+        let assembly = build(TerminalFeatureAssembly())
+        let change = changed { $0.terminalScrollSpeed = 2 }
+
+        assembly.configDidChange(old: change.old, new: change.new)
+
+        XCTAssertEqual(registry.fakeTerminal.appliedScrollSpeeds, [2])
+        XCTAssertTrue(registry.fakeTerminal.appliedLinkActions.isEmpty, "link eylemlerine dokunulmaz")
+    }
+
+    func testUnrelatedChangeLeavesScrollSpeedAlone() {
+        let assembly = build(TerminalFeatureAssembly())
+        let change = changed { $0.terminalCursorBlink = false }
+
+        assembly.configDidChange(old: change.old, new: change.new)
+
+        XCTAssertTrue(registry.fakeTerminal.appliedScrollSpeeds.isEmpty)
+    }
+
     func testUnrelatedChangeLeavesLinkActionsAlone() {
         let assembly = build(TerminalFeatureAssembly())
         let change = changed { $0.terminalCursorBlink = false }

@@ -209,6 +209,7 @@ private final class PreviewTerminalService: TerminalServicing {
     func writeInput(_ data: Data, to id: TerminalID) {}
     func serializeScrollback(_ id: TerminalID) -> (data: Data, cols: Int, rows: Int) { (Data(), 0, 0) }
     func applyLinkActions(enabled: Bool) {}
+    func applyScrollSpeed(_ speed: Double) {}
 }
 
 @MainActor

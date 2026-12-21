@@ -122,6 +122,12 @@ public final class SettingsStore: StoreLifecycle {
         apply { $0.terminalFontSize = clamped }
     }
 
+    /// Karar 197: değer en yakın adıma oturtulur (adımların tek tanımı modelde).
+    public func setTerminalScrollSpeed(_ speed: Double) {
+        let normalized = AppConfig.normalizedTerminalScrollSpeed(speed)
+        apply { $0.terminalScrollSpeed = normalized }
+    }
+
     public func setTerminalFontFamily(_ family: String) {
         apply { $0.terminalFontFamily = family }
     }

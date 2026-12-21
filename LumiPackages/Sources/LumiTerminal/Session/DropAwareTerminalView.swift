@@ -345,6 +345,14 @@ final class DropAwareTerminalView: TerminalView {
     /// Trackpad piksel-delta'larını adıma çeviren birikimli durum (terminal başına).
     private var wheelAccumulator = WheelStepAccumulator()
 
+    /// Karar 197: kaydırma hızı çarpanı (Settings ▸ Terminal ▸ Scroll Speed).
+    /// Normal buffer'da kaydırmayı SwiftTerm yapar — çarpan onun
+    /// `scrollSensitivity`'sine iner; alt-buffer'da (Claude, less, vim) Lumi'nin
+    /// çevirisi delta'yı aynı çarpanla ölçekler. 1 = önceki davranış.
+    var scrollSpeed: CGFloat = 1 {
+        didSet { scrollSensitivity = scrollSpeed }
+    }
+
     /// Hover (mouseMoved): anyEvent (1003) modunda SwiftTerm hover'ı SGR "sol buton
     /// release" olarak KODLAYIP yollar (upstream bug: encodeButton release=3 →
     /// `ESC[<32;x;ym`) — Claude bunu tıklama sayıp caret'i taşır. Bu modda event
@@ -376,7 +384,7 @@ final class DropAwareTerminalView: TerminalView {
         // Klasik tekerlek: delta zaten satır cinsindendir (unit=1).
         let cellHeight = bounds.height / CGFloat(max(1, terminal.rows))
         let unit = isPrecise ? max(1, cellHeight) : 1
-        let steps = wheelAccumulator.consume(delta: deltaY, unit: unit)
+        let steps = wheelAccumulator.consume(delta: deltaY * scrollSpeed, unit: unit)
         // Adım üretilmese de event yutulur: birikim sürer, momentum akışı doğal
         // hızda adım üretir; SwiftTerm'e bırakmak çifte gönderim yaratırdı.
         guard steps != 0 else { return true }
