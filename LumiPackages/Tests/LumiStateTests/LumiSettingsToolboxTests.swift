@@ -91,6 +91,24 @@ final class LumiSettingsToolboxTests: XCTestCase {
         XCTAssertTrue(shared.layout.isAutoReveal(.left))
     }
 
+    /// Karar 208: `default` seçimi kaldırır (Claude Code'un kendi varsayılanı).
+    func testClaudeLaunchDefaultsCanBeSetAndCleared() async throws {
+        var result = await run(LumiSettingsTools.updateSettings, ["settings": [
+            "claudeDefaultModel": "opus", "claudeDefaultEffort": "xhigh",
+        ]])
+        XCTAssertFalse(result.isError, result.text)
+        var stored = try await persisted()
+        XCTAssertEqual(stored.claudeLaunchDefaults, ClaudeLaunchDefaults(model: .opus, effort: .xhigh))
+
+        result = await run(LumiSettingsTools.updateSettings, ["settings": ["claudeDefaultModel": "default"]])
+        XCTAssertFalse(result.isError, result.text)
+        stored = try await persisted()
+        XCTAssertEqual(stored.claudeLaunchDefaults, ClaudeLaunchDefaults(effort: .xhigh))
+
+        result = await run(LumiSettingsTools.updateSettings, ["settings": ["claudeDefaultEffort": "extreme"]])
+        XCTAssertTrue(result.isError, "tanınmayan effort reddedilir")
+    }
+
     func testOneInvalidValueRejectsTheWholeCallWithoutChanges() async throws {
         let before = shared.settings.current
         let cases: [[String: Any]] = [

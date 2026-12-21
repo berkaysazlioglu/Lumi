@@ -196,6 +196,8 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         indexShortcutStyle: .repoOnCommand,
         terminalLinkActionsEnabled: false,
         claudeModelShortcutsEnabled: false,
+        claudeDefaultModel: .opus,
+        claudeDefaultEffort: .xhigh,
         sidebarAgentsSortedByStatus: true,
         claudeChatViewByDefault: true,
         claudeMods: ["image-preview": false, "mine": true],

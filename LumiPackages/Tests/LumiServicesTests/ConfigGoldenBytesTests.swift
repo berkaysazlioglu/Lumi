@@ -96,6 +96,9 @@ final class ConfigGoldenBytesTests: XCTestCase {
             config.terminalLinkActionsEnabled = false
             // Karar 121 additive anahtar.
             config.claudeModelShortcutsEnabled = false
+            // Karar 208 additive anahtarlar (seçilmemiş değer `null` yazılır).
+            config.claudeDefaultModel = .opus
+            config.claudeDefaultEffort = .high
             // Karar 160 additive anahtar.
             config.sidebarAgentsSortedByStatus = true
             // Karar 195 additive anahtar.
@@ -170,6 +173,8 @@ final class ConfigGoldenBytesTests: XCTestCase {
 
       ],
       "claudeChatViewByDefault" : true,
+      "claudeDefaultEffort" : "high",
+      "claudeDefaultModel" : "opus",
       "claudeModelShortcutsEnabled" : false,
       "claudeMods" : {
         "image-preview" : false

@@ -73,6 +73,13 @@ public struct AppConfig: Sendable, Equatable {
     /// New Claude dropdown'unun başında model kısayolları (Fable / Opus /
     /// Sonnet / Haiku — karar 121). Additive (karar 9): yoksa açık.
     public var claudeModelShortcutsEnabled: Bool
+    /// Karar 208: yeni Claude terminallerinin varsayılan modeli (`--model`).
+    /// `nil` = seçilmedi, Claude Code'un kendi varsayılanı. Additive (karar 9):
+    /// yoksa/tanınmıyorsa `nil`.
+    public var claudeDefaultModel: ClaudeModelAlias?
+    /// Karar 208: yeni Claude terminallerinin varsayılan effort'u (`--effort`).
+    /// `nil` = seçilmedi. Additive (karar 9): yoksa/tanınmıyorsa `nil`.
+    public var claudeDefaultEffort: ClaudeEffortLevel?
     /// Karar 160: Projects panelindeki ajan satırları duruma göre mi sıralanır
     /// (dikkat → çalışan → biten, Orca `smart`). Kapalıyken checkout'un kart
     /// sırası korunur. Additive (karar 9): yoksa kapalı.
@@ -157,6 +164,8 @@ public struct AppConfig: Sendable, Equatable {
         indexShortcutStyle: .default,
         terminalLinkActionsEnabled: true,
         claudeModelShortcutsEnabled: true,
+        claudeDefaultModel: nil,
+        claudeDefaultEffort: nil,
         sidebarAgentsSortedByStatus: false,
         claudeChatViewByDefault: false,
         claudeMods: [:],
@@ -195,6 +204,8 @@ public struct AppConfig: Sendable, Equatable {
         indexShortcutStyle: IndexShortcutStyle = .default,
         terminalLinkActionsEnabled: Bool = true,
         claudeModelShortcutsEnabled: Bool = true,
+        claudeDefaultModel: ClaudeModelAlias? = nil,
+        claudeDefaultEffort: ClaudeEffortLevel? = nil,
         sidebarAgentsSortedByStatus: Bool = false,
         claudeChatViewByDefault: Bool = false,
         claudeMods: [String: Bool] = [:],
@@ -232,6 +243,8 @@ public struct AppConfig: Sendable, Equatable {
         self.indexShortcutStyle = indexShortcutStyle
         self.terminalLinkActionsEnabled = terminalLinkActionsEnabled
         self.claudeModelShortcutsEnabled = claudeModelShortcutsEnabled
+        self.claudeDefaultModel = claudeDefaultModel
+        self.claudeDefaultEffort = claudeDefaultEffort
         self.sidebarAgentsSortedByStatus = sidebarAgentsSortedByStatus
         self.claudeChatViewByDefault = claudeChatViewByDefault
         self.claudeMods = claudeMods
@@ -244,5 +257,10 @@ public struct AppConfig: Sendable, Equatable {
         self.projectQuickCommands = projectQuickCommands
         self.projectFavoriteFiles = projectFavoriteFiles
         self.projectAppearance = projectAppearance
+    }
+
+    /// Karar 208: terminal servisine giden tek değer.
+    public var claudeLaunchDefaults: ClaudeLaunchDefaults {
+        ClaudeLaunchDefaults(model: claudeDefaultModel, effort: claudeDefaultEffort)
     }
 }

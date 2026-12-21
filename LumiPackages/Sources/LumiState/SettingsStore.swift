@@ -163,6 +163,16 @@ public final class SettingsStore: StoreLifecycle {
         apply { $0.claudeModelShortcutsEnabled = enabled }
     }
 
+    /// Karar 208: yeni Claude terminallerinin varsayılan modeli; `nil` = seçilmedi.
+    public func setClaudeDefaultModel(_ model: ClaudeModelAlias?) {
+        apply { $0.claudeDefaultModel = model }
+    }
+
+    /// Karar 208: yeni Claude terminallerinin varsayılan effort'u; `nil` = seçilmedi.
+    public func setClaudeDefaultEffort(_ effort: ClaudeEffortLevel?) {
+        apply { $0.claudeDefaultEffort = effort }
+    }
+
     /// Karar 160: Projects panelinde ajanları duruma göre sıralama.
     public func setSidebarAgentsSortedByStatus(_ enabled: Bool) {
         apply { $0.sidebarAgentsSortedByStatus = enabled }

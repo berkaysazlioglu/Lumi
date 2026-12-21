@@ -67,6 +67,11 @@ public protocol TerminalSessionControlling: AnyObject, Sendable {
     /// (boş dize = System default, bkz. `ClaudeConfigDirectoryEnvironment`).
     /// Çalışan terminaller etkilenmez.
     func setClaudeConfigDirectory(_ path: String?)
+    /// Karar 208: sonraki spawn'larda YENİ oturum açan `claude …` komutuna
+    /// eklenen varsayılan `--model` / `--effort`. Komutun kendi bayrağı
+    /// kazanır; resume / `--continue` ve sarmalanmış launch'lar (`source … &&
+    /// claude`) etkilenmez. Çalışan terminaller etkilenmez.
+    func setClaudeLaunchDefaults(_ defaults: ClaudeLaunchDefaults)
     /// Karar 191: terminaldeki claude'u durdurur (shell ön plana dönene kadar
     /// Ctrl+C) ve verilen hesabın ortamıyla yeniden başlatır: `continuesSession`
     /// → aynı konuşma (`--resume <id>`), değilse yeni bir oturum (Lumi'nin

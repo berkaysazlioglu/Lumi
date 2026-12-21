@@ -153,6 +153,13 @@ public final class FakeTerminalService: TerminalServicing {
         claudeConfigDirectoryCalls.append(path)
     }
 
+    /// Karar 208: `setClaudeLaunchDefaults` çağrı geçmişi.
+    public private(set) var claudeLaunchDefaultsCalls: [ClaudeLaunchDefaults] = []
+
+    public func setClaudeLaunchDefaults(_ defaults: ClaudeLaunchDefaults) {
+        claudeLaunchDefaultsCalls.append(defaults)
+    }
+
     /// Karar 191: hesap değiştirme çağrıları; `failClaudeRestarts` açıkken
     /// claude "çıkmadı" sayılır ve terminal eski hesabıyla kalır.
     public var failClaudeRestarts = false

@@ -188,6 +188,7 @@ private final class PreviewTerminalService: TerminalServicing {
     func setLaunchEnvironment(_ environment: [String: String], for provider: AgentProvider) {}
     func setClaudePluginDirectories(_ paths: [String]) {}
     func setClaudeConfigDirectory(_ path: String?) {}
+    func setClaudeLaunchDefaults(_ defaults: ClaudeLaunchDefaults) {}
     func restartClaude(id: TerminalID, claudeConfigDirectory: String?, continuesSession: Bool) async throws {}
     func applyAgentHookEvent(_ event: AgentHookEvent) {}
     func killAll() {}

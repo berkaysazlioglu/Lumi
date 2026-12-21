@@ -180,10 +180,11 @@ final class ShellToolbarCompositionTests: XCTestCase {
     }
 
     /// Üretim grubu: hızlı komutlar → grid ayarı → New <Provider> (karar 55:
-    /// ayraç kaldırıldı; karar 96: hızlı komutlar grubun en soluna geldi).
+    /// ayraç kaldırıldı; karar 96: hızlı komutlar grubun en soluna geldi;
+    /// karar 208: varsayılan model / effort grid ile CTA arasında).
     func testCenterRegionOrder() {
         fixture.openRepo()
-        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal])
+        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal])
     }
 
     /// `.bottom` yuvasının kayıtlı öğesi yok → toggle'ı bar'da görünmez.
@@ -200,13 +201,13 @@ final class ShellToolbarCompositionTests: XCTestCase {
 
     func testProductionItemsAreHiddenOnANonRepoRoute() {
         fixture.openRepo()
-        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal])
+        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal])
 
         fixture.context.navigation.setRoute(.content(ContentRouteID("placeholder")))
         XCTAssertEqual(ids(.center), [], "repo-dışı route'ta üretim grubu bar'dan düşer")
 
         fixture.context.navigation.setRoute(.repo("/r/alpha"))
-        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal], "geri dönüşte geri gelir")
+        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal], "geri dönüşte geri gelir")
     }
 
     // MARK: - Remote route'u (karar 55)
@@ -215,7 +216,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
     /// CTA düşer, yerine route başlığı gelir.
     func testRemoteRouteReplacesTheProductionGroupWithItsOwnItem() {
         fixture.openRepo()
-        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal])
+        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal])
 
         fixture.context.navigation.setRoute(.content(TasksPanelSection.remote.routeID))
         XCTAssertEqual(ids(.center), [ToolbarItemID("route.remote")], "route yalnız kendi öğesini gösterir")
@@ -237,7 +238,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
         XCTAssertEqual(ids(.center), [ToolbarItemID("route.remote")])
 
         fixture.openRepo()
-        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .newTerminal])
+        XCTAssertEqual(ids(.center), [.favoriteFiles, .quickCommands, .arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal])
     }
 
     func testEachSectionRegistersItsContentRoute() {
@@ -262,7 +263,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
 
         XCTAssertEqual(
             ids(.center),
-            [ToolbarItemID("route.allTerminals"), .arrangeTerminals, .gridSettings, .newTerminal]
+            [ToolbarItemID("route.allTerminals"), .arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal]
         )
     }
 
@@ -273,7 +274,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
 
         XCTAssertEqual(
             registries.toolbar.items(in: .center, context: fixture.context, density: .minimal).map(\.id),
-            [.arrangeTerminals, .gridSettings, .newTerminal]
+            [.arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal]
         )
         XCTAssertEqual(
             registries.toolbar.items(in: .trailing, context: fixture.context, density: .minimal).map(\.id),
@@ -303,7 +304,7 @@ final class ShellToolbarCompositionTests: XCTestCase {
 
         XCTAssertEqual(
             ids(.center),
-            [ToolbarItemID("route.customView"), .arrangeTerminals, .gridSettings, .newTerminal]
+            [ToolbarItemID("route.customView"), .arrangeTerminals, .gridSettings, .claudeLaunchDefaults, .newTerminal]
         )
     }
 

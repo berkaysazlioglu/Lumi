@@ -252,6 +252,32 @@ final class FeatureAssemblyConfigTests: XCTestCase {
         XCTAssertNotNil(fonts.last?.fontDescriptor.fontAttributes[.featureSettings], "kapalıyken özellikler kapatılır")
     }
 
+    /// Karar 208: varsayılan model / effort sonraki spawn'lara iner.
+    func testClaudeLaunchDefaultsChangeReachesTerminalService() {
+        let assembly = build(TerminalFeatureAssembly())
+        let change = changed {
+            $0.claudeDefaultModel = .opus
+            $0.claudeDefaultEffort = .high
+        }
+
+        assembly.configDidChange(old: change.old, new: change.new)
+        assembly.configDidChange(old: change.new, new: change.old)
+
+        XCTAssertEqual(
+            registry.fakeTerminal.claudeLaunchDefaultsCalls,
+            [ClaudeLaunchDefaults(model: .opus, effort: .high), .none]
+        )
+    }
+
+    func testUnrelatedChangeLeavesClaudeLaunchDefaultsAlone() {
+        let assembly = build(TerminalFeatureAssembly())
+        let change = changed { $0.claudeModelShortcutsEnabled = false }
+
+        assembly.configDidChange(old: change.old, new: change.new)
+
+        XCTAssertTrue(registry.fakeTerminal.claudeLaunchDefaultsCalls.isEmpty)
+    }
+
     /// Karar 197: kaydırma hızı canlı terminallere uygulanır.
     func testScrollSpeedChangeAppliesToTerminals() {
         let assembly = build(TerminalFeatureAssembly())

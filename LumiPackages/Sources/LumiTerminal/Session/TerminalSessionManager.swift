@@ -42,6 +42,8 @@ public final class TerminalSessionManager: TerminalServicing {
     private var claudePluginDirectories: [String] = []
     /// Karar 190: sonraki spawn'ların Claude hesabı (`nil` = System default).
     private var claudeConfigDirectory: String?
+    /// Karar 208: yeni Claude oturumlarının varsayılan model / effort'u.
+    private var claudeLaunchDefaults = ClaudeLaunchDefaults.none
     /// Terminal alt sisteminin tek uygulama-seviyesi NSEvent monitörü (refactor 4.7):
     /// klavye eşlemesi, kart odağı, tekerlek/hover. Enjekte edilir ki testler gerçek
     /// bir global monitör kurmadan (ya da kurulumu doğrulayarak) koşabilsin.
@@ -121,7 +123,8 @@ public final class TerminalSessionManager: TerminalServicing {
         spawnCounter += 1
         // Karar 23: claude komutuna --session-id enjeksiyonu (veya mevcut
         // flag'ten çıkarım) — ID meta'da taşınır, quit'te resume için persist edilir.
-        let prepared = ClaudeSessionCommand.prepare(command: command)
+        // Karar 208: varsayılan model / effort yalnız yeni oturuma eklenir.
+        let prepared = ClaudeSessionCommand.prepare(command: command, defaults: claudeLaunchDefaults)
         let provider = AgentProvider.detect(launchCommand: prepared.command)
         var effectiveEnvironment = provider.flatMap { launchEnvironments[$0] } ?? [:]
         effectiveEnvironment.merge(environment) { _, override in override }
@@ -224,6 +227,10 @@ public final class TerminalSessionManager: TerminalServicing {
     public func setClaudeConfigDirectory(_ path: String?) {
         Self.logger.log("claude account \(path == nil ? "system default" : "managed", privacy: .public)")
         claudeConfigDirectory = path
+    }
+
+    public func setClaudeLaunchDefaults(_ defaults: ClaudeLaunchDefaults) {
+        claudeLaunchDefaults = defaults
     }
 
     /// Karar 191: kartın hesabı değiştirilebilsin diye — yalnız `claude …` ile

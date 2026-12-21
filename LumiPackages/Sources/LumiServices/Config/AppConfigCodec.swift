@@ -61,6 +61,9 @@ enum AppConfigCodec {
         if let value = JSONValue.bool(dict["claudeModelShortcutsEnabled"]) {
             config.claudeModelShortcutsEnabled = value
         }
+        // Karar 208: tanınmayan değer "seçilmedi" sayılır.
+        config.claudeDefaultModel = (dict["claudeDefaultModel"] as? String).flatMap(ClaudeModelAlias.init(rawValue:))
+        config.claudeDefaultEffort = (dict["claudeDefaultEffort"] as? String).flatMap(ClaudeEffortLevel.init(rawValue:))
         if let value = JSONValue.bool(dict["sidebarAgentsSortedByStatus"]) {
             config.sidebarAgentsSortedByStatus = value
         }
@@ -129,6 +132,9 @@ enum AppConfigCodec {
         // merge'inde eski seçimi diskte bırakırdı (karar 9).
         overlay["activeClaudeAccountId"] = config.claudeAccountSelection.accountID ?? NSNull()
         overlay["activeCodexAccountId"] = config.codexAccountSelection.accountID ?? NSNull()
+        // Karar 208: "seçilmedi" de aynı gerekçeyle `null` yazılır.
+        overlay["claudeDefaultModel"] = config.claudeDefaultModel?.rawValue ?? NSNull()
+        overlay["claudeDefaultEffort"] = config.claudeDefaultEffort?.rawValue ?? NSNull()
         return overlay
     }
 

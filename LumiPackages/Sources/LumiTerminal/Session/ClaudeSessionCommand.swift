@@ -20,9 +20,11 @@ public enum ClaudeSessionCommand {
     /// - ilk token `claude` değilse komut aynen geçer (sessionID nil);
     /// - komutta ID'li oturum flag'i varsa komut değişmez, ID çıkarılır;
     /// - `-c/--continue` varsa komut değişmez, ID bilinemez (nil);
-    /// - aksi halde `--session-id <uuid>` eklenir ve ID döner.
+    /// - aksi halde (yeni oturum) varsayılan model / effort (karar 208 —
+    ///   komutta olmayanlar) ve `--session-id <uuid>` eklenir, ID döner.
     public static func prepare(
         command: String?,
+        defaults: ClaudeLaunchDefaults = .none,
         generateID: () -> String = { UUID().uuidString.lowercased() }
     ) -> (command: String?, sessionID: String?) {
         guard let command else { return (nil, nil) }
@@ -34,7 +36,7 @@ public enum ClaudeSessionCommand {
             return (command, nil)
         }
         let id = generateID()
-        return ("\(command) --session-id \(id)", id)
+        return ("\(command)\(defaults.flagsSuffix(for: command)) --session-id \(id)", id)
     }
 
     /// Karar 140: kimliği spawn'da bilinmeyen terminal, içinde koşan claude'un

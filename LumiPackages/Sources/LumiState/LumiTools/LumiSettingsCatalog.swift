@@ -144,6 +144,17 @@ struct LumiSetting: Sendable {
             $0.indexShortcutStyle = IndexShortcutStyle(rawValue: $1) ?? $0.indexShortcutStyle
         },
         bool("claudeModelShortcutsEnabled", { $0.claudeModelShortcutsEnabled }, { $0.claudeModelShortcutsEnabled = $1 }),
+        // Karar 208: `default` = seçilmedi (Claude Code'un kendi varsayılanı).
+        choice(
+            "claudeDefaultModel",
+            [LumiSetting.unsetChoice] + ClaudeModelAlias.allCases.map(\.rawValue),
+            { $0.claudeDefaultModel?.rawValue ?? LumiSetting.unsetChoice }
+        ) { $0.claudeDefaultModel = ClaudeModelAlias(rawValue: $1) },
+        choice(
+            "claudeDefaultEffort",
+            [LumiSetting.unsetChoice] + ClaudeEffortLevel.allCases.map(\.rawValue),
+            { $0.claudeDefaultEffort?.rawValue ?? LumiSetting.unsetChoice }
+        ) { $0.claudeDefaultEffort = ClaudeEffortLevel(rawValue: $1) },
         bool("sidebarAgentsSortedByStatus", { $0.sidebarAgentsSortedByStatus }, { $0.sidebarAgentsSortedByStatus = $1 }),
         bool("claudeChatViewByDefault", { $0.claudeChatViewByDefault }, { $0.claudeChatViewByDefault = $1 }),
         LumiSetting(key: "uiScale", kind: .numberChoice(LayoutStore.uiScaleSteps.map { Double($0) }), storage: .layout(
@@ -179,6 +190,9 @@ struct LumiSetting: Sendable {
             }
         ))
     }
+
+    /// Seçimsiz bırakılabilen ayarlarda "seçilmedi" değerinin adı (karar 208).
+    static let unsetChoice = "default"
 
     private static func choice(
         _ key: String, _ values: [String],

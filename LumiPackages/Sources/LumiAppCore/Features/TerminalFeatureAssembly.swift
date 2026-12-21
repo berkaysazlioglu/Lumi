@@ -118,6 +118,15 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             isVisible: { $0.activeTerminalScope != nil },
             makeView: { AnyView(ArrangeTerminalsToolbarItem()) }
         ))
+        // Karar 208: yeni Claude terminallerinin varsayılan model / effort'u —
+        // grid ayarı ile birincil CTA arasında, CTA'nın açacağını belirler.
+        registries.toolbar.register(ToolbarItemDescriptor(
+            id: .claudeLaunchDefaults,
+            region: .center,
+            order: ShellToolbarItems.Order.claudeLaunchDefaults,
+            isVisible: { $0.activeTerminalScope != nil },
+            makeView: { AnyView(ClaudeLaunchDefaultsToolbarItem()) }
+        ))
         registries.toolbar.register(ToolbarItemDescriptor(
             id: .newTerminal,
             region: .center,
@@ -133,6 +142,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         applyAppearance(config)
         shared.terminals.applyAutoMinimize(config.autoMinimizeOnSend)
         terminalChat.applyOpensByDefault(config.claudeChatViewByDefault)
+        services.terminal.setClaudeLaunchDefaults(config.claudeLaunchDefaults)
     }
 
     /// Font/cursor callback dansı (eski `ConfigSideEffectCoordinator` +
@@ -165,6 +175,10 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         // Karar 195
         if old.claudeChatViewByDefault != new.claudeChatViewByDefault {
             terminalChat.applyOpensByDefault(new.claudeChatViewByDefault)
+        }
+        // Karar 208
+        if old.claudeLaunchDefaults != new.claudeLaunchDefaults {
+            services.terminal.setClaudeLaunchDefaults(new.claudeLaunchDefaults)
         }
     }
 

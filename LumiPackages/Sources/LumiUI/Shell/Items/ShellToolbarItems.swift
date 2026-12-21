@@ -28,6 +28,9 @@ public enum ShellToolbarItems {
         /// düzeniyle ilgili iki kontrol yan yana durur.
         public static let arrangeTerminals = -5
         public static let gridSettings = 0
+        /// Karar 208: varsayılan model / effort — grid ayarı ile birincil CTA
+        /// arasında; CTA'nın açacağı terminali belirlediği için onun solunda.
+        public static let claudeLaunchDefaults = 5
         public static let newTerminal = 10
         /// Repo-dışı bir route'un kendi başlığı (karar 55) — grubun BAŞINDA.
         /// Karar 103'ten beri All Terminals / Custom View'da başlık Edit +

@@ -73,6 +73,8 @@ public extension ToolbarItemID {
     /// Aktif checkout'un favori dosyaları (karar 107).
     static let favoriteFiles = ToolbarItemID("favoriteFiles")
     static let newTerminal = ToolbarItemID("newTerminal")
+    /// Yeni Claude terminallerinin varsayılan model / effort'u (karar 208).
+    static let claudeLaunchDefaults = ToolbarItemID("claudeLaunchDefaults")
     /// Terminal kartlarını elle sıralama modu (karar 97).
     static let arrangeTerminals = ToolbarItemID("arrangeTerminals")
     static let focusMode = ToolbarItemID("focusMode")
