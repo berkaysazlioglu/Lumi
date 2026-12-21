@@ -1,4 +1,5 @@
 import LumiKit
+import LumiState
 import SwiftUI
 
 /// Kullanıcının çalıştırdığı slash komutu (karar 196): sağda, kullanıcı

@@ -149,6 +149,7 @@ final class TerminalPipeline: @unchecked Sendable {
         // sıfıra dönmez, okuma kalıcı olarak askıya alınırdı.
         let emulatorBytes = kittyImages.rewrite(data)
         let directive = flow.noteProduced(emulatorBytes.count)
+        if !emulatorBytes.isEmpty { watchdog.noteProduced() }
         for file in kittyFiles.feed(data) {
             onKittyImageFile?(file)
         }

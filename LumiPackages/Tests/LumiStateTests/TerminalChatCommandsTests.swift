@@ -191,15 +191,20 @@ final class TerminalChatCommandsTests: XCTestCase {
         XCTAssertEqual(store.session(for: id)?.backgroundTasks, [], "kapanınca şerit boşalır")
     }
 
-    func testRevealOpensEnoughPagesToShowAnEarlyRow() async {
-        let count = TerminalChatStore.pageSize * 2 + 10
+    /// Karar 207: yakındaki satır için pencere o yöne uzar; görünen satır pencereyi oynatmaz.
+    func testRevealWidensTheWindowToShowANearbyEarlyRow() async {
+        let page = TerminalChatWindow.maximumPageEntries
+        let count = page * 2 + 10
         let records = (0..<count).map { record("m\($0)", .user, [.text("mesaj \($0)")]) }
         let (store, id) = await makeChat(events: [.snapshot(records)])
-        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m\(count - TerminalChatStore.pageSize)")
-        store.reveal(entryID: "m150", in: id)
-        XCTAssertEqual(store.session(for: id)?.visibleLimit, TerminalChatStore.pageSize * 2)
-        XCTAssertTrue(store.session(for: id)?.visibleEntries.contains { $0.id == "m150" } == true)
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m\(count - page)")
+
+        store.reveal(entryID: "m40", in: id)
+        XCTAssertTrue(store.session(for: id)?.visibleEntries.contains { $0.id == "m40" } == true)
+        XCTAssertEqual(store.session(for: id)?.window.followsTail, true, "kuyruk yerinde: pencere yalnız yukarı uzadı")
+        let range = store.session(for: id)?.window.range
+
         store.reveal(entryID: "m\(count - 1)", in: id)
-        XCTAssertEqual(store.session(for: id)?.visibleLimit, TerminalChatStore.pageSize * 2, "görünen satır sayfa açmaz")
+        XCTAssertEqual(store.session(for: id)?.window.range, range, "görünen satır pencereyi oynatmaz")
     }
 }

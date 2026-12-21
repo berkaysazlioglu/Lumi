@@ -27,8 +27,8 @@ struct CustomViewRow: View {
         let needsAttention = members.contains { meta in
             TerminalAttention.isNeeded(
                 status: meta.status,
-                isAwaitingDecision: shell.terminals.awaitingDecisionIDs.contains(meta.id),
-                isSelected: shell.terminals.activeTerminalID == meta.id
+                isAwaitingDecision: shell.terminals.isAwaitingDecision(meta.id),
+                isSelected: shell.terminals.isActive(meta.id)
             )
         }
         HoverReader { isHovering in

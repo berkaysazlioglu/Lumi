@@ -25,7 +25,7 @@ struct TerminalChatComposerView: View {
 
     /// Karar 195: alan kendiliğinden yalnız aktif kartta odaklanır — arka
     /// planda açılan / yeniden yazılabilir olan chat klavyeyi çalmaz.
-    private var isActiveCard: Bool { shell.terminals.activeTerminalID == meta.id }
+    private var isActiveCard: Bool { shell.terminals.isActive(meta.id) }
 
     var body: some View {
         let availability = store.composerAvailability(meta.id)

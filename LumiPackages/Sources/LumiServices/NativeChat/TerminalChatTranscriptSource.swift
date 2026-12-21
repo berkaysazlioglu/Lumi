@@ -24,6 +24,20 @@ public struct TerminalChatTranscriptSource: TerminalChatTranscriptSourcing {
         }
     }
 
+    public func updates(
+        sessionID: String, repoPath: String, resumingAt cursor: TerminalChatTranscriptCursor?
+    ) -> AsyncStream<TerminalChatTranscriptUpdate> {
+        let file = TranscriptChatSource.transcriptURL(home: home, sessionID: sessionID, repoPath: repoPath)
+        let start = cursor.map { TranscriptTail.Position(offset: $0.offset, index: $0.lineIndex) }
+        return TranscriptTail.stream(file: file, pollInterval: pollInterval, resumingAt: start) { lines, isSnapshot, position in
+            let records = Self.decode(lines, file: file, sessionID: sessionID, repoPath: repoPath)
+            let cursor = TerminalChatTranscriptCursor(offset: position.offset, lineIndex: position.index)
+            if isSnapshot { return TerminalChatTranscriptUpdate(event: .snapshot(records), cursor: cursor) }
+            // Çözülemeyen satırlar da okunmuştur: kalınan yer yine ilerler.
+            return lines.isEmpty ? nil : TerminalChatTranscriptUpdate(event: .append(records), cursor: cursor)
+        }
+    }
+
     static func decode(_ lines: [TranscriptLine], file: URL, sessionID: String, repoPath: String) -> [TerminalTranscriptRecord] {
         lines.compactMap { line in
             guard let record = (try? JSONSerialization.jsonObject(with: line.data)) as? [String: Any] else { return nil }

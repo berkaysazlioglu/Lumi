@@ -149,6 +149,8 @@ Ek A §A.2-10 Faz 4.2'ye kadar **hiç implemente edilmemişti**; terminaller ark
 1. **Stall tespiti.** `measureFeed { … }` her feed'i sarar; süreyi bütçeye, zaman damgasını (`MonotonicClock` — `DispatchTime` uptime'ı, NTP sıçramalarından etkilenmez) stall tespitine yazar. `HeartbeatScheduling` (üretimde `DispatchHeartbeatScheduler`, io queue'da `DispatchSourceTimer`) `defaultHeartbeatInterval = 2 sn`'de bir `tick()` çağırır: **in-flight byte varken** son başarılı feed'in üzerinden `defaultStallThreshold = 2 sn` geçtiyse terminal donmuş sayılır. `onStallChange` yalnız **değişimde** ateşlenir.
 2. **Adaptif batching.** Feed 4 ms'i aşarsa `AdaptiveBatchBudget.noteOverrun()`, aşmazsa `noteWithinBudget()` (§3.2).
 
+Heartbeat talebe bağlıdır (karar 207): `TerminalPipeline.processOutput` emülatöre gidecek bayt ürettiğinde `noteProduced()` zamanlayıcıyı kurar ve gözetim penceresini o an başlatır; in-flight sıfırken gelen ilk `tick()` zamanlayıcıyı durdurur. Boşta duran terminalin zamanlayıcısı yoktur.
+
 Sinyalin UI'a yolu: `TerminalPipeline.onStallChange` → `TerminalSessionDelegate.session(_:didChangeStalled:)` → `TerminalEvent.stalled(TerminalID, Bool)` → `TerminalListStore.stalledIDs: Set<TerminalID>` → terminal kartındaki rozet. **`TerminalMeta` formatı değişmez** — stall efemer bir UI durumudur, metadata değil, dolayısıyla persist edilmez. Testler saat ve heartbeat'i enjekte ederek deterministik koşar (`FeedWatchdogTests`).
 
 ### 3.5 Durum otoritesi: ajan hook'ları (karar 45)

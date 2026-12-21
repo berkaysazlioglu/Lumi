@@ -8,15 +8,14 @@ import Observation
 /// araç çağrıları soluk tek satırda, görseller küçük resim olarak.
 ///
 /// Transkript yalnız görünüm ekrandayken takip edilir (`follow` görünümün
-/// `.task`'ından koşar ve onunla iptal olur). Mesaj gönderme
+/// `.task`'ından koşar ve onunla iptal olur); takip kesilince okunan satırlar
+/// ve dosyada kalınan yer store'da durur, görünüm geri gelince dosya baştan
+/// okunmaz (karar 207). Çizilen aralık `+Window`'dadır. Mesaj gönderme
 /// `TerminalChatStore+Composer`'dadır, arama `+Search`'te, `/` menüsü ve
 /// model değiştirme `+Commands`'ta (karar 196).
 @MainActor
 @Observable
 public final class TerminalChatStore {
-    /// Bir seferde çizilen satır sayısı; eskiler `Load earlier` ile açılır.
-    public nonisolated static let pageSize = 200
-
     public struct Search: Equatable {
         public var isOpen = false
         public var query = TerminalChatSearchQuery()
@@ -38,10 +37,18 @@ public final class TerminalChatStore {
         }
     }
 
+    /// `entries` içinde çizilen aralık (karar 207 — `TerminalChatWindow`).
+    public struct Window: Equatable {
+        public var range: Range<Int> = 0..<0
+        /// Pencere sohbetin sonunu izliyor: yeni satırlar pencereye katılır.
+        /// Arama / "satıra git" eski bir yere atladığında `false` olur.
+        public var followsTail = true
+
+        public init() {}
+    }
+
     public struct Session: Equatable {
         public var isOpen = false
-        /// Ham transkript kayıtları — satırlar bunlardan türer (araç grubu sonradan büyür).
-        public var records: [TerminalTranscriptRecord] = []
         /// Transkriptten türeyen satırlar (bekleyen mesajlar hariç).
         public var entries: [TerminalChatEntry] = []
         /// Gönderilmiş, transkripte henüz düşmemiş mesajlar.
@@ -50,7 +57,7 @@ public final class TerminalChatStore {
         public var followedSessionID: String?
         /// İlk anlık görüntü geldi mi (gelmeden "boş sohbet" denmez).
         public var isLoaded = false
-        public var visibleLimit = TerminalChatStore.pageSize
+        public var window = Window()
         public var search = Search()
         /// Hâlâ koşan arka plan ajanları / shell'leri (karar 196).
         public var backgroundTasks: [TerminalChatBackgroundTask] = []
@@ -65,9 +72,9 @@ public final class TerminalChatStore {
 
         public init() {}
 
-        /// Çizilen kuyruk — son `visibleLimit` satır.
+        /// Çizilen satırlar — `window.range`.
         public var visibleEntries: ArraySlice<TerminalChatEntry> {
-            entries.suffix(visibleLimit)
+            entries[window.range.clamped(to: 0..<entries.count)]
         }
 
         /// Listenin sonunda soluk çizilen bekleyen balonlar.
@@ -75,7 +82,10 @@ public final class TerminalChatStore {
             TerminalChatPendingEchoes.entries(for: pending)
         }
 
-        public var hiddenCount: Int { max(0, entries.count - visibleLimit) }
+        /// Pencerenin üstünde kalan (daha eski) satırlar.
+        public var hiddenCount: Int { min(window.range.lowerBound, entries.count) }
+        /// Pencerenin altında kalan (daha yeni) satırlar; kuyruk penceresinde 0.
+        public var laterCount: Int { max(0, entries.count - window.range.upperBound) }
 
         public var isCompacting: Bool { compactionBaseline != nil }
 
@@ -108,6 +118,21 @@ public final class TerminalChatStore {
         var session: Session
         init(_ session: Session) { self.session = session }
     }
+
+    /// Takip edilen transkriptin görünümsüz durumu (gözlenmez): artımlı
+    /// kurucu, görülen kayıt kimlikleri ve dosyada kalınan yer.
+    struct Transcript {
+        var sessionID: String
+        var repoPath: String
+        var builder = TerminalChatTimelineBuilder()
+        var knownIDs: Set<String> = []
+        var cursor: TerminalChatTranscriptCursor?
+    }
+
+    @ObservationIgnored var transcripts: [TerminalID: Transcript] = [:]
+    /// Liste dibe sabit mi — görünüm bildirir; pencere kırpması buna bakar.
+    @ObservationIgnored var pinnedToBottom: [TerminalID: Bool] = [:]
+    @ObservationIgnored private var documentCaches: [TerminalID: TerminalChatDocumentCache] = [:]
 
     @ObservationIgnored fileprivate var cells: [TerminalID: SessionCell] = [:]
     /// Hücre eklendi / silindi: henüz oturumu olmayan terminali izleyen
@@ -205,13 +230,15 @@ public final class TerminalChatStore {
             if terminals.activeTerminalID != id { terminals.focus(id) }
             composer(for: id).requestFocus()
         } else {
-            session.records = []
+            transcripts[id] = nil
+            documentCaches[id] = nil
+            pinnedToBottom[id] = nil
             session.entries = []
             session.pending = []
             session.backgroundTasks = []
             session.compactionBaseline = nil
             session.isLoaded = false
-            session.visibleLimit = Self.pageSize
+            session.window = Window()
             session.search.isOpen = false
             session.search.matchIndices = []
             session.search.current = nil
@@ -223,40 +250,48 @@ public final class TerminalChatStore {
     /// Transkripti takip eder; çağıran görev iptal edilene kadar dönmez.
     /// `/clear` sonrası görünüm yeni oturum kimliğiyle yeniden çağırır (karar 94);
     /// önceki oturuma gönderilmiş bekleyen balonlar o zaman düşer.
+    ///
+    /// Aynı oturumun takibi kesilip yeniden başlarsa (görünüm yeniden kuruldu,
+    /// kart ekrana geri geldi) satırlar yerinde durur ve dosya kalınan yerden
+    /// sürdürülür (karar 207) — eskiden her seferinde baştan okunuyordu.
     public func follow(_ id: TerminalID, sessionID: String, repoPath: String) async {
         guard sessions[id] != nil else { return }
+        let resume = resumeCursor(for: id, sessionID: sessionID, repoPath: repoPath)
+        if resume == nil { restartTranscript(id, sessionID: sessionID, repoPath: repoPath) }
+        for await update in source.updates(sessionID: sessionID, repoPath: repoPath, resumingAt: resume) {
+            guard !Task.isCancelled, isOpen(id) else { break }
+            apply(update.event, to: id)
+            transcripts[id]?.cursor = update.cursor
+        }
+    }
+
+    /// Kalınan yer: yalnız aynı transkript yüklenmişse ve kaynak yer bildirdiyse.
+    private func resumeCursor(for id: TerminalID, sessionID: String, repoPath: String) -> TerminalChatTranscriptCursor? {
+        guard let transcript = transcripts[id], transcript.sessionID == sessionID,
+              transcript.repoPath == repoPath, sessions[id]?.isLoaded == true else { return nil }
+        return transcript.cursor
+    }
+
+    private func restartTranscript(_ id: TerminalID, sessionID: String, repoPath: String) {
         if sessions[id]?.followedSessionID != sessionID { sessions[id]?.pending = [] }
+        transcripts[id] = Transcript(sessionID: sessionID, repoPath: repoPath)
         sessions[id]?.followedSessionID = sessionID
-        sessions[id]?.records = []
         sessions[id]?.entries = []
         sessions[id]?.backgroundTasks = []
         sessions[id]?.modelName = nil
         sessions[id]?.skills = []
         sessions[id]?.compactionBaseline = nil
         sessions[id]?.isLoaded = false
-        sessions[id]?.visibleLimit = Self.pageSize
+        sessions[id]?.window = Window()
         refreshMatches(for: id, keepingCurrent: false)
-        for await event in source.stream(sessionID: sessionID, repoPath: repoPath) {
-            guard !Task.isCancelled, isOpen(id) else { break }
-            apply(event, to: id)
-        }
     }
 
-    /// Görünümdeki en eski satırın üstündeki bir sayfa daha açılır.
-    public func loadEarlier(_ id: TerminalID) {
-        guard let session = sessions[id], session.hiddenCount > 0 else { return }
-        sessions[id]?.visibleLimit = session.visibleLimit + Self.pageSize
-    }
-
-    /// Bir satır sayfalanmış (gizli) kısımdaysa onu kapsayacak kadar sayfa açılır
-    /// (arka plan görev çipi o satıra kaydırır — karar 196).
-    public func reveal(entryID: String, in id: TerminalID) {
-        guard let session = sessions[id],
-              let index = session.entries.firstIndex(where: { $0.id == entryID }) else { return }
-        let needed = session.entries.count - index
-        guard needed > session.visibleLimit else { return }
-        let pages = (needed + Self.pageSize - 1) / Self.pageSize
-        sessions[id]?.visibleLimit = pages * Self.pageSize
+    /// Terminalin markdown önbelleği; chat kapanınca bırakılır.
+    public func documents(for id: TerminalID) -> TerminalChatDocumentCache {
+        if let cache = documentCaches[id] { return cache }
+        let cache = TerminalChatDocumentCache()
+        documentCaches[id] = cache
+        return cache
     }
 
     /// Görselin diskteki dosyası (özgün ya da transkriptten önbelleğe yazılan).
@@ -265,23 +300,32 @@ public final class TerminalChatStore {
     }
 
     /// Transkript olayını oturuma işler (`follow` döngüsünün tek adımı).
+    /// Yalnız yeni kayıtlar kurucuya eklenir; önceki kayıtlar yeniden
+    /// işlenmez (karar 207).
     func apply(_ event: TerminalChatTranscriptEvent, to id: TerminalID) {
         guard var session = sessions[id] else { return }
+        var transcript = transcripts[id]
+            ?? Transcript(sessionID: session.followedSessionID ?? "", repoPath: terminals.meta(for: id)?.repoPath ?? "")
         switch event {
         case .snapshot(let records):
-            session.records = records
+            transcript.builder = TerminalChatTimelineBuilder()
+            transcript.knownIDs = Set(records.map(\.id))
+            transcript.builder.add(records)
             session.isLoaded = true
         case .append(let records):
-            let known = Set(session.records.map(\.id))
-            let fresh = records.filter { !known.contains($0.id) }
+            let fresh = records.filter { !transcript.knownIDs.contains($0.id) }
             guard !fresh.isEmpty else { return }
-            session.records.append(contentsOf: fresh)
+            transcript.knownIDs.formUnion(fresh.map(\.id))
+            transcript.builder.add(fresh)
         }
+        transcripts[id] = transcript
         // Terminal doğmadan önce başlatılmış görevleri koşturan süreç artık yok.
-        let snapshot = TerminalChatTimeline.snapshot(
-            from: session.records, liveSince: terminals.meta(for: id)?.createdAt
-        )
+        let snapshot = transcript.builder.snapshot(liveSince: terminals.meta(for: id)?.createdAt)
+        let previous = session.entries
         session.entries = snapshot.entries
+        session.window = Self.window(
+            session.window, from: previous, to: snapshot.entries, isPinnedToBottom: pinnedToBottom[id] ?? true
+        )
         session.backgroundTasks = snapshot.backgroundTasks
         session.modelName = snapshot.modelName
         session.skills = snapshot.skills
@@ -296,7 +340,12 @@ public final class TerminalChatStore {
 
     /// Kapanmış terminallerin kayıtları düşer.
     private func pruneClosedTerminals() {
-        for id in sessions.ids where terminals.meta(for: id) == nil { sessions[id] = nil }
+        for id in sessions.ids where terminals.meta(for: id) == nil {
+            sessions[id] = nil
+            transcripts[id] = nil
+            documentCaches[id] = nil
+            pinnedToBottom[id] = nil
+        }
         composers = composers.filter { terminals.meta(for: $0.key) != nil }
     }
 }

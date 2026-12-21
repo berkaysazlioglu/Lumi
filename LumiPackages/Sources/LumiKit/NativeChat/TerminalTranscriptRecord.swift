@@ -176,3 +176,29 @@ public enum TerminalChatTranscriptEvent: Sendable, Equatable {
     case snapshot([TerminalTranscriptRecord])
     case append([TerminalTranscriptRecord])
 }
+
+/// Transkript dosyasında kalınan yer (karar 207): takip kesilip yeniden
+/// başladığında dosya baştan okunmaz.
+public struct TerminalChatTranscriptCursor: Sendable, Equatable {
+    /// Okunmuş son tam satırın ardındaki bayt.
+    public var offset: UInt64
+    /// O ana kadar görülen boş olmayan satır sayısı (yedek kimlik sırası).
+    public var lineIndex: Int
+
+    public init(offset: UInt64, lineIndex: Int) {
+        self.offset = offset
+        self.lineIndex = lineIndex
+    }
+}
+
+/// Bir transkript olayı ve ondan sonra kalınan yer. `cursor == nil`: kaynak
+/// kaldığı yerden sürdürmeyi desteklemiyor.
+public struct TerminalChatTranscriptUpdate: Sendable, Equatable {
+    public let event: TerminalChatTranscriptEvent
+    public let cursor: TerminalChatTranscriptCursor?
+
+    public init(event: TerminalChatTranscriptEvent, cursor: TerminalChatTranscriptCursor?) {
+        self.event = event
+        self.cursor = cursor
+    }
+}

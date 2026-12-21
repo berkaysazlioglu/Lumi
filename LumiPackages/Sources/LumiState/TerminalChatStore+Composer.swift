@@ -33,7 +33,7 @@ public extension TerminalChatStore {
     func composerAvailability(_ id: TerminalID) -> TerminalChatComposerAvailability {
         TerminalChatComposerAvailability.evaluate(
             meta: terminals.meta(for: id),
-            isAwaitingDecision: terminals.awaitingDecisionIDs.contains(id)
+            isAwaitingDecision: terminals.isAwaitingDecision(id)
         )
     }
 

@@ -15,7 +15,11 @@ final class TerminalHostContainer: NSView {
     weak var provider: (any TerminalViewProviding)?
 
     override func setFrameSize(_ newSize: NSSize) {
+        let isResize = newSize != frame.size
         super.setFrameSize(newSize)
+        // SwiftUI her layout geçişinde aynı boyutu yeniden yazar; iş yalnız
+        // boyut gerçekten değişince yapılır (bağlantıyı `layout()` de onarır).
+        guard isResize else { return }
         reassertAttachment()
         pinTerminalView()
     }

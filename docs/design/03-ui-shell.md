@@ -105,6 +105,8 @@ Hepsi `@Observable @MainActor final class`. **Tek process ⇒ doğrudan gözlem:
 
 **Sahiplik:** `SharedStores` yalnız birden fazla feature'ın ya da AppKit kabuğunun dokunduğu store'ları taşır — `toasts`, `navigation`, `layout`, `dialogs`, `terminals`, `settings`. Kalanlar feature assembly'sinin içindedir: `looseTerminals`/`terminalChat` (terminal), `repos`/`git`/`fileViewer` (repo), `usage`/`usageAutoRefresh` (usage), `sessionSchedule` (zamanlanmış oturum), `onboarding` (workspace boot).
 
+**Terminal başına gözlem (karar 207).** `TerminalListStore.terminals` tek gözlemlenen dizidir; onu okuyan her gözlemci her terminalin her değişiminde uyanır. Görünümler bu yüzden diziyi okumaz: store terminal başına bir `TerminalCell` (meta + `isActive` / `isAwaitingDecision` / `isStalled` / `needsAttention`) ve yapısal bir iz (`slots`) tutar. Seçiciler (`terminals(in:)`, `visibleTerminals(in:)`, `meta(for:)`, `isStalled`, `isActive`, `isAwaitingDecision`) yalnız yapıyı ve döndürdükleri terminallerin hücrelerini gözlemler; `ids(in:)` / `visibleIDs(in:)` yalnız yapıyı. Terminal yüzeyi (`TerminalsRouteView` → `TerminalGridView`) kimliklerle kurulur ve her kart kendi hücresini okur. Yeni bir görünüm terminal listesine ihtiyaç duyduğunda seçicileri kullanır; `terminals`'ı doğrudan okumak yalnız görünüm dışı kodda (kalıcılık, araçlar, köprüler) yerindedir.
+
 **`StoreLifecycle` sözleşmesi** (Faz 3.4) servis stream'i tüketen store'ların tek kalıbıdır — `TerminalListStore`, `SettingsStore`, `RepoStore`, `SessionScheduleStore`, `UsageAutoRefreshStore`:
 
 - `start()` **idempotent**'tir: ikinci çağrı ikinci tüketici kurmaz.

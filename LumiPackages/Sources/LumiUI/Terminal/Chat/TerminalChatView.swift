@@ -27,8 +27,10 @@ struct TerminalChatView: View {
     let store: TerminalChatStore
 
     @Shell private var shell
-    @State private var documents = TerminalChatDocumentCache()
     @State private var scrollToBottomRequest = 0
+    /// Kart gerçekten ekranda mı (karar 207): örtülü pencerede ya da kaydırma
+    /// alanının dışındaki kartta transkript yoklanmaz.
+    @State private var isOnscreen = true
     /// Arka plan görev çipinden seçilen satır (liste ona kayar).
     @State private var revealRequest: TerminalChatRevealRequest?
 
@@ -37,9 +39,11 @@ struct TerminalChatView: View {
     }
 
     /// Takip edilen transkript; `/clear` yeni kimlik getirince görev yenilenir.
+    /// Kart ekrandan çıkınca görev durur, dönünce kalınan yerden sürer.
     private struct FollowKey: Hashable {
         let sessionID: String?
         let repoPath: String
+        let isOnscreen: Bool
     }
 
     var body: some View {
@@ -57,7 +61,10 @@ struct TerminalChatView: View {
                 meta: meta,
                 store: store,
                 composer: store.composer(for: meta.id),
-                onSend: { scrollToBottomRequest += 1 }
+                onSend: {
+                    store.showLatest(meta.id)
+                    scrollToBottomRequest += 1
+                }
             )
             .frame(maxWidth: Theme.Chat.columnWidth)
             .padding(.horizontal, Theme.Spacing.xl)
@@ -76,8 +83,9 @@ struct TerminalChatView: View {
         .simultaneousGesture(TapGesture().onEnded(selectCard))
         .onDrop(of: [.fileURL], isTargeted: nil, perform: dropImages)
         .onAppear(perform: reclaimKeyboardIfActive)
-        .task(id: FollowKey(sessionID: meta.claudeSessionID, repoPath: meta.repoPath)) {
-            guard let sessionID = meta.claudeSessionID else { return }
+        .onOnscreenChange { isOnscreen = $0 }
+        .task(id: FollowKey(sessionID: meta.claudeSessionID, repoPath: meta.repoPath, isOnscreen: isOnscreen)) {
+            guard isOnscreen, let sessionID = meta.claudeSessionID else { return }
             await store.follow(meta.id, sessionID: sessionID, repoPath: meta.repoPath)
         }
     }
@@ -95,7 +103,7 @@ struct TerminalChatView: View {
                 meta: meta,
                 session: session,
                 store: store,
-                documents: documents,
+                documents: store.documents(for: meta.id),
                 scrollToBottomRequest: scrollToBottomRequest,
                 revealRequest: revealRequest
             )

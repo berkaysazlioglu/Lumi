@@ -69,14 +69,15 @@ extension AgentRow {
         static func sorted(_ metas: [TerminalMeta], terminals: TerminalListStore, byStatus: Bool) -> [Model] {
             let models = metas
                 .map { meta in
-                    let isAwaitingDecision = terminals.awaitingDecisionIDs.contains(meta.id)
+                    // Hücreden: başka terminalin seçimi / kararı bu satırı uyandırmaz (karar 207).
+                    let isAwaitingDecision = terminals.isAwaitingDecision(meta.id)
                     return Model(
                         meta: meta,
                         state: AgentActivityState(status: meta.status, isAwaitingDecision: isAwaitingDecision),
                         needsAttention: TerminalAttention.isNeeded(
                             status: meta.status,
                             isAwaitingDecision: isAwaitingDecision,
-                            isSelected: terminals.activeTerminalID == meta.id
+                            isSelected: terminals.isActive(meta.id)
                         )
                     )
                 }

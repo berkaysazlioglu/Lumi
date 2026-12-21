@@ -364,7 +364,10 @@ final class TerminalPipelineTests: XCTestCase {
             coalescerScheduler: TestScheduler(),
             watchdogHeartbeat: heartbeat
         )
-        XCTAssertTrue(heartbeat.isRunning, "watchdog init'te başlamalı")
+        // Karar 207: heartbeat yalnız teslim bekleyen bayt varken kuruludur.
+        XCTAssertFalse(heartbeat.isRunning, "boşta heartbeat kurulmaz")
+        _ = pipeline.processOutput(Data(repeating: 0x61, count: 64))
+        XCTAssertTrue(heartbeat.isRunning, "üretim gözetimi başlatır")
 
         pipeline.prepareForExit()
 

@@ -15,15 +15,36 @@ public final class TerminalListStore: StoreLifecycle {
     /// Teşhis izi (karar 83).
     private static let logger = LumiLog.logger("terminals")
 
-    public private(set) var terminals: [TerminalMeta] = []
-    public private(set) var activeTerminalID: TerminalID?
+    /// Tam liste. Bu özelliği OKUYAN her gözlemci, herhangi bir terminalin
+    /// herhangi bir alanı değiştiğinde uyanır — görünümler onun yerine
+    /// seçicileri (`terminals(in:)`, `meta(for:)`, `visibleIDs(in:)`…) okur:
+    /// onlar yalnız yapıyı (`slots`) ve döndürdükleri terminallerin hücrelerini
+    /// gözlemler (karar 207 — `TerminalListStore+Cells`).
+    public private(set) var terminals: [TerminalMeta] = [] {
+        didSet { syncCells() }
+    }
+    public private(set) var activeTerminalID: TerminalID? {
+        didSet { syncActiveCell(previous: oldValue) }
+    }
     public private(set) var minimizedIDs: Set<TerminalID> = []
     /// "Karar bekliyor" (izin promptu) sinyali — ephemeral, persist edilmez
     /// (status'ten ayrı sinyal).
-    public private(set) var awaitingDecisionIDs: Set<TerminalID> = []
+    public private(set) var awaitingDecisionIDs: Set<TerminalID> = [] {
+        didSet { syncFlagCells(changed: oldValue.symmetricDifference(awaitingDecisionIDs)) }
+    }
     /// Feed akışı donmuş terminaller (design/00 Ek A §A.2-10) — ephemeral,
     /// persist EDİLMEZ: `TerminalMeta` formatı değişmez (karar 9).
-    public private(set) var stalledIDs: Set<TerminalID> = []
+    public private(set) var stalledIDs: Set<TerminalID> = [] {
+        didSet { syncFlagCells(changed: oldValue.symmetricDifference(stalledIDs)) }
+    }
+    /// Listenin yapısal izi: sıra + kapsamı belirleyen alanlar. Durum / başlık /
+    /// etkinlik değişimi bunu değiştirmez; yalnız `syncCells` yazar.
+    public internal(set) var slots: [TerminalSlot] = []
+    /// Terminal başına gözlemlenebilir hücreler (gözlenmeyen sözlük).
+    @ObservationIgnored var cells: [TerminalID: TerminalCell] = [:]
+    /// `terminals`'ın gözlem kaydı düşmeyen okuması: seçiciler bağımlılığı
+    /// `slots` ve hücreler üzerinden kurar.
+    var untrackedTerminals: [TerminalMeta] { _terminals }
     /// Karar 103: All Terminals görünümünün kendi kart sırası. Tam liste
     /// (`terminals`) repo görünümlerinin sırasıdır ve bundan etkilenmez.
     public private(set) var allArrangement = TerminalArrangement()
@@ -91,33 +112,32 @@ public final class TerminalListStore: StoreLifecycle {
     // MARK: - Selector'lar
 
     public func terminals(in repoPath: String) -> [TerminalMeta] {
-        terminals.filter { $0.repoPath == repoPath }
+        observed(untrackedTerminals.filter { $0.repoPath == repoPath })
     }
 
     public func visibleTerminals(in repoPath: String) -> [TerminalMeta] {
-        terminals.filter { $0.repoPath == repoPath && !minimizedIDs.contains($0.id) }
+        observed(untrackedTerminals.filter { $0.repoPath == repoPath && !minimizedIDs.contains($0.id) })
     }
 
     public func minimizedTerminals(in repoPath: String) -> [TerminalMeta] {
-        terminals.filter { $0.repoPath == repoPath && minimizedIDs.contains($0.id) }
+        observed(untrackedTerminals.filter { $0.repoPath == repoPath && minimizedIDs.contains($0.id) })
     }
 
     /// Karar 103: kapsamın terminalleri GÖRÜNTÜLENDİKLERİ sırayla — repo'da tam
     /// listenin sırası, All Terminals'ta `allArrangement`.
     public func terminals(in scope: TerminalScope) -> [TerminalMeta] {
-        switch scope {
-        case .repo(let repoPath): terminals(in: repoPath)
-        case .all: allArrangement.ordered(terminals)
-        case .custom(let id): customViews.members(of: id, among: terminals)
-        }
+        observed(orderedUntracked(in: scope))
     }
 
     /// Terminal kapsamın içinde mi. `.custom` üyeliği terminal kimliğine
     /// bağlıdır (karar 135) — saf `TerminalScope.contains` onu yanıtlamaz.
     public func contains(_ meta: TerminalMeta, in scope: TerminalScope) -> Bool {
         switch scope {
-        case .repo, .all: scope.contains(meta)
-        case .custom(let id): customViews.members(of: id, among: terminals).contains { $0.id == meta.id }
+        case .repo, .all:
+            return scope.contains(meta)
+        case .custom(let id):
+            _ = slots
+            return customViews.members(of: id, among: untrackedTerminals).contains { $0.id == meta.id }
         }
     }
 
@@ -188,15 +208,15 @@ public final class TerminalListStore: StoreLifecycle {
     /// Terminal donmuş mu (feed watchdog sinyali). Kart header'ındaki rozet
     /// bunu okur — siyah/boş kart yerine görünür durum.
     public func isStalled(_ id: TerminalID) -> Bool {
-        stalledIDs.contains(id)
+        cell(for: id)?.isStalled ?? false
     }
 
     public var totalCount: Int {
-        terminals.count
+        slots.count
     }
 
     public func meta(for id: TerminalID) -> TerminalMeta? {
-        terminals.first { $0.id == id }
+        cell(for: id)?.meta
     }
 
     // MARK: - Intent'ler

@@ -335,7 +335,7 @@ final class RepoFeatureAssembly: FeatureAssembly, ShellContributing {
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.workspaceSync.requestSync() }
+            MainActor.assumeIsolated { self?.workspaceSync.applicationDidBecomeActive() }
         }
         observeTerminalPaths()
         workspaceSync.start()

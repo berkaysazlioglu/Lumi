@@ -205,7 +205,7 @@ public final class ResourceUsageStore: StoreLifecycle {
     /// ile çelişmez; yeni terminal bir sonraki örnekte eklenir.
     public var terminalMemoryBytes: UInt64 { liveTerminalTotal.residentBytes }
     public var terminalCPUPercent: Double { liveTerminalTotal.cpuPercent }
-    public var sessionCount: Int { terminals.terminals.count }
+    public var sessionCount: Int { terminals.totalCount }
 
     private var liveTerminalTotal: ResourceMetrics {
         guard let snapshot else { return .zero }

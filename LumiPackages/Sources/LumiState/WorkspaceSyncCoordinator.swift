@@ -18,15 +18,28 @@ public final class WorkspaceSyncCoordinator {
     private var isPending = false
     private var changeListener: Task<Void, Never>?
     private var runner: Task<Void, Never>?
+    private let now: @MainActor () -> TimeInterval
+    /// Son turun bittiği an (`now` saatinde); hiç koşmadıysa `nil`.
+    private var lastSyncFinishedAt: TimeInterval?
+    /// `terminalsChanged`'in son gördüğü checkout yolları.
+    private var lastTerminalPaths: Set<String>?
+
+    /// Uygulama öne geldiğinde, son turdan bu kadar süre geçmediyse yeni tur
+    /// koşmaz (karar 207). Öne gelme yalnız bir emniyet ağıdır — worktree
+    /// ekleme / silmeyi dizin izleyicisi zaten haber verir; sık ⌘-Tab her
+    /// seferinde proje başına bir `git worktree list` doğuruyordu.
+    public nonisolated static let activationMinimumInterval: TimeInterval = 30
 
     public init(
         discovery: any WorktreeDiscovering,
         workspaces: ProjectWorkspaceStore,
+        now: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         liveCheckoutPaths: @escaping @MainActor () -> Set<String>
     ) {
         self.discovery = discovery
         self.workspaces = workspaces
         self.liveCheckoutPaths = liveCheckoutPaths
+        self.now = now
     }
 
     /// İzleyici sinyallerini dinlemeye başlar ve ilk turu ister.
@@ -62,14 +75,28 @@ public final class WorkspaceSyncCoordinator {
             repeat {
                 self.isPending = false
                 await self.sync()
+                self.lastSyncFinishedAt = self.now()
             } while self.isPending && !Task.isCancelled
             self.isRunning = false
         }
     }
 
+    /// Uygulama öne geldi: son tur yeniyse atlanır (`activationMinimumInterval`).
+    public func applicationDidBecomeActive() {
+        if let last = lastSyncFinishedAt, now() - last < Self.activationMinimumInterval, !isRunning {
+            return
+        }
+        requestSync()
+    }
+
     /// Terminal listesi değişti: yalnız canlı terminal yüzünden tutulan
     /// (`Missing`) kayıt varken anlamlıdır — son terminal kapanınca düşer.
+    /// Terminallerin durduğu YOLLAR aynıysa (durum / başlık değişimi) tur
+    /// istenmez.
     public func terminalsChanged() {
+        let paths = liveCheckoutPaths()
+        guard paths != lastTerminalPaths else { return }
+        lastTerminalPaths = paths
         guard !workspaces.missingWorkspacePaths.isEmpty else { return }
         requestSync()
     }

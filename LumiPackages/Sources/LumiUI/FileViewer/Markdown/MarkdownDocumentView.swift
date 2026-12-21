@@ -260,8 +260,8 @@ private struct MarkdownCodeBlockView: View {
     var body: some View {
         ScrollView(.horizontal) {
             Group {
-                if let highlighted, highlighted.code == code {
-                    Text(highlighted.text)
+                if let text = highlightedText {
+                    Text(text)
                 } else {
                     Text(code)
                         .font(Theme.Typography.mono(size.stepped(-1)))
@@ -296,17 +296,74 @@ private struct MarkdownCodeBlockView: View {
                 .allowsHitTesting(false)
         )
         .task(id: code) {
-            guard let fileName = MarkdownCodeLanguage.fileName(for: language) else { return }
-            let result = await highlighter.highlight(
-                code: code,
-                fileName: fileName,
-                fontSize: size.stepped(-1).scaledPoints
-            )
+            guard let key = cacheKey, MarkdownHighlightCache.shared.text(for: key) == nil else { return }
+            let result = await highlighter.highlight(code: code, fileName: key.fileName, fontSize: key.fontSize)
             // Vurgulayıcı boş dönerse (dil tanınmadı) düz metin kalır.
             guard result.length > 0 else { return }
             guard let text = try? AttributedString(result, including: \.appKit) else { return }
+            MarkdownHighlightCache.shared.store(text, for: key)
             highlighted = (code, text)
         }
+    }
+
+    private var cacheKey: MarkdownHighlightCache.Key? {
+        MarkdownCodeLanguage.fileName(for: language).map {
+            MarkdownHighlightCache.Key(code: code, fileName: $0, fontSize: size.stepped(-1).scaledPoints)
+        }
+    }
+
+    /// Bu görünümün ürettiği vurgu ya da daha önce üretilmiş olanı (karar 207):
+    /// satır yeniden kurulduğunda (liste penceresi değişti, görünüm yeniden
+    /// doğdu) aynı kod yeniden vurgulanmaz ve bir an düz metin çizilmez.
+    private var highlightedText: AttributedString? {
+        if let highlighted, highlighted.code == code { return highlighted.text }
+        return cacheKey.flatMap(MarkdownHighlightCache.shared.text(for:))
+    }
+}
+
+/// Vurgulanmış kod bloklarının süreç ömürlü önbelleği: anahtar kodun kendisi,
+/// dili ve punto.
+@MainActor
+final class MarkdownHighlightCache {
+    static let shared = MarkdownHighlightCache()
+
+    struct Key: Hashable {
+        let code: String
+        let fileName: String
+        let fontSize: CGFloat
+    }
+
+    private final class Entry {
+        let text: AttributedString
+        init(_ text: AttributedString) { self.text = text }
+    }
+
+    private final class KeyBox: NSObject {
+        let key: Key
+        init(_ key: Key) { self.key = key }
+        override var hash: Int { key.hashValue }
+        override func isEqual(_ object: Any?) -> Bool { (object as? KeyBox)?.key == key }
+    }
+
+    /// Önbellekte tutulan toplam kod uzunluğunun üst sınırı (UTF-8 bayt).
+    static let costLimit = 4 * 1024 * 1024
+
+    private let cache: NSCache<KeyBox, Entry> = {
+        let cache = NSCache<KeyBox, Entry>()
+        cache.totalCostLimit = MarkdownHighlightCache.costLimit
+        return cache
+    }()
+
+    func text(for key: Key) -> AttributedString? {
+        cache.object(forKey: KeyBox(key))?.text
+    }
+
+    func store(_ text: AttributedString, for key: Key) {
+        cache.setObject(Entry(text), forKey: KeyBox(key), cost: key.code.utf8.count)
+    }
+
+    func removeAll() {
+        cache.removeAllObjects()
     }
 }
 

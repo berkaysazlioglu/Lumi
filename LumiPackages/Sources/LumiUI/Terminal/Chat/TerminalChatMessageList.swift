@@ -6,6 +6,12 @@ import SwiftUI
 /// üstte `Load earlier messages`, sonda bekleyen balonlar ve terminal
 /// çalışırken `Working…`. Alttayken yeni içerikle birlikte kayar (dibe sabit —
 /// `ChatScrollPin`), yukarıdayken `Jump to bottom` çıkar.
+///
+/// Liste TEMBEL DEĞİLDİR (karar 207): çizilen aralığın (`Session.window`)
+/// bütün satırları kurulur, dolayısıyla belge yüksekliği kesindir. `LazyVStack`
+/// çizilmemiş satırları tahmin ediyor, tahmin gerçeğin birkaç katına çıktığında
+/// liste hayali belgenin dibine oturup boş görünüyordu (kaydırınca düzeliyordu).
+/// Maliyeti pencerenin ağırlık sınırı (`TerminalChatWindow`) tutar.
 struct TerminalChatMessageList: View {
     let meta: TerminalMeta
     let session: TerminalChatStore.Session
@@ -33,13 +39,16 @@ struct TerminalChatMessageList: View {
                         .background {
                             ChatScrollPin(
                                 pinRequest: scrollToBottomRequest &+ jumpRequest,
-                                onPinnedChange: { isAtBottom = $0 }
+                                onPinnedChange: { pinned in
+                                    isAtBottom = pinned
+                                    store.setPinnedToBottom(pinned, for: meta.id)
+                                }
                             )
                         }
                 }
                 .defaultScrollAnchor(.bottom)
                 .overlay(alignment: .bottom) {
-                    if !isAtBottom { jumpToBottomButton }
+                    if !isAtBottom || session.laterCount > 0 { jumpToBottomButton }
                 }
                 .onChange(of: revealRequest) { _, request in
                     guard let request else { return }
@@ -57,18 +66,23 @@ struct TerminalChatMessageList: View {
     }
 
     private func rows(column: CGFloat, proxy: ScrollViewProxy) -> some View {
-        LazyVStack(alignment: .leading, spacing: Theme.Chat.messageSpacing) {
+        VStack(alignment: .leading, spacing: Theme.Chat.messageSpacing) {
             if session.hiddenCount > 0 {
                 loadEarlierButton(proxy: proxy)
             }
             ForEach(session.visibleEntries) { entry in
                 row(entry, column: column).id(entry.id)
             }
-            ForEach(session.pendingEntries) { entry in
-                row(entry, column: column).id(entry.id)
-            }
-            if meta.status == .working || session.isCompacting {
-                workingRow
+            if session.laterCount > 0 {
+                // Pencere eski bir yere atlamış: sohbetin devamı aşağıda.
+                loadLaterButton
+            } else {
+                ForEach(session.pendingEntries) { entry in
+                    row(entry, column: column).id(entry.id)
+                }
+                if meta.status == .working || session.isCompacting {
+                    workingRow
+                }
             }
         }
     }
@@ -99,15 +113,26 @@ struct TerminalChatMessageList: View {
     }
 
     private func loadEarlierButton(proxy: ScrollViewProxy) -> some View {
-        Button {
+        pageButton("Load earlier messages (\(session.hiddenCount))") {
             // Sayfa üstte açılırken okunan yer kaymasın: eski ilk satır tutulur.
             let anchor = session.visibleEntries.first?.id
             store.loadEarlier(meta.id)
             if let anchor {
                 DispatchQueue.main.async { proxy.scrollTo(anchor, anchor: .top) }
             }
-        } label: {
-            Text("Load earlier messages (\(session.hiddenCount))")
+        }
+    }
+
+    /// Sayfa altta açılır; okunan yer zaten yerinde kalır.
+    private var loadLaterButton: some View {
+        pageButton("Load newer messages (\(session.laterCount))") {
+            store.loadLater(meta.id)
+        }
+    }
+
+    private func pageButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
                 .font(Theme.Chat.meta.weight(.medium))
                 .padding(.horizontal, Theme.Spacing.lg)
                 .padding(.vertical, Theme.Spacing.xs)
@@ -124,6 +149,8 @@ struct TerminalChatMessageList: View {
 
     private var jumpToBottomButton: some View {
         Button {
+            // Pencere eski bir yerdeyse önce sohbetin sonuna döner.
+            store.showLatest(meta.id)
             jumpRequest &+= 1
         } label: {
             Label("Jump to bottom", systemImage: "arrow.down")

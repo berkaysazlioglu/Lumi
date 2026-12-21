@@ -4,15 +4,14 @@ import SwiftUI
 
 /// Aktif repo'nun görünür terminal kartlarını GridLayoutMath frame'leriyle dizer.
 /// `fit` viewport'a sığar (scroll yok); `scroll` min boyutu koruyup dikey scroll'lanır.
+///
+/// Grid yalnız kimlikleri ve sırayı bilir (karar 207): her kart kendi
+/// terminalinin durumunu, seçimini ve dikkatini kendi hücresinden okur
+/// (`TerminalGridCard`) — bir terminalin değişimi öteki kartları ve grid'in
+/// kendisini yeniden hesaplatmaz.
 struct TerminalGridView: View {
-    let terminals: [TerminalMeta]
+    let terminalIDs: [TerminalID]
     let layout: LumiKit.GridLayout
-    let activeTerminalID: TerminalID?
-    /// Feed watchdog'ın donmuş işaretlediği terminaller (design/00 Ek A §A.2-10).
-    /// Varsayılan boş: host bağlanana dek rozet çıkmaz.
-    var stalledIDs: Set<TerminalID> = []
-    /// Karar bekleyen terminaller (karar 77 vurgusunun ikinci kaynağı).
-    var awaitingDecisionIDs: Set<TerminalID> = []
     let viewProvider: any TerminalViewProviding
     let onFocus: (TerminalID) -> Void
     let onMinimize: (TerminalID) -> Void
@@ -60,7 +59,7 @@ struct TerminalGridView: View {
             let frames = GridLayoutMath.frames(
                 layout: layout,
                 container: geometry.size,
-                visibleCount: terminals.count
+                visibleCount: terminalIDs.count
             )
             if layout.heightMode == .fit {
                 placedCards(frames: frames)
@@ -79,28 +78,19 @@ struct TerminalGridView: View {
 
     private func placedCards(frames: [CGRect]) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(Array(terminals.enumerated()), id: \.element.id) { index, meta in
+            ForEach(Array(terminalIDs.enumerated()), id: \.element) { index, id in
                 if index < frames.count {
                     let frame = frames[index]
-                    let isAwaitingDecision = awaitingDecisionIDs.contains(meta.id)
-                    let isDragged = drag?.id == meta.id
-                    TerminalCardView(
-                        meta: meta,
-                        isActive: activeTerminalID == meta.id,
-                        isStalled: stalledIDs.contains(meta.id),
-                        isAwaitingDecision: isAwaitingDecision,
-                        needsAttention: TerminalAttention.isNeeded(
-                            status: meta.status,
-                            isAwaitingDecision: isAwaitingDecision,
-                            isSelected: activeTerminalID == meta.id
-                        ),
+                    let isDragged = drag?.id == id
+                    TerminalGridCard(
+                        id: id,
                         viewProvider: viewProvider,
-                        onFocus: { onFocus(meta.id) },
-                        onMinimize: { onMinimize(meta.id) },
-                        onMaximize: { onMaximize(meta.id) },
-                        onClose: { onClose(meta.id) },
+                        onFocus: { onFocus(id) },
+                        onMinimize: { onMinimize(id) },
+                        onMaximize: { onMaximize(id) },
+                        onClose: { onClose(id) },
                         arrangement: isArranging
-                            ? .init(position: index + 1, isDropTarget: dropTargetID(frames: frames) == meta.id)
+                            ? .init(position: index + 1, isDropTarget: dropTargetID(frames: frames) == id)
                             : nil
                     )
                     .frame(width: frame.width, height: frame.height)
@@ -108,14 +98,14 @@ struct TerminalGridView: View {
                     .offset(x: frame.minX, y: frame.minY)
                     .offset(isDragged ? drag?.translation ?? .zero : .zero)
                     .zIndex(isDragged ? 1 : 0)
-                    .gesture(arrangeGesture(for: meta.id, frames: frames), including: isArranging ? .all : .subviews)
+                    .gesture(arrangeGesture(for: id, frames: frames), including: isArranging ? .all : .subviews)
                 }
             }
         }
         .coordinateSpace(name: Self.coordinateSpace)
         // Yalnız Edit modunda: spawn/close/minimize'da animasyonlu frame, kare
         // başına terminal resize'ı (SIGWINCH) ve TUI titremesi demekti.
-        .animation(isArranging ? Theme.Motion.standardEase : nil, value: terminals.map(\.id))
+        .animation(isArranging ? Theme.Motion.standardEase : nil, value: terminalIDs)
     }
 
     // MARK: - Edit modu (karar 97)
@@ -141,7 +131,7 @@ struct TerminalGridView: View {
     /// Noktadaki (sürüklenenden farklı) kart.
     private func targetID(at location: CGPoint, dragged: TerminalID, frames: [CGRect]) -> TerminalID? {
         ArrangeDrag.targetIndex(at: location, frames: frames)
-            .flatMap { terminals.indices.contains($0) ? terminals[$0].id : nil }
+            .flatMap { terminalIDs.indices.contains($0) ? terminalIDs[$0] : nil }
             .flatMap { $0 == dragged ? nil : $0 }
     }
 }
@@ -159,6 +149,38 @@ struct ArrangeDrag: Equatable {
     /// Noktayı içeren kartın indeksi; boşluğa bırakılırsa nil (takas yok).
     static func targetIndex(at location: CGPoint, frames: [CGRect]) -> Int? {
         frames.firstIndex { $0.contains(location) }
+    }
+}
+
+/// Grid'deki tek kartın durumu: terminalinin hücresini okur ve kartı kurar
+/// (karar 207). Terminal ölmüşse (yapı güncellenmeden bir an önce) boş çizilir.
+private struct TerminalGridCard: View {
+    let id: TerminalID
+    let viewProvider: any TerminalViewProviding
+    let onFocus: () -> Void
+    let onMinimize: () -> Void
+    let onMaximize: () -> Void
+    let onClose: () -> Void
+    let arrangement: TerminalCardView.Arrangement?
+
+    @Shell private var shell
+
+    var body: some View {
+        if let cell = shell.terminals.cell(for: id) {
+            TerminalCardView(
+                meta: cell.meta,
+                isActive: cell.isActive,
+                isStalled: cell.isStalled,
+                isAwaitingDecision: cell.isAwaitingDecision,
+                needsAttention: cell.needsAttention,
+                viewProvider: viewProvider,
+                onFocus: onFocus,
+                onMinimize: onMinimize,
+                onMaximize: onMaximize,
+                onClose: onClose,
+                arrangement: arrangement
+            )
+        }
     }
 }
 

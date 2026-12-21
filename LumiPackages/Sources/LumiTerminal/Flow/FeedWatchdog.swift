@@ -11,7 +11,13 @@ import Foundation
 /// 2. **Adaptif batching:** feed 4 ms bütçeyi aşarsa `AdaptiveBatchBudget`
 ///    üzerinden coalescer eşiği yarıya iner, normale dönünce kademeli açılır.
 ///
-/// MainActor'dan (`measureFeed`) ve io queue'dan (heartbeat) dokunulur — lock korumalı.
+/// Heartbeat yalnız teslim bekleyen bayt varken atar (karar 207): üretim
+/// (`noteProduced`) zamanlayıcıyı kurar, in-flight sıfırken gelen ilk tik onu
+/// durdurur. Boşta duran terminal — 25–30 terminalin çoğu — hiç uyanmaz;
+/// eskiden her terminal 2 sn'de bir tik atıyordu.
+///
+/// MainActor'dan (`measureFeed`) ve io queue'dan (heartbeat, `noteProduced`)
+/// dokunulur — lock korumalı.
 final class FeedWatchdog: @unchecked Sendable {
     static let defaultStallThreshold: TimeInterval = 2
     static let defaultHeartbeatInterval: TimeInterval = 2
@@ -32,6 +38,9 @@ final class FeedWatchdog: @unchecked Sendable {
     private let lock = NSLock()
     private var lastFeedAt: TimeInterval
     private var stalled = false
+    private var isStarted = false
+    /// Heartbeat kurulu mu.
+    private var isArmed = false
 
     init(
         clock: any MonotonicClock = SystemMonotonicClock(),
@@ -59,14 +68,40 @@ final class FeedWatchdog: @unchecked Sendable {
     func start() {
         lock.lock()
         lastFeedAt = clock.now
+        isStarted = true
+        lock.unlock()
+    }
+
+    func stop() {
+        lock.lock()
+        isStarted = false
+        isArmed = false
+        lock.unlock()
+        heartbeat.stop()
+    }
+
+    /// Emülatöre teslim edilecek bayt üretildi (io queue). Gözetim penceresi
+    /// burada açılır: uzun süre boşta kalmış terminalde eski feed zamanı,
+    /// teslim daha yoldayken "donma" sayılmaz.
+    func noteProduced() {
+        lock.lock()
+        guard isStarted, !isArmed else {
+            lock.unlock()
+            return
+        }
+        isArmed = true
+        lastFeedAt = clock.now
         lock.unlock()
         heartbeat.start(interval: heartbeatInterval) { [weak self] in
             self?.tick()
         }
     }
 
-    func stop() {
-        heartbeat.stop()
+    /// Heartbeat şu an kurulu mu (test ve teşhis).
+    var isWatching: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isArmed
     }
 
     /// Feed'i ölçer: süreyi bütçeye, zaman damgasını stall tespitine yazar.
@@ -102,7 +137,15 @@ final class FeedWatchdog: @unchecked Sendable {
         let wasStalled = stalled
         let isStalling = pending > 0 && elapsed > stallThreshold
         stalled = isStalling
+        // Bekleyen bayt kalmadı: izlenecek bir şey yok, zamanlayıcı durur.
+        let disarm = pending == 0 && isArmed
+        if disarm { isArmed = false }
         lock.unlock()
+        if disarm {
+            heartbeat.stop()
+            // Durdurma ile üretim yarıştıysa (farklı kuyruk) gözetim açık kalsın.
+            if inFlight() > 0 { noteProduced() }
+        }
         guard isStalling != wasStalled else { return }
         onStallChange?(isStalling)
     }

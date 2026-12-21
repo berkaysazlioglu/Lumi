@@ -218,20 +218,217 @@ final class TerminalChatStoreTests: XCTestCase {
         let store = await followedStore([.snapshot([text("u1", .user, "selam")])])
         store.toggle(id)
         XCTAssertEqual(store.session(for: id)?.entries, [])
-        XCTAssertEqual(store.session(for: id)?.records, [])
+        XCTAssertNil(store.transcripts[id], "okunan transkript de bırakılır")
         XCTAssertEqual(store.session(for: id)?.isLoaded, false)
     }
 
+    /// Karar 207: kısa satırlarda sayfa satır üst sınırına (`maximumPageEntries`) dayanır.
     func testOnlyTheLastPageIsVisibleUntilLoadEarlier() async {
-        let count = TerminalChatStore.pageSize + 50
+        let page = TerminalChatWindow.maximumPageEntries
+        let count = page + 50
         let records = (0..<count).map { text("m\($0)", .user, "mesaj \($0)") }
         let store = await followedStore([.snapshot(records)])
-        XCTAssertEqual(store.session(for: id)?.visibleEntries.count, TerminalChatStore.pageSize)
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.count, page)
         XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m50")
         XCTAssertEqual(store.session(for: id)?.hiddenCount, 50)
+        XCTAssertEqual(store.session(for: id)?.laterCount, 0)
         store.loadEarlier(id)
         XCTAssertEqual(store.session(for: id)?.hiddenCount, 0)
         XCTAssertEqual(store.session(for: id)?.visibleEntries.count, count)
+    }
+
+    // MARK: - Kaldığı yerden sürdürme (karar 207)
+
+    private func update(
+        _ event: TerminalChatTranscriptEvent, offset: UInt64, lines: Int
+    ) -> TerminalChatTranscriptUpdate {
+        TerminalChatTranscriptUpdate(event: event, cursor: TerminalChatTranscriptCursor(offset: offset, lineIndex: lines))
+    }
+
+    private func resumableStore(_ scripts: [[TerminalChatTranscriptUpdate]]) -> (TerminalChatStore, FakeResumableTerminalChatSource) {
+        let source = FakeResumableTerminalChatSource(scripts: scripts)
+        let store = TerminalChatStore(source: source, terminals: terminals, images: FakeTerminalChatImages())
+        store.toggle(id)
+        return (store, source)
+    }
+
+    /// Görünüm yeniden kurulunca (grid ⇄ maximize) takip yeniden başlar: satırlar
+    /// yerinde durur ve dosya kalınan yerden istenir.
+    func testRefollowingTheSameTranscriptResumesFromTheCursor() async {
+        let (store, source) = resumableStore([
+            [update(.snapshot([text("u1", .user, "selam"), text("a1", .assistant, "merhaba")]), offset: 120, lines: 2)],
+            [update(.append([text("a2", .assistant, "devam")]), offset: 180, lines: 3)],
+        ])
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1"])
+        let cache = store.documents(for: id)
+
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+
+        XCTAssertEqual(source.requests.map(\.cursor), [nil, TerminalChatTranscriptCursor(offset: 120, lineIndex: 2)])
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1", "a2"], "önceki satırlar korunur")
+        XCTAssertEqual(store.session(for: id)?.isLoaded, true)
+        XCTAssertTrue(store.documents(for: id) === cache, "markdown önbelleği görünümle birlikte ölmez")
+        XCTAssertEqual(store.transcripts[id]?.cursor, TerminalChatTranscriptCursor(offset: 180, lineIndex: 3))
+    }
+
+    /// Sürdürülen takipte hiçbir şey gelmese de eldeki satırlar görünür kalır
+    /// (yükleniyor göstergesine dönülmez).
+    func testResumedFollowWithNoNewLinesKeepsTheLoadedRows() async {
+        let (store, _) = resumableStore([
+            [update(.snapshot([text("u1", .user, "selam")]), offset: 60, lines: 1)],
+            [],
+        ])
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1"])
+        XCTAssertEqual(store.session(for: id)?.isLoaded, true)
+    }
+
+    /// `/clear` yeni oturum kimliği getirir: baştan okunur, eski satırlar gider.
+    func testFollowingAnotherSessionStartsOver() async {
+        let (store, source) = resumableStore([
+            [update(.snapshot([text("u1", .user, "eski")]), offset: 60, lines: 1)],
+            [update(.snapshot([text("n1", .user, "yeni")]), offset: 40, lines: 1)],
+        ])
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, sessionID: "other", repoPath: "/repo")
+        XCTAssertEqual(source.requests.map(\.cursor), [nil, nil])
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["n1"])
+        XCTAssertEqual(store.session(for: id)?.followedSessionID, "other")
+    }
+
+    /// Dosya kısaldıysa kaynak yeniden anlık görüntü yollar: satırlar onunla değişir.
+    func testSnapshotDuringAResumeReplacesTheRows() async {
+        let (store, _) = resumableStore([
+            [update(.snapshot([text("u1", .user, "a"), text("a1", .assistant, "b")]), offset: 100, lines: 2)],
+            [update(.snapshot([text("x1", .user, "yeniden yazıldı")]), offset: 30, lines: 1)],
+        ])
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["x1"])
+    }
+
+    /// Yer bildirmeyen kaynakta (eski sözleşme) her takip baştan okur.
+    func testSourceWithoutCursorsRestartsEachFollow() async {
+        let (store, source) = makeStore([.snapshot([text("u1", .user, "selam")])])
+        store.toggle(id)
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        XCTAssertEqual(source.requested.count, 2)
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1"])
+    }
+
+    /// Aynı kayıt iki kez gelirse (sürdürme sınırı) satır çoğalmaz.
+    func testReplayedRecordsAreNotDuplicated() async {
+        let (store, _) = resumableStore([
+            [update(.snapshot([text("u1", .user, "selam")]), offset: 60, lines: 1)],
+            [update(.append([text("u1", .user, "selam"), text("a1", .assistant, "merhaba")]), offset: 130, lines: 2)],
+        ])
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1"])
+    }
+
+    func testClosingTheChatDropsTheDocumentCache() async {
+        let (store, _) = resumableStore([[update(.snapshot([text("u1", .user, "selam")]), offset: 60, lines: 1)]])
+        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        let cache = store.documents(for: id)
+        store.toggle(id)
+        store.toggle(id)
+        XCTAssertFalse(store.documents(for: id) === cache)
+    }
+
+    // MARK: - Çizilen aralık (karar 207)
+
+    private func long(_ id: String, characters: Int) -> TerminalTranscriptRecord {
+        text(id, .assistant, String(repeating: "x", count: characters))
+    }
+
+    /// Uzun mesajlarda sayfa ağırlıkla sınırlanır: 200 satırın hepsi kurulmaz.
+    func testHeavyMessagesShrinkThePage() async {
+        let records = (0..<50).map { long("m\($0)", characters: 10_000) }
+        let store = await followedStore([.snapshot(records)])
+        let visible = store.session(for: id)?.visibleEntries.count ?? 0
+        XCTAssertGreaterThanOrEqual(visible, TerminalChatWindow.minimumPageEntries)
+        XCTAssertLessThanOrEqual(visible, 4, "30k bütçeye 10k'lık en çok üç-dört mesaj sığar")
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.last?.id, "m49")
+    }
+
+    /// Yeni satır gelince pencerenin başı yerinde kalır, sonu uzar.
+    func testAppendExtendsTheTailWindowWithoutMovingItsStart() async {
+        let records = (0..<120).map { text("m\($0)", .user, "mesaj \($0)") }
+        let store = await followedStore([.snapshot(records)])
+        let first = store.session(for: id)?.visibleEntries.first?.id
+        store.setPinnedToBottom(false, for: id)
+
+        store.apply(.append([text("n1", .assistant, "yeni"), text("n2", .assistant, "yeni 2")]), to: id)
+
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, first)
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.last?.id, "n2")
+        XCTAssertEqual(store.session(for: id)?.laterCount, 0)
+    }
+
+    /// Dipteyken pencere sınırsız büyümez; yukarıdayken okunan yer kırpılmaz.
+    func testTailWindowIsTrimmedOnlyWhilePinnedToTheBottom() async {
+        let store = await followedStore([.snapshot([long("m0", characters: 5_000)])])
+        store.setPinnedToBottom(false, for: id)
+        for index in 1...40 { store.apply(.append([long("m\(index)", characters: 5_000)]), to: id) }
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m0", "yukarıdayken kırpılmaz")
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.count, 41)
+
+        store.setPinnedToBottom(true, for: id)
+        store.apply(.append([long("m41", characters: 5_000)]), to: id)
+        let session = store.session(for: id)
+        XCTAssertEqual(session?.visibleEntries.last?.id, "m41")
+        XCTAssertLessThan(session?.visibleEntries.count ?? 99, 10, "dipteyken son sayfaya kırpılır")
+        XCTAssertLessThanOrEqual(
+            TerminalChatWindow.weight(of: session?.visibleEntries ?? []), TerminalChatWindow.pageBudget + 6_000
+        )
+    }
+
+    /// Uzak bir satıra gidilince pencere oraya atlar; sohbetin devamı `laterCount`'tur
+    /// ve yeni gelen satırlar pencereyi oynatmaz.
+    func testRevealingAFarRowDetachesTheWindowUntilShowLatest() async {
+        let records = (0..<400).map { text("m\($0)", .user, "mesaj \($0)") }
+        let store = await followedStore([.snapshot(records)])
+
+        store.reveal(entryID: "m20", in: id)
+        var session = store.session(for: id)
+        XCTAssertTrue(session?.visibleEntries.contains { $0.id == "m20" } == true)
+        XCTAssertEqual(session?.window.followsTail, false)
+        XCTAssertGreaterThan(session?.laterCount ?? 0, 300)
+        XCTAssertLessThanOrEqual(session?.visibleEntries.count ?? 999, TerminalChatWindow.maximumPageEntries)
+        let range = session?.window.range
+
+        store.apply(.append([text("n1", .assistant, "yeni")]), to: id)
+        session = store.session(for: id)
+        XCTAssertEqual(session?.window.range, range, "ayrık pencere yeni satırla kaymaz")
+        XCTAssertFalse(session?.visibleEntries.contains { $0.id == "n1" } == true)
+
+        store.showLatest(id)
+        session = store.session(for: id)
+        XCTAssertEqual(session?.window.followsTail, true)
+        XCTAssertEqual(session?.visibleEntries.last?.id, "n1")
+        XCTAssertEqual(session?.laterCount, 0)
+    }
+
+    /// Ayrık pencere sayfa sayfa aşağı açılır; sona varınca yeniden kuyruğu izler.
+    func testLoadLaterWalksBackToTheTail() async {
+        let records = (0..<200).map { text("m\($0)", .user, "mesaj \($0)") }
+        let store = await followedStore([.snapshot(records)])
+        store.reveal(entryID: "m5", in: id)
+        XCTAssertEqual(store.session(for: id)?.window.followsTail, false)
+
+        var steps = 0
+        while (store.session(for: id)?.laterCount ?? 0) > 0, steps < 10 {
+            store.loadLater(id)
+            steps += 1
+        }
+        XCTAssertEqual(store.session(for: id)?.laterCount, 0)
+        XCTAssertEqual(store.session(for: id)?.window.followsTail, true)
+        XCTAssertGreaterThan(steps, 1, "sayfa sayfa")
+        XCTAssertTrue(store.session(for: id)?.visibleEntries.contains { $0.id == "m5" } == true, "üst uç yerinde")
     }
 
     func testSearchSelectsNewestMatchAndWraps() async {
@@ -276,7 +473,7 @@ final class TerminalChatStoreTests: XCTestCase {
 
     func testMatchBehindLoadEarlierWidensTheWindow() async {
         var records = [text("old", .user, "iğne")]
-        records += (0..<TerminalChatStore.pageSize + 10).map { text("m\($0)", .assistant, "saman \($0)") }
+        records += (0..<TerminalChatWindow.maximumPageEntries + 10).map { text("m\($0)", .assistant, "saman \($0)") }
         let store = await followedStore([.snapshot(records)])
         XCTAssertNotEqual(store.session(for: id)?.visibleEntries.first?.id, "old")
         store.openSearch(id)

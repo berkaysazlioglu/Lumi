@@ -28,7 +28,7 @@ public struct TerminalSwitcherOverlay: View {
                             lines: candidate.lines,
                             checkout: shell.checkoutLabel(for: candidate.meta.repoPath),
                             projectColor: shell.projectColor(forCheckout: candidate.meta.repoPath),
-                            isAwaitingDecision: shell.terminals.awaitingDecisionIDs.contains(candidate.id),
+                            isAwaitingDecision: shell.terminals.isAwaitingDecision(candidate.id),
                             isSelected: index == store.selectedIndex
                         )
                         .onTapGesture {

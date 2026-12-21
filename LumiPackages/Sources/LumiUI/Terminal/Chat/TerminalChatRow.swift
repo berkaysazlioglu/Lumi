@@ -1,4 +1,5 @@
 import LumiKit
+import LumiState
 import SwiftUI
 
 /// Chat satırı (karar 154, 192 — Claude desktop app dili): kullanıcı sağda koyu
@@ -136,25 +137,6 @@ enum TerminalChatPalette {
             hoverBackground: Theme.Chat.hover,
             fill: Theme.Chat.accent
         )
-    }
-}
-
-/// Satır başına parse edilmiş markdown — satır her yeniden çizildiğinde
-/// (hover, arama) aynı metin yeniden parse edilmesin.
-@MainActor
-final class TerminalChatDocumentCache {
-    private var documents: [String: (text: String, document: MarkdownDocument)] = [:]
-
-    func document(for entry: TerminalChatEntry, parser: any MarkdownParsing) -> MarkdownDocument {
-        document(id: entry.id, text: entry.text, parser: parser)
-    }
-
-    /// Satırın gövdesi dışındaki markdown'lar (ajan raporu, sıkıştırma özeti).
-    func document(id: String, text: String, parser: any MarkdownParsing) -> MarkdownDocument {
-        if let cached = documents[id], cached.text == text { return cached.document }
-        let document = parser.parse(text)
-        documents[id] = (text, document)
-        return document
     }
 }
 

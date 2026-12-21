@@ -76,11 +76,10 @@ extension TerminalChatStore {
         revealCurrentMatch(id)
     }
 
-    /// Seçili eşleşme `Load earlier`'ın arkasındaysa pencere ona kadar açılır.
+    /// Seçili eşleşme pencerenin dışındaysa pencere ona taşınır (karar 207).
     private func revealCurrentMatch(_ id: TerminalID) {
         guard let session = sessions[id], let current = session.search.current,
               session.search.matchIndices.indices.contains(current) else { return }
-        let needed = session.entries.count - session.search.matchIndices[current]
-        if needed > session.visibleLimit { sessions[id]?.visibleLimit = needed }
+        revealEntry(at: session.search.matchIndices[current], in: id)
     }
 }

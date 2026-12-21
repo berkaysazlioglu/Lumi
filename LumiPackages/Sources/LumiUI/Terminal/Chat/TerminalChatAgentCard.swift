@@ -1,4 +1,5 @@
 import LumiKit
+import LumiState
 import SwiftUI
 
 /// Claude'un başlattığı alt ajanın kartı (karar 196, Claude desktop app'in

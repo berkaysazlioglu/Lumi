@@ -204,7 +204,8 @@ public final class ShellContext {
     /// Karar 120: tüm terminallerin rengi — terminal yüzeyinin ortamı.
     public var terminalProjectColors: [TerminalID: ProjectColor] {
         ProjectColorResolver.colors(
-            for: terminals.terminals,
+            // Renk checkout yolundan çözülür: yalnız yapı gözlenir (karar 207).
+            for: terminals.terminalsObservingStructure,
             colors: settings.current.projectColors,
             owningProject: { navigation.projectPath(containing: $0) }
         )
@@ -215,7 +216,16 @@ public final class ShellContext {
     /// Grup içi sıra panelin ajan sıralamasıdır (`AgentRow.Model.sorted`),
     /// burada terminal listesinin sırası korunur.
     public var looseTerminalGroups: [LooseTerminalGroup] {
-        ProjectTree.looseGroups(terminals: terminals.terminals, ownedPaths: navigation.terminalOwnerPaths)
+        // Gruplama yapıdan (yol), satırlar kendi terminallerinin hücresinden
+        // okunur (karar 207): başka terminalin değişimi `Other`'ı uyandırmaz.
+        ProjectTree.looseGroups(
+            terminals: terminals.terminalsObservingStructure, ownedPaths: navigation.terminalOwnerPaths
+        ).map { group in
+            LooseTerminalGroup(
+                path: group.path, label: group.label,
+                terminals: group.terminals.compactMap { terminals.meta(for: $0.id) }
+            )
+        }
     }
 
     public var isFocusMode: Bool { layout.isFocusMode }

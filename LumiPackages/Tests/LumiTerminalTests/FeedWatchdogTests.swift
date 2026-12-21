@@ -39,6 +39,7 @@ final class FeedWatchdogTests: XCTestCase {
 
         // Act — okundu ama beslenmedi; eşik aşılana dek sinyal yok
         inFlight.value = 64 * 1024
+        watchdog.noteProduced()
         clock.advance(by: Self.threshold - 0.1)
         heartbeat.tick()
         XCTAssertEqual(signals.values, [], "eşik dolmadan donma bildirildi")
@@ -71,6 +72,7 @@ final class FeedWatchdogTests: XCTestCase {
         watchdog.onStallChange = { signals.append($0) }
         watchdog.start()
         inFlight.value = 1
+        watchdog.noteProduced()
 
         clock.advance(by: Self.threshold + 1)
         heartbeat.tick()
@@ -88,6 +90,7 @@ final class FeedWatchdogTests: XCTestCase {
         watchdog.onStallChange = { signals.append($0) }
         watchdog.start()
         inFlight.value = 1
+        watchdog.noteProduced()
         clock.advance(by: Self.threshold + 1)
         heartbeat.tick()
 
@@ -105,6 +108,7 @@ final class FeedWatchdogTests: XCTestCase {
         watchdog.onStallChange = { signals.append($0) }
         watchdog.start()
         inFlight.value = 1
+        watchdog.noteProduced()
         clock.advance(by: Self.threshold + 1)
         heartbeat.tick()
 
@@ -187,14 +191,83 @@ final class FeedWatchdogTests: XCTestCase {
 
     // MARK: - Yaşam döngüsü
 
-    func testStartAndStopDriveHeartbeat() {
-        let (watchdog, _, heartbeat, _, _) = makeWatchdog()
+    /// Karar 207: heartbeat yalnız teslim bekleyen bayt varken kuruludur.
+    func testHeartbeatRunsOnlyWhileBytesAreInFlight() {
+        let (watchdog, _, heartbeat, _, inFlight) = makeWatchdog()
 
         watchdog.start()
+        XCTAssertFalse(heartbeat.isRunning, "boşta kurulmaz")
+
+        inFlight.value = 512
+        watchdog.noteProduced()
         XCTAssertTrue(heartbeat.isRunning)
+        XCTAssertTrue(watchdog.isWatching)
         XCTAssertEqual(heartbeat.interval, Self.threshold)
 
+        heartbeat.tick()
+        XCTAssertTrue(heartbeat.isRunning, "bayt beklerken sürer")
+
+        inFlight.value = 0
+        heartbeat.tick()
+        XCTAssertFalse(heartbeat.isRunning, "teslim bitince durur")
+        XCTAssertFalse(watchdog.isWatching)
+
+        inFlight.value = 64
+        watchdog.noteProduced()
+        XCTAssertTrue(heartbeat.isRunning, "yeni üretim yeniden kurar")
+
         watchdog.stop()
+        XCTAssertFalse(heartbeat.isRunning)
+    }
+
+    func testProductionBeforeStartOrAfterStopDoesNotArm() {
+        let (watchdog, _, heartbeat, _, inFlight) = makeWatchdog()
+        inFlight.value = 64
+
+        watchdog.noteProduced()
+        XCTAssertFalse(heartbeat.isRunning)
+
+        watchdog.start()
+        watchdog.stop()
+        watchdog.noteProduced()
+        XCTAssertFalse(heartbeat.isRunning)
+    }
+
+    /// Uzun süre boşta kalmış terminal: gözetim penceresi üretimle açılır,
+    /// eski feed zamanı teslim yoldayken donma sayılmaz.
+    func testLongIdleThenOutputIsNotAnInstantStall() {
+        let (watchdog, clock, heartbeat, _, inFlight) = makeWatchdog()
+        let signals = SignalRecorder()
+        watchdog.onStallChange = { signals.append($0) }
+        watchdog.start()
+        clock.advance(by: Self.threshold * 100)
+
+        inFlight.value = 4096
+        watchdog.noteProduced()
+        clock.advance(by: 0.05)
+        heartbeat.tick()
+        XCTAssertEqual(signals.values, [], "teslim yoldayken donma bildirildi")
+
+        clock.advance(by: Self.threshold + 0.1)
+        heartbeat.tick()
+        XCTAssertEqual(signals.values, [true], "gerçek donma yine yakalanır")
+    }
+
+    /// Donmuşken in-flight boşalırsa hem düzelme bildirilir hem zamanlayıcı durur.
+    func testRecoveryByDrainAlsoStopsTheHeartbeat() {
+        let (watchdog, clock, heartbeat, _, inFlight) = makeWatchdog()
+        let signals = SignalRecorder()
+        watchdog.onStallChange = { signals.append($0) }
+        watchdog.start()
+        inFlight.value = 1
+        watchdog.noteProduced()
+        clock.advance(by: Self.threshold + 1)
+        heartbeat.tick()
+
+        inFlight.value = 0
+        heartbeat.tick()
+
+        XCTAssertEqual(signals.values, [true, false])
         XCTAssertFalse(heartbeat.isRunning)
     }
 }

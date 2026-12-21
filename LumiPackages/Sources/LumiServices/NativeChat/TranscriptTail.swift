@@ -38,6 +38,17 @@ enum TranscriptTail {
         return (lines, offset + UInt64(data.index(after: lastNewline) - data.startIndex), nextIndex)
     }
 
+    /// Dosyada kalınan yer: okunmuş son tam satırın ardı + satır sayacı.
+    struct Position: Sendable, Equatable {
+        var offset: UInt64 = 0
+        var index: Int = 0
+    }
+
+    /// Okuma ve satır çözümü bu kuyrukta koşar (karar 207): büyük bir
+    /// transkriptin ilk okuması — ya da açılışta aynı anda açılan birkaç chat —
+    /// Swift concurrency havuzunun thread'lerini meşgul etmez (karar 86).
+    private static let ioQueue = DispatchQueue(label: "com.lumi.transcript-tail", qos: .utility)
+
     /// İlk okuma `isSnapshot == true` ile (dosya yoksa boş) çağrılır, sonra her
     /// `pollInterval`'da eklenen satırlarla. `event` `nil` dönerse yayılmaz.
     static func stream<Event: Sendable>(
@@ -45,16 +56,30 @@ enum TranscriptTail {
         pollInterval: Duration,
         event: @escaping @Sendable (_ lines: [TranscriptLine], _ isSnapshot: Bool) -> Event?
     ) -> AsyncStream<Event> {
+        stream(file: file, pollInterval: pollInterval, resumingAt: nil) { lines, isSnapshot, _ in
+            event(lines, isSnapshot)
+        }
+    }
+
+    /// `start` verilirse dosya o noktadan sürdürülür: ilk okuma anlık görüntü
+    /// değil, o noktadan sonra eklenen satırlardır. Dosya o noktadan kısaysa
+    /// (yeniden yazılmış / silinmiş) baştan okunur ve yeniden anlık görüntü
+    /// yayılır. Dosya büyümediyse hiç açılmaz. `event`'e okuma sonrası kalınan
+    /// yer de verilir.
+    static func stream<Event: Sendable>(
+        file: URL,
+        pollInterval: Duration,
+        resumingAt start: Position?,
+        event: @escaping @Sendable (_ lines: [TranscriptLine], _ isSnapshot: Bool, _ position: Position) -> Event?
+    ) -> AsyncStream<Event> {
         AsyncStream { continuation in
             let task = Task {
-                var offset: UInt64 = 0
-                var index = 0
-                var isSnapshot = true
+                var position = start ?? Position()
+                var isSnapshot = start == nil
                 while !Task.isCancelled {
-                    let read = readLines(file, from: offset, index: index)
-                    offset = read.offset
-                    index = read.index
-                    if let value = event(read.lines, isSnapshot) { continuation.yield(value) }
+                    let step = await poll(file, from: position, isSnapshot: isSnapshot, event: event)
+                    position = step.position
+                    if let value = step.event { continuation.yield(value) }
                     isSnapshot = false
                     try? await Task.sleep(for: pollInterval)
                 }
@@ -62,5 +87,39 @@ enum TranscriptTail {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// Tek yoklama adımı, `ioQueue`'da.
+    private static func poll<Event: Sendable>(
+        _ file: URL,
+        from position: Position,
+        isSnapshot: Bool,
+        event: @escaping @Sendable ([TranscriptLine], Bool, Position) -> Event?
+    ) async -> (position: Position, event: Event?) {
+        await withCheckedContinuation { continuation in
+            ioQueue.async {
+                var position = position
+                var isSnapshot = isSnapshot
+                let size = fileSize(file)
+                if position.offset > size {
+                    position = Position()
+                    isSnapshot = true
+                }
+                // Büyümeyen dosya açılmaz (yarım son satır `size > offset` bırakır).
+                guard isSnapshot || size > position.offset else {
+                    continuation.resume(returning: (position, nil))
+                    return
+                }
+                let read = readLines(file, from: position.offset, index: position.index)
+                position = Position(offset: read.offset, index: read.index)
+                continuation.resume(returning: (position, event(read.lines, isSnapshot, position)))
+            }
+        }
+    }
+
+    /// Dosyanın boyu; yoksa 0.
+    static func fileSize(_ file: URL) -> UInt64 {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+        return (attributes?[.size] as? NSNumber)?.uint64Value ?? 0
     }
 }

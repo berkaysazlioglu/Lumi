@@ -39,56 +39,31 @@ public struct TerminalsRouteView: View {
         }
     }
 
+    /// Karar 207: route yalnız YAPIYI okur (hangi kartlar, hangi sırada).
+    /// Durum, başlık, seçim ve dikkat her kartın kendi hücresinden okunur —
+    /// bir terminalin değişimi route'u ve öteki kartları yeniden hesaplatmaz.
     @ViewBuilder
     private func content(_ scope: TerminalScope) -> some View {
-        let visible = shell.terminals.visibleTerminals(in: scope)
-        let minimized = shell.terminals.minimizedTerminals(in: scope)
+        let visible = shell.terminals.visibleIDs(in: scope)
         let maximizedID = shell.layout.maximizedTerminal(in: scope)
         VStack(spacing: Theme.Spacing.md) {
-            if !minimized.isEmpty {
-                // Minimize şeridi: tıklama yalnız restore eder, odak vermez.
-                TerminalChipStrip(label: "Minimized:", items: minimized) {
-                    shell.terminals.restore($0)
-                }
+            if shell.terminals.hasMinimized(in: scope) {
+                MinimizedTerminalsStrip(scope: scope)
             }
             if visible.isEmpty {
                 emptyState(scope)
-            } else if let maximizedID,
-                      let maxMeta = visible.first(where: { $0.id == maximizedID }) {
-                maximizedView(maxMeta, others: visible.filter { $0.id != maximizedID }, scope: scope)
+            } else if let maximizedID, visible.contains(maximizedID) {
+                MaximizedTerminalHost(id: maximizedID, otherIDs: visible.filter { $0 != maximizedID }, scope: scope)
             } else {
                 gridView(visible, scope: scope)
             }
         }
     }
 
-    private func maximizedView(_ maxMeta: TerminalMeta, others: [TerminalMeta], scope: TerminalScope) -> some View {
-        let isAwaitingDecision = shell.terminals.awaitingDecisionIDs.contains(maxMeta.id)
-        return MaximizedTerminalView(
-            maximized: maxMeta,
-            others: others,
-            isStalled: shell.terminals.isStalled(maxMeta.id),
-            isAwaitingDecision: isAwaitingDecision,
-            needsAttention: TerminalAttention.isNeeded(
-                status: maxMeta.status,
-                isAwaitingDecision: isAwaitingDecision,
-                isSelected: shell.terminals.activeTerminalID == maxMeta.id
-            ),
-            viewProvider: shell.viewProvider,
-            onSwitch: { shell.layout.maximize($0, in: scope) },
-            onMinimize: { shell.terminals.minimize($0) },
-            onClose: { shell.terminals.close($0) },
-            onRestore: { shell.layout.restoreMaximize(in: scope) }
-        )
-    }
-
-    private func gridView(_ visible: [TerminalMeta], scope: TerminalScope) -> some View {
+    private func gridView(_ visible: [TerminalID], scope: TerminalScope) -> some View {
         TerminalGridView(
-            terminals: visible,
+            terminalIDs: visible,
             layout: shell.layout.gridLayout(for: scope),
-            activeTerminalID: shell.terminals.activeTerminalID,
-            stalledIDs: shell.terminals.stalledIDs,
-            awaitingDecisionIDs: shell.terminals.awaitingDecisionIDs,
             viewProvider: shell.viewProvider,
             onFocus: { shell.terminals.focus($0) },
             onMinimize: { shell.terminals.minimize($0) },
@@ -143,7 +118,46 @@ public struct TerminalsRouteView: View {
     /// her kart aynı checkout'tadır.
     private func checkoutLabels(for scope: TerminalScope) -> [String: String] {
         guard scope.repoPath == nil else { return [:] }
-        let paths = Set(shell.terminals.terminals.map(\.repoPath))
+        let paths = shell.terminals.checkoutPaths
         return Dictionary(uniqueKeysWithValues: paths.map { ($0, shell.checkoutLabel(for: $0)) })
+    }
+}
+
+/// Minimize şeridi: tıklama yalnız restore eder, odak vermez. Çiplerin
+/// başlığı / durumu burada okunur — route'un kendisi bunlara bağlanmaz.
+private struct MinimizedTerminalsStrip: View {
+    let scope: TerminalScope
+    @Shell private var shell
+
+    var body: some View {
+        TerminalChipStrip(label: "Minimized:", items: shell.terminals.minimizedTerminals(in: scope)) {
+            shell.terminals.restore($0)
+        }
+    }
+}
+
+/// Maximize edilen terminal + altındaki çipler; kendi terminallerinin
+/// hücrelerini okur.
+private struct MaximizedTerminalHost: View {
+    let id: TerminalID
+    let otherIDs: [TerminalID]
+    let scope: TerminalScope
+    @Shell private var shell
+
+    var body: some View {
+        if let cell = shell.terminals.cell(for: id) {
+            MaximizedTerminalView(
+                maximized: cell.meta,
+                others: otherIDs.compactMap { shell.terminals.meta(for: $0) },
+                isStalled: cell.isStalled,
+                isAwaitingDecision: cell.isAwaitingDecision,
+                needsAttention: cell.needsAttention,
+                viewProvider: shell.viewProvider,
+                onSwitch: { shell.layout.maximize($0, in: scope) },
+                onMinimize: { shell.terminals.minimize($0) },
+                onClose: { shell.terminals.close($0) },
+                onRestore: { shell.layout.restoreMaximize(in: scope) }
+            )
+        }
     }
 }

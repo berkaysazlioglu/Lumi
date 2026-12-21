@@ -31,26 +31,14 @@ public enum TerminalChatTimeline {
         from records: [TerminalTranscriptRecord],
         liveSince: Date? = nil
     ) -> TerminalChatSnapshot {
-        var builder = Builder()
-        for record in records {
-            switch record.role {
-            case .assistant: builder.addAssistant(record)
-            case .user: builder.addUser(record)
-            case .system: builder.addSystem(record)
-            }
-        }
-        builder.retireOrphans(liveSince: liveSince)
-        return TerminalChatSnapshot(
-            entries: builder.entries.map(\.entry),
-            backgroundTasks: builder.backgroundTasks,
-            modelName: builder.modelName,
-            skills: builder.skills
-        )
+        var builder = TerminalChatTimelineBuilder()
+        builder.add(records)
+        return builder.snapshot(liveSince: liveSince)
     }
 
     /// Satırlar inşa edilirken değişebilir (araç grubu büyür, sonuç gelir);
     /// bu yüzden ara modelde tutulur.
-    private enum Draft {
+    fileprivate enum Draft: Sendable {
         case message(TerminalChatEntry)
         case tools(id: String, timestamp: Date?, calls: [TerminalChatToolCall])
         case agent(id: String, timestamp: Date?, run: TerminalChatAgentRun)
@@ -86,7 +74,7 @@ public enum TerminalChatTimeline {
         }
     }
 
-    private struct Builder {
+    fileprivate struct Builder: Sendable {
         var entries: [Draft] = []
         var modelName: String?
         var skills: [TerminalChatSkill] = []
@@ -396,5 +384,42 @@ public enum TerminalChatTimeline {
             return images
         }
         return [first.with(candidatePaths: [path] + first.candidatePaths)] + images.dropFirst()
+    }
+}
+
+/// Zaman çizelgesinin artımlı kurucusu (karar 207). Transkript sırayla
+/// işlenen bir kayıt dizisidir: yeni kayıtlar eklendikçe önceki kayıtlar
+/// yeniden işlenmez — eskiden her eklenen satırda bütün sohbet baştan
+/// kuruluyordu. `add` çağrılarının nasıl bölündüğü sonucu değiştirmez;
+/// `TerminalChatTimeline.snapshot(from:)` aynı kurucunun tek seferlik hâlidir.
+public struct TerminalChatTimelineBuilder: Sendable {
+    private var builder = TerminalChatTimeline.Builder()
+    /// İşlenen kayıt sayısı.
+    public private(set) var recordCount = 0
+
+    public init() {}
+
+    public mutating func add(_ records: [TerminalTranscriptRecord]) {
+        for record in records {
+            switch record.role {
+            case .assistant: builder.addAssistant(record)
+            case .user: builder.addUser(record)
+            case .system: builder.addSystem(record)
+            }
+        }
+        recordCount += records.count
+    }
+
+    /// O ana kadar eklenen kayıtların satırları. Kurucuyu değiştirmez:
+    /// `liveSince` kuralı (bitişi bildirilmemiş eski görevler) kopyaya uygulanır.
+    public func snapshot(liveSince: Date? = nil) -> TerminalChatSnapshot {
+        var finished = builder
+        finished.retireOrphans(liveSince: liveSince)
+        return TerminalChatSnapshot(
+            entries: finished.entries.map(\.entry),
+            backgroundTasks: finished.backgroundTasks,
+            modelName: finished.modelName,
+            skills: finished.skills
+        )
     }
 }
