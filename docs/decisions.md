@@ -1554,7 +1554,7 @@ Kullanıcı isteği: yeni view'ın yerleşimi ilk terminalin projesinin yerleşi
 
 ### 137. Tasks — kendi sunucunu bağla: Lumi Tasks Protocol v1, adapter'lar, task'i ajana verme (2026-10-24)
 
-> **Geri alındı (karar 198, 2026-12-21).** Tasks her yerden kalktı: Mac (route, protokol istemcisi, task ajanı ve MCP sunucusu, kart rozeti, Lumi araçlarının task grubu), Lumi Mobile ve relay. Ortak ağ parçaları oturum paylaşımında (karar 138) nötr adlarla yaşar.
+> **Geri alındı (karar 198, 2026-12-21).** Tasks her yerden kalktı: Mac (route, protokol istemcisi, task ajanı ve MCP sunucusu, kart rozeti, Lumi araçlarının task grubu), Lumi Mobile ve relay. Ortak ağ parçaları oturum paylaşımında (karar 138) nötr adlarla yaşadı; o da karar 205'te kalktı, yalnız Ollama'nın kullandığı `HTTPTransporting` / `URLSessionTransport` kaldı.
 
 Kullanıcı isteği: "soldaki tasks tab'ini canlandırmak istiyorum … herkes kendi sisteminde kullanabilsin … user tasks sekmesindeki özel prompt'u alıp kendi heroku projesindeki bir agent'a yapıştırınca agent öyle bir sistem inşa edecek ki user o linki app'e yapıştırınca lumi task'leri çekebilecek, done'a atabilecek … token sistemi de olur". Karar 55'in Tasks yer tutucusu bununla değişir (Remote yer tutucu kalır). Tasarım: [`docs/design/06-tasks-protocol.md`](design/06-tasks-protocol.md); plan ve tüm kullanıcı kararları: [`docs/plans/2026-10-24-tasks-providers.md`](plans/2026-10-24-tasks-providers.md).
 
@@ -1577,6 +1577,8 @@ Kullanıcı isteği: "soldaki tasks tab'ini canlandırmak istiyorum … herkes k
 - Testler: `TaskModelTests`, `TaskSupportTests`, `TaskSourceVerifierTests`, `TasksStoreTests`, `TasksScreenSizingTests` (Board pencerenin minimum yüksekliğini kilitlemez), `LumiTasksHTTPProviderTests`, `TaskSourceCodecTests`, `ConfigGoldenBytesTests`.
 
 ### 138. Agent History paylaşımı — kendi sunucun: Lumi Sessions Protocol v1 (2026-10-25)
+
+> **Geri alındı (karar 205, 2026-12-21).** Oturum sunucusu üzerinden paylaşım (Import from Server / Export to Server, popup'lar, protokol istemcisi, `sessionServer` ayarı) kalktı. Karar 52'nin dosyaya dışa/içe aktarımı aynen sürer.
 
 Kullanıcı isteği: "tasks sistemindeki protocol gibi yeni bir protocol belirleyelim, chat database için … agent history kısmını da bir server'a bağlayalım". Tasarım: [`docs/design/07-sessions-protocol.md`](design/07-sessions-protocol.md). Karar 52'nin dosya dışa/içe aktarımı yerinde kalır; sunucu ikinci bir yoldur ve aynı paketi (`.lumisession.json`, kişisel kayıtlar ayıklanmış) taşır.
 
@@ -2355,3 +2357,13 @@ Kullanıcı isteği: "kasmanın nedeni chat'e image renderladığımız için de
 - **Yer.** `LumiTerminal/Parsing/{KittyImageTransmissionRewriter,KittyImageDownsampler}`, `LumiTerminal/Session/TerminalPipeline`, `LumiState/{TerminalChatStore,ClaudePastedImageStore}`.
 - **Testler.** `KittyImageTransmissionRewriterTests` (dönüşüm, her bölme noktası, bayt bayt besleme, aynen geçenler, büyük aktarım, rastgele bayt turu), `KittyImageDownsampleIntegrationTests` (gerçek PNG + gerçek SwiftTerm: görsel çizilir, geçici dosya tüketilir), `TerminalChatStoreTests`.
 
+### 205. Agent History'nin oturum sunucusu üzerinden paylaşımı kaldırıldı (2026-12-21)
+
+Kullanıcı isteği: "agent history'de server'a ekleyip paylaşma logici var onu kaldırabiliriz. direkt server'a import export özelliklerini kaldır … direkt ui'ı filan da kalksın". Karar 138 geri alındı. Karar 52'nin dosyaya dışa/içe aktarımı (`.lumisession.json`) değişmedi.
+
+- **Arayüz.** Agent History'nin Import düğmesi popover açmaz; karar 52'deki gibi doğrudan dosya seçtirir (`Import session from file`). Satır menüsünde yalnız `Export Session…` kaldı (`Export as File…` adı yalnız sunucu seçeneğinden ayırt etmek içindi). Silinenler: `Import from Server…` popup'ı (kurulum, yükleyen listesi, `Import…` proje seçimi), `Export to Server…` onay penceresi ve iki overlay kaydı (`OverlayID.sessionShareBrowser` / `.sessionShareExport`).
+- **Kod.** Silinenler: `LumiKit/SessionShare` (`SharedSession`, `SessionServer`, `SessionSharing` / `SessionSharingMaking` / `SessionServerCredentialStoring`, `SessionShareFailure`, `SessionShareSetupPrompt`), `LumiSessionsHTTPClient` + `LiveSessionSharingFactory` + `KeychainSessionServerCredentialStore`, `SessionServerCodec`, `SessionShareStore`, `LumiUI/SessionShare`, `ServiceRegistry.sessionSharing` / `.sessionServerCredentials`, `ShellContext.sessionShare` ve yalnız paylaşımın kullandığı ağ parçaları (`ServerEndpoint`, `ServerJSON`, `HTTPNetworkMessage`). `HTTPTransporting` / `URLSessionTransport` / `FakeHTTPTransport` Ollama (karar 178/184) için kalır.
+- **Aktarım dikişi küçüldü.** `AgentSessionTransferring`'in sunucu için eklenen `exportArchive` / `importArchive` gereksinimleri ve `AgentHistoryStore`'daki karşılıkları kalktı; servis paketi kurma / çözme adımlarını kendi içinde (`private`) tutar. 64 MB sınırı `readData`'da kalır.
+- **Persistence (karar 9).** `config.json` `sessionServer` artık okunmaz ve yazılmaz. `ConfigService`'in sığ birleştirmesi onu bilinmeyen anahtar olarak diskte aynen bırakır (`ConfigGoldenBytesTests` kilitler). Lumi Keychain'deki `com.lumi.sessions` token'larına dokunmaz; kullanıcı onları elle silebilir. Kullanıcının kurduğu sunucu Lumi'nin dışındadır ve etkilenmez.
+- **Docs.** `design/07-sessions-protocol.md` tarihsel kayda döndü.
+- Testler: silinen özelliğin testleri kaldırıldı (`LumiSessionsHTTPClientTests`, `LumiSessionsLiveServerTests`, `SessionShareStoreTests`, `SessionShareSetupPromptTests`, `ServerEndpointTests`, `ServerJSONTests`, `FakeSessionSharing`). `ConfigGoldenBytesTests` eski `sessionServer` anahtarının yazımdan sonra korunduğunu, `ConfigCodecIntegrityTests` kalan alanların gidiş-dönüşünü kilitler.

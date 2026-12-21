@@ -3,7 +3,7 @@ import LumiKit
 
 /// Scriptli HTTP taşıması: (yöntem, yol) → yanıt; istekleri kaydeder.
 /// Senkron kurulur (sınıf + kilit) — JSON sözlükleri actor sınırından geçmesin.
-/// Oturum sunucusu (karar 138) ve Ollama (karar 178) testleri kullanır.
+/// Ollama (karar 178/184) testleri kullanır.
 public final class FakeHTTPTransport: HTTPTransporting, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [URLRequest] = []

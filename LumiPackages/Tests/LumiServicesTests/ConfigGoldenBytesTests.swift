@@ -30,7 +30,8 @@ final class ConfigGoldenBytesTests: XCTestCase {
     /// Bilinmeyen/legacy anahtarlar (`maxTerminals`, `activeView`, `gridColumns`)
     /// dahil gerçek Electron çıktısı. Karar 198: kaldırılan Tasks'ın anahtarları
     /// (`taskSources`, `taskLinks`, `taskCollapsedColumns`) artık okunmaz ama
-    /// eski dosyada durur — yazımdan sonra AYNEN korunmalıdır.
+    /// eski dosyada durur — yazımdan sonra AYNEN korunmalıdır. Karar 205'te
+    /// kalkan oturum sunucusunun `sessionServer` anahtarı da aynı kuralla.
     private let configFixture = """
     {
       "projectsRoot": "/Users/dev/wkspaces/Unity",
@@ -40,7 +41,8 @@ final class ConfigGoldenBytesTests: XCTestCase {
       "terminalFontSize": 13,
       "taskSources": [
         { "id": "ts-1", "name": "Team", "kind": "custom", "baseURL": "https://tasks.example.com" }
-      ]
+      ],
+      "sessionServer": { "id": "ss-1", "name": "Team sessions", "baseURL": "https://sessions.example.com" }
     }
     """
 
@@ -105,8 +107,6 @@ final class ConfigGoldenBytesTests: XCTestCase {
                 "/Users/dev/selected": ProjectAppearance(color: .teal, icon: .symbol("star"), rootTitle: "dev"),
                 "/Users/dev/another": ProjectAppearance(color: .pink),
             ]
-            // Karar 138 additive anahtar — token asla yazılmaz.
-            config.sessionServer = SessionServer(id: "ss-1", name: "Team sessions", baseURL: "https://sessions.example.com")
         }
 
         let text = try String(contentsOf: paths.configFile, encoding: .utf8)

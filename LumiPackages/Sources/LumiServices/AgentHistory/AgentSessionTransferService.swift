@@ -36,7 +36,7 @@ public actor AgentSessionTransferService: AgentSessionTransferring {
         }
     }
 
-    public func exportArchive(_ entry: AgentHistoryEntry) throws -> Data {
+    private func exportArchive(_ entry: AgentHistoryEntry) throws -> Data {
         let log = URL(fileURLWithPath: entry.logPath)
         let records = try readRecords(log)
         let isClaude = entry.provider == .claude
@@ -73,10 +73,8 @@ public actor AgentSessionTransferService: AgentSessionTransferring {
         try importArchive(readData(source), projectPath: projectPath)
     }
 
-    public func importArchive(_ data: Data, projectPath: String) throws -> AgentSessionImportResult {
-        guard data.count <= Self.maxFileBytes else {
-            throw LumiError.sessionTransferFailed(detail: "The session exceeds the 64 MB limit.")
-        }
+    /// Boyut sınırı `readData`'dadır.
+    private func importArchive(_ data: Data, projectPath: String) throws -> AgentSessionImportResult {
         let archive = try AgentSessionArchive.decode(data)
         let project = URL(fileURLWithPath: projectPath).standardizedFileURL.path
         let target = try plan(archive, project: project)

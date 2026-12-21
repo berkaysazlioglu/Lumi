@@ -25,8 +25,6 @@ final class LiveServiceRegistry: ServiceRegistry {
     let deepSeekBalance: any DeepSeekBalanceServicing
     let remoteKeychain: any KeychainAccessing = SecurityKeychain()
     let lumiTools: any LumiToolsServing = LumiToolsServer()
-    let sessionSharing: any SessionSharingMaking = LiveSessionSharingFactory()
-    let sessionServerCredentials: any SessionServerCredentialStoring = KeychainSessionServerCredentialStore()
     let appReleases: any AppReleaseChecking
     let appUpdateInstaller: any AppUpdateInstalling
     let claudeAccounts: any ClaudeAccountServicing

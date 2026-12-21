@@ -229,8 +229,7 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         projectAppearance: [
             "/p": ProjectAppearance(color: .teal, icon: .symbol("star"), rootTitle: "dev"),
             "/tmp/selected": ProjectAppearance(icon: .emoji("🚀")),
-        ],
-        sessionServer: SessionServer(id: "ss", name: "Team sessions", baseURL: "https://sessions.example.com")
+        ]
     )
 
     private static let fullyPopulatedUIState = UIState(

@@ -18,8 +18,8 @@ public struct HTTPResponse: Sendable {
 }
 
 /// HTTP dikişi: canlıda URLSession, testlerde scriptli fake. Ağ hatası
-/// fırlatır; HTTP hata durumları FIRLATMAZ, yanıt olarak döner. Kullananlar:
-/// oturum sunucusu (karar 138) ve Ollama (karar 178/184).
+/// fırlatır; HTTP hata durumları FIRLATMAZ, yanıt olarak döner. Kullanan:
+/// Ollama (karar 178/184).
 public protocol HTTPTransporting: Sendable {
     func send(_ request: URLRequest) async throws -> HTTPResponse
 }

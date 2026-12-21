@@ -105,9 +105,6 @@ public struct AppConfig: Sendable, Equatable {
     /// (karar 120). Boş görünüm tutulmaz. Proje Projects'ten kaldırılınca
     /// silinmez (favoriler gibi). Additive (karar 9): yoksa boş.
     public var projectAppearance: [String: ProjectAppearance]
-    /// Bağlı oturum paylaşım sunucusu (karar 138). Token Keychain'de.
-    /// Additive (karar 9): yoksa nil.
-    public var sessionServer: SessionServer?
 
     /// Terminal font boyutu için geçerli aralık — doğrulamanın TEK tanımı
     /// (refactor 5.7). `SettingsStore` clamp'i ve `SettingsView` slider'ı
@@ -204,8 +201,7 @@ public struct AppConfig: Sendable, Equatable {
         sidebarProjectPaths: [String] = [],
         projectQuickCommands: [ProjectQuickCommand] = [],
         projectFavoriteFiles: [ProjectFavoriteFile] = [],
-        projectAppearance: [String: ProjectAppearance] = [:],
-        sessionServer: SessionServer? = nil
+        projectAppearance: [String: ProjectAppearance] = [:]
     ) {
         self.projectsRoot = projectsRoot
         self.onboardingCompleted = onboardingCompleted
@@ -241,6 +237,5 @@ public struct AppConfig: Sendable, Equatable {
         self.projectQuickCommands = projectQuickCommands
         self.projectFavoriteFiles = projectFavoriteFiles
         self.projectAppearance = projectAppearance
-        self.sessionServer = sessionServer
     }
 }

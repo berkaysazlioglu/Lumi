@@ -17,8 +17,6 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var worktrees: any WorktreeDiscovering = FakeWorktreeDiscovery()
     public var agentHistory: any AgentHistoryServicing = FakeAgentHistoryService()
     public var agentSessionTransfer: any AgentSessionTransferring = FakeAgentSessionTransferService()
-    public var sessionSharing: any SessionSharingMaking = FakeSessionSharingFactory()
-    public var sessionServerCredentials: any SessionServerCredentialStoring = FakeSessionServerCredentialStore()
     public var remoteKeychain: any KeychainAccessing = FakeKeychain()
     public var lumiTools: any LumiToolsServing = FakeLumiToolsServer()
     public var customModels: any CustomModelServicing = FakeCustomModelService()

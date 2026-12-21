@@ -1,5 +1,7 @@
 # Lumi Native — Agent History paylaşımı: Lumi Sessions Protocol v1
 
+> **Kaldırıldı — karar 205 (2026-12-21).** Import from Server / Export to Server, kurulum ve liste popup'ı, yükleme onayı, protokol istemcisi ve `sessionServer` ayarı kodu terk etti. Agent History'nin dosyaya dışa/içe aktarımı (karar 52) aynen sürer. Bu doküman tarihsel kayıttır; bağlayıcı değildir.
+
 > Karar 138 (2026-10-25). Agent History oturumları (Claude/Codex chat'leri) ekip arkadaşlarıyla **kullanıcının kendi sunucusu** üzerinden paylaşılır. Tasks'te olduğu gibi (karar 137, [`06-tasks-protocol.md`](06-tasks-protocol.md); Tasks karar 198'de kalktı) Lumi sunucu barındırmaz: açık, sürümlü bir HTTP protokolü tanımlar; kullanıcı setup prompt'unu kendi sunucu projesindeki ajana verir.
 
 ## 1. Kanonik metin

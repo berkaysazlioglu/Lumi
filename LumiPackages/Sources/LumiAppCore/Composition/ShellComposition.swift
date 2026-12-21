@@ -59,7 +59,6 @@ struct ShellComposition {
             git: repo.gitStore,
             commitAssistant: repo.commitAssistant,
             agentHistory: repo.agentHistory,
-            sessionShare: repo.sessionShare,
             fileViewer: repo.fileViewer,
             settings: shared.settings,
             remote: remote.remoteStore,

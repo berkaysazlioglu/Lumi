@@ -1,6 +1,6 @@
 # Lumi Native — Tasks: Lumi Tasks Protocol v1 ve adapter mimarisi
 
-> **Kaldırıldı — karar 198 (2026-12-21).** Tasks route'u, protokol istemcisi, task ajanı, Lumi araçlarının task grubu, telefon Tasks ekranı ve relay'in `tasks` önbelleği kodu terk etti. Bu doküman tarihsel kayıttır; bağlayıcı değildir. Ortak kalan ağ parçaları (`HTTPTransporting`, `URLSessionTransport`, `ServerEndpoint`, `ServerJSON`, `HTTPNetworkMessage`) oturum paylaşımında (karar 138, [07](07-sessions-protocol.md)) yaşar.
+> **Kaldırıldı — karar 198 (2026-12-21).** Tasks route'u, protokol istemcisi, task ajanı, Lumi araçlarının task grubu, telefon Tasks ekranı ve relay'in `tasks` önbelleği kodu terk etti. Bu doküman tarihsel kayıttır; bağlayıcı değildir. Ortak kalan ağ parçaları (`HTTPTransporting`, `URLSessionTransport`, `ServerEndpoint`, `ServerJSON`, `HTTPNetworkMessage`) oturum paylaşımında (karar 138, [07](07-sessions-protocol.md)) yaşadı; o da karar 205'te kalktı, yalnız Ollama'nın kullandığı `HTTPTransporting` / `URLSessionTransport` kaldı.
 
 > Karar 137 (2026-10-24). Tasks route'u kullanıcının **kendi sunucusundaki** task listesini gösterir, düzenler ve task'i bir ajana verir. Lumi sunucu barındırmaz: açık, sürümlü bir HTTP protokolü tanımlar; kullanıcı bunu setup prompt'u yapıştırdığı kendi ajanına kendi projesinde (Heroku, Railway, VPS…) kurdurur. Plan ve kullanıcı kararları: [`docs/plans/2026-10-24-tasks-providers.md`](../plans/2026-10-24-tasks-providers.md).
 
