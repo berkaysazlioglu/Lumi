@@ -85,6 +85,22 @@ final class AttentionPulseTests: XCTestCase {
         view.subviews.flatMap { ($0 as? AttentionPulseNSView).map { [$0] } ?? pulseViews(in: $0) }
     }
 
+    /// Temsil edilen NSView yavaş CI runner'ında 50 ms'de doğmayabiliyor:
+    /// en fazla 5 sn yoklanır.
+    private func waitForPulse(in view: NSView) -> AttentionPulseNSView? {
+        let deadline = Date().addingTimeInterval(5)
+        while pulseViews(in: view).isEmpty, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        return pulseViews(in: view).first
+    }
+
+    /// Reduce Motion açıksa modifier bilerek düz çizer (katman yok); GitHub'ın
+    /// macOS runner'ı bu durumda olabiliyor — katmanı bekleyen testler atlanır.
+    private func skipIfReduceMotion() throws {
+        try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion açık: nabız katmanı bilerek çizilmez")
+    }
+
     private func label(_ text: String) -> some View {
         Text(text).font(Theme.Typography.captionMono).lineLimit(1)
     }
@@ -98,8 +114,9 @@ final class AttentionPulseTests: XCTestCase {
         let plain = host(label("needs input").fixedSize())
         let expected = plain.1.fittingSize
 
+        try skipIfReduceMotion()
         let (_, hosting) = host(label("needs input").attentionPulse(true).fixedSize())
-        let pulse = try XCTUnwrap(pulseViews(in: hosting).first)
+        let pulse = try XCTUnwrap(waitForPulse(in: hosting))
 
         XCTAssertTrue(pulse.isPulsing)
         XCTAssertEqual(pulse.frame.width, expected.width, accuracy: 1, "yerleşimi özgün içerik belirler")
@@ -110,9 +127,10 @@ final class AttentionPulseTests: XCTestCase {
 
     /// Hale çerçevenin dışına taşar: katman `bleed` kadar geniş tutulur.
     func testBleedGrowsTheLayerAroundTheContent() throws {
+        try skipIfReduceMotion()
         let content = Rectangle().frame(width: 60, height: 20)
         let (_, hosting) = host(content.attentionPulse(true, bleed: 16))
-        let pulse = try XCTUnwrap(pulseViews(in: hosting).first)
+        let pulse = try XCTUnwrap(waitForPulse(in: hosting))
 
         XCTAssertEqual(pulse.frame.width, 60 + 32, accuracy: 0.5)
         XCTAssertEqual(pulse.frame.height, 20 + 32, accuracy: 0.5)
@@ -121,8 +139,9 @@ final class AttentionPulseTests: XCTestCase {
     /// İç hosting view içeriği gerçekten çizer (ortam aktarımı dahil).
     func testHostedContentIsRendered() throws {
         let swatch = Rectangle().fill(Color(red: 1, green: 0, blue: 0)).frame(width: 40, height: 20)
+        try skipIfReduceMotion()
         let (_, hosting) = host(swatch.attentionPulse(true), size: CGSize(width: 80, height: 40))
-        let pulse = try XCTUnwrap(pulseViews(in: hosting).first)
+        let pulse = try XCTUnwrap(waitForPulse(in: hosting))
         let inner = try XCTUnwrap(pulse.subviews.first)
         inner.layoutSubtreeIfNeeded()
 
@@ -135,15 +154,16 @@ final class AttentionPulseTests: XCTestCase {
 
     /// Nefes alırken dış SwiftUI ağacı layout'a girmez (eski `TimelineView`
     /// yarım saniyede ~15 layout geçişi doğururdu).
-    func testPulsingDoesNotDriveLayoutPasses() {
+    func testPulsingDoesNotDriveLayoutPasses() throws {
+        try skipIfReduceMotion()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let hosting = LayoutCountingHostingView(rootView: label("needs input").attentionPulse(true))
         hosting.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
         window.contentView = hosting
         window.orderFrontRegardless()
+        XCTAssertNotNil(waitForPulse(in: hosting))
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        XCTAssertFalse(pulseViews(in: hosting).isEmpty)
 
         let before = hosting.layoutCount
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
