@@ -249,6 +249,166 @@ final class TerminalChatMessageListLayoutTests: XCTestCase {
         try assertShowsTheBottom(stage, "ekranı aştı")
     }
 
+    // MARK: - Kaydırdıkça yükleme (karar 210)
+
+    /// Listeyi gerçek store'dan çizer: kaydırma pencereyi gerçekten taşır.
+    private struct StoreHost: View {
+        let meta: TerminalMeta
+        let store: TerminalChatStore
+        var revealRequest: TerminalChatRevealRequest?
+
+        var body: some View {
+            TerminalChatMessageList(
+                meta: meta, session: store.session(for: meta.id) ?? TerminalChatStore.Session(), store: store,
+                documents: store.documents(for: meta.id), scrollToBottomRequest: 0, revealRequest: revealRequest
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.Chat.background)
+        }
+    }
+
+    @MainActor
+    private struct ScrollStage {
+        let store: TerminalChatStore
+        let id: TerminalID
+        let pin: ChatScrollPin.PinView
+        let scroll: NSScrollView
+
+        var session: TerminalChatStore.Session { store.session(for: id) ?? TerminalChatStore.Session() }
+        /// Ekranın en üstündeki satır ve ekrandaki yeri.
+        var topRow: (id: String, y: CGFloat)? {
+            let origin = scroll.contentView.bounds.minY
+            return pin.rows?.snapshot.firstRow(below: origin - pin.rowsTop).map { ($0.id, $0.minY - origin) }
+        }
+        func y(of id: String) -> CGFloat? {
+            pin.rows?.snapshot.row(id: id).map { $0.minY - scroll.contentView.bounds.minY }
+        }
+    }
+
+    private func pinView(in view: NSView) -> ChatScrollPin.PinView? {
+        if let pin = view as? ChatScrollPin.PinView { return pin }
+        for subview in view.subviews {
+            if let pin = pinView(in: subview) { return pin }
+        }
+        return nil
+    }
+
+    private func scrollStage(_ entries: [TerminalChatEntry]) throws -> ScrollStage {
+        let store = shell.terminalChat
+        store.sessions[meta.id] = session(entries)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: StoreHost(meta: meta, store: store).environment(\.shell, shell))
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        addTeardownBlock { @MainActor in window.close() }
+        settle()
+        return ScrollStage(
+            store: store, id: meta.id, pin: try XCTUnwrap(pinView(in: hosting)), scroll: try XCTUnwrap(scrollView(in: hosting))
+        )
+    }
+
+    /// Kullanıcı `delta` kadar kaydırır; en üstteki satır tam o kadar oynamalı.
+    private func userScroll(_ stage: ScrollStage, by delta: CGFloat, file: StaticString = #filePath, line: UInt = #line) throws {
+        let row = try XCTUnwrap(stage.topRow, file: file, line: line)
+        let clip = stage.scroll.contentView
+        let limit = (stage.scroll.documentView?.frame.height ?? 0) - clip.bounds.height
+        let target = min(max(clip.bounds.minY + delta, 0), limit)
+        let moved = target - clip.bounds.minY
+        clip.scroll(to: NSPoint(x: 0, y: target))
+        stage.scroll.reflectScrolledClipView(clip)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: stage.scroll)
+        settle(0.03)
+        let y = try XCTUnwrap(stage.y(of: row.id), "ekrandaki satır bırakıldı", file: file, line: line)
+        XCTAssertEqual(y, row.y - moved, accuracy: 1, "okunan yer kaydı", file: file, line: line)
+    }
+
+    /// Yukarı kaydırdıkça eskiler tıklamadan gelir ve okunan satır hiç
+    /// oynamaz; pencere sınırlı kalır; aşağı dönünce sohbetin sonuna varılır.
+    func testScrollingLoadsRowsAtBothEdgesWithoutMovingTheReader() throws {
+        let sentence = String(repeating: "the quick brown fox jumps over the lazy dog ", count: 9)
+        let stage = try scrollStage((0..<300).map { index in
+            TerminalChatEntry(
+                id: "m\(index)", author: index % 5 == 0 ? .user : .assistant,
+                text: (0...(index * 7 % 5)).map { "Paragraph \($0) of message \(index): \(sentence)" }.joined(separator: "\n\n"),
+                timestamp: nil
+            )
+        })
+        let opened = stage.session.window.range
+
+        var ticks = 0
+        while stage.session.laterCount == 0, ticks < 100 {
+            try userScroll(stage, by: -650)
+            ticks += 1
+        }
+        XCTAssertLessThan(stage.session.window.range.lowerBound, opened.lowerBound - opened.count, "eskiler kendiliğinden geldi")
+        XCTAssertGreaterThan(stage.session.laterCount, 0, "uzaktaki yeniler bırakıldı")
+        XCTAssertLessThanOrEqual(
+            TerminalChatWindow.weight(of: stage.session.visibleEntries),
+            TerminalChatWindow.trimBudget + TerminalChatWindow.stepBudget
+        )
+
+        ticks = 0
+        while !stage.pin.isPinned, ticks < 100 {
+            try userScroll(stage, by: 650)
+            ticks += 1
+        }
+        XCTAssertTrue(stage.pin.isPinned)
+        XCTAssertEqual(stage.session.laterCount, 0)
+    }
+
+    /// Ayrık pencerenin dibine çarpınca liste sohbetin sonuna akıp gitmez:
+    /// SwiftUI'ın dip çapası her gelen adımda konumu yeni sona yazıyordu.
+    func testHittingTheEndOfAPartialListDoesNotRunToTheEndOfTheChat() throws {
+        let stage = try scrollStage(wildEntries(600, seed: 4))
+        stage.store.reveal(entryID: "w4-100", in: stage.id)
+        settle(0.1)
+        XCTAssertGreaterThan(stage.session.laterCount, 300)
+
+        try userScroll(stage, by: 1_000_000)
+        settle(0.2)
+        XCTAssertGreaterThan(stage.session.laterCount, 300, "yalnız sıradaki adımlar geldi")
+        XCTAssertFalse(stage.pin.isPinned)
+    }
+
+    /// Arama pencerenin dışındaki eşleşmeye gider: satır eklenirken okunan yeri
+    /// korumak, aramanın kaydırmasını hedefinden şaşırtmaz.
+    func testSearchLandsOnAMatchOutsideTheWindow() throws {
+        for matchIndex in [20, 200] {
+            var entries = wildEntries(300, seed: 1)
+            entries[matchIndex] = TerminalChatEntry(id: "match", author: .user, text: "iğne", timestamp: nil)
+            let stage = try scrollStage(entries)
+            XCTAssertLessThan(matchIndex, stage.session.window.range.lowerBound)
+            try userScroll(stage, by: -60)
+
+            stage.store.openSearch(stage.id)
+            stage.store.setSearchText("iğne", for: stage.id)
+            settle(0.6)
+
+            let y = try XCTUnwrap(stage.y(of: "match"), "eşleşme \(matchIndex) çizilmedi")
+            XCTAssertGreaterThan(y, 0, "eşleşme \(matchIndex) ekranın üstünde")
+            XCTAssertLessThan(y, stage.scroll.contentView.bounds.height, "eşleşme \(matchIndex) ekranın altında")
+        }
+    }
+
+    /// `Jump to bottom`: ayrık pencere sohbetin son sayfasına döner ve dibe oturur.
+    func testShowLatestFromAPartialListLandsAtTheBottom() throws {
+        let stage = try scrollStage(wildEntries(300, seed: 1))
+        stage.store.reveal(entryID: "w1-40", in: stage.id)
+        settle(0.1)
+        XCTAssertGreaterThan(stage.session.laterCount, 0)
+
+        stage.store.showLatest(stage.id)
+        settle(0.05)
+        stage.pin.pin()
+        settle(0.1)
+        let clip = stage.scroll.contentView
+        XCTAssertEqual(clip.bounds.maxY, stage.scroll.documentView?.frame.height ?? 0, accuracy: 1)
+        XCTAssertTrue(stage.pin.isPinned)
+    }
+
     /// Çizilen satır sayısı pencereyle sınırlıdır: 200 satırlık sohbetin hepsi kurulmaz.
     func testOnlyTheWindowIsBuilt() {
         let entries = wildEntries(200, seed: 6)

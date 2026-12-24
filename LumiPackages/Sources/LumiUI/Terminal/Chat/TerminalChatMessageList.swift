@@ -7,6 +7,10 @@ import SwiftUI
 /// çalışırken `Working…`. Alttayken yeni içerikle birlikte kayar (dibe sabit —
 /// `ChatScrollPin`), yukarıdayken `Jump to bottom` çıkar.
 ///
+/// Listenin ucuna yaklaşınca sıradaki satırlar kendiliğinden gelir (karar 210):
+/// yukarı kaydırdıkça eskiler, aşağı dönerken yeniler; okunan satır yerinde
+/// kalır. `Load … messages` düğmeleri kaydırmayan kullanım (VoiceOver) içindir.
+///
 /// Liste TEMBEL DEĞİLDİR (karar 207): çizilen aralığın (`Session.window`)
 /// bütün satırları kurulur, dolayısıyla belge yüksekliği kesindir. `LazyVStack`
 /// çizilmemiş satırları tahmin ediyor, tahmin gerçeğin birkaç katına çıktığında
@@ -29,29 +33,37 @@ struct TerminalChatMessageList: View {
 
     @State private var isAtBottom = true
     @State private var jumpRequest = 0
+    @State private var rowPositions = ChatRowPositions()
 
     var body: some View {
         GeometryReader { geometry in
             let column = min(Theme.Chat.columnWidth, max(0, geometry.size.width - Theme.Spacing.xl * 2))
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    rows(column: column, proxy: proxy)
+                    rows(column: column)
                         .frame(width: column)
                         .padding(.horizontal, Theme.Spacing.xl)
-                        .padding(.top, Theme.Spacing.xl)
+                        .padding(.top, Self.topPadding)
                         .padding(.bottom, Theme.Spacing.lg)
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .bottom)
                         .background {
                             ChatScrollPin(
                                 pinRequest: scrollToBottomRequest &+ jumpRequest,
+                                rows: rowPositions,
+                                rowsTop: Self.topPadding,
+                                hasEarlier: session.hiddenCount > 0,
+                                hasLater: session.laterCount > 0,
                                 onPinnedChange: { pinned in
                                     isAtBottom = pinned
                                     store.setPinnedToBottom(pinned, for: meta.id)
-                                }
+                                },
+                                onNearEdge: loadRows
                             )
                         }
                 }
-                .defaultScrollAnchor(.bottom)
+                // Alttan satır gelirken dibe yaslanılmaz: SwiftUI listeyi her
+                // adımda yeni sona iterdi ve sohbet sonuna dek akıp giderdi.
+                .defaultScrollAnchor(session.laterCount > 0 ? nil : .bottom)
                 .overlay(alignment: .bottom) {
                     if !isAtBottom || session.laterCount > 0 { jumpToBottomButton }
                 }
@@ -70,13 +82,24 @@ struct TerminalChatMessageList: View {
         }
     }
 
-    private func rows(column: CGFloat, proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Chat.messageSpacing) {
+    private static var topPadding: CGFloat { Theme.Spacing.xl }
+
+    private func loadRows(_ request: ChatScrollPin.EdgeRequest) {
+        switch request {
+        case .earlier(let keepID): store.scrollEarlier(meta.id, keepingThrough: keepID)
+        case .later(let keepID): store.scrollLater(meta.id, keepingFrom: keepID)
+        }
+    }
+
+    private func rows(column: CGFloat) -> some View {
+        ChatRowStack(spacing: Theme.Chat.messageSpacing, positions: rowPositions) {
             if session.hiddenCount > 0 {
-                loadEarlierButton(proxy: proxy)
+                loadEarlierButton
             }
             ForEach(session.visibleEntries) { entry in
-                row(entry, column: column).id(entry.id)
+                row(entry, column: column)
+                    .id(entry.id)
+                    .layoutValue(key: ChatRowStack.RowID.self, value: entry.id)
             }
             if session.laterCount > 0 {
                 // Pencere eski bir yere atlamış: sohbetin devamı aşağıda.
@@ -117,18 +140,13 @@ struct TerminalChatMessageList: View {
         }
     }
 
-    private func loadEarlierButton(proxy: ScrollViewProxy) -> some View {
+    /// Sayfa üstte / altta açılır; okunan yeri `ChatScrollPin` tutar.
+    private var loadEarlierButton: some View {
         pageButton("Load earlier messages (\(session.hiddenCount))") {
-            // Sayfa üstte açılırken okunan yer kaymasın: eski ilk satır tutulur.
-            let anchor = session.visibleEntries.first?.id
             store.loadEarlier(meta.id)
-            if let anchor {
-                DispatchQueue.main.async { proxy.scrollTo(anchor, anchor: .top) }
-            }
         }
     }
 
-    /// Sayfa altta açılır; okunan yer zaten yerinde kalır.
     private var loadLaterButton: some View {
         pageButton("Load newer messages (\(session.laterCount))") {
             store.loadLater(meta.id)

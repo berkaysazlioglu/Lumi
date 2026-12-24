@@ -84,6 +84,44 @@ final class TerminalChatWindowTests: XCTestCase {
         XCTAssertEqual(TerminalChatWindow.pageEnd(in: rows, startingAt: -3), 5)
     }
 
+    // MARK: - Kaydırma adımı ve bırakma (karar 210)
+
+    func testAStepIsSmallerThanAPageAndAlwaysMoves() {
+        let rows = entries(300, characters: 900)
+        let step = 300 - TerminalChatWindow.stepStart(in: rows, endingAt: 300)
+        XCTAssertLessThan(step, 300 - TerminalChatWindow.pageStart(in: rows, endingAt: 300))
+        XCTAssertEqual(TerminalChatWindow.stepEnd(in: rows, startingAt: 0), step, "iki yönde aynı adım")
+
+        let huge = entries(5, characters: 200_000)
+        XCTAssertEqual(TerminalChatWindow.stepStart(in: huge, endingAt: 5), 4, "dev mesaj tek başına gelir")
+        XCTAssertEqual(TerminalChatWindow.stepEnd(in: huge, startingAt: 0), 1)
+        XCTAssertEqual(
+            TerminalChatWindow.stepStart(in: entries(100, characters: 1), endingAt: 100),
+            100 - TerminalChatWindow.maximumStepEntries
+        )
+    }
+
+    func testTrimmingDropsRowsFromTheFarEndDownToTheBudget() {
+        let rows = entries(100, characters: 5_000)
+        let end = TerminalChatWindow.trimmingEnd(of: 0..<100, in: rows, keepingThrough: 3)
+        XCTAssertEqual(end.lowerBound, 0)
+        XCTAssertLessThanOrEqual(TerminalChatWindow.weight(of: rows[end]), TerminalChatWindow.trimBudget)
+        XCTAssertGreaterThan(TerminalChatWindow.weight(of: rows[0..<(end.upperBound + 1)]), TerminalChatWindow.trimBudget)
+
+        let start = TerminalChatWindow.trimmingStart(of: 0..<100, in: rows, keepingFrom: 96)
+        XCTAssertEqual(start.upperBound, 100)
+        XCTAssertEqual(start.count, end.count)
+    }
+
+    /// Ekranda duran satır bütçe aşılsa da bırakılmaz.
+    func testTrimmingNeverDropsTheKeptRow() {
+        let rows = entries(100, characters: 5_000)
+        XCTAssertEqual(TerminalChatWindow.trimmingEnd(of: 0..<100, in: rows, keepingThrough: 60), 0..<61)
+        XCTAssertEqual(TerminalChatWindow.trimmingStart(of: 0..<100, in: rows, keepingFrom: 40), 40..<100)
+        XCTAssertEqual(TerminalChatWindow.trimmingEnd(of: 0..<100, in: rows, keepingThrough: 100), 0..<100)
+        XCTAssertEqual(TerminalChatWindow.trimmingEnd(of: 90..<100, in: rows, keepingThrough: 90), 90..<100, "bütçe içinde")
+    }
+
     /// Araç ve görsel taşıyan satır metinsiz de olsa ağırlık taşır.
     func testToolsAndImagesAddWeight() {
         let plain = TerminalChatEntry(id: "p", author: .assistant, text: "", timestamp: nil)

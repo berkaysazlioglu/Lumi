@@ -197,6 +197,168 @@ final class ChatScrollPinTests: XCTestCase {
         XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
     }
 
+    // MARK: - Okunan yer ve sayfa isteği (karar 210)
+
+    /// 100 pt'lik satırlar; `heights` belirli satırların boyunu değiştirir.
+    private func place(_ ids: Range<Int>, in fixture: Fixture, heights: [Int: CGFloat] = [:]) {
+        var y: CGFloat = 0
+        let rows = ids.map { id -> ChatRowPositions.Row in
+            let height = heights[id] ?? 100
+            defer { y += height }
+            return ChatRowPositions.Row(id: "r\(id)", minY: y, maxY: y + height)
+        }
+        fixture.pin.rows?.update(rows)
+        fixture.document.setFrameSize(NSSize(width: fixture.document.frame.width, height: y))
+    }
+
+    /// `ids` satırlarını taşıyan, `y`'de okunan liste ve gelen istekler.
+    private func makeRowsFixture(_ ids: Range<Int>, readingAt y: CGFloat) -> (Fixture, () -> [ChatScrollPin.EdgeRequest]) {
+        let fixture = makeFixture()
+        let requests = Box<[ChatScrollPin.EdgeRequest]>([])
+        fixture.pin.rows = ChatRowPositions()
+        fixture.pin.onNearEdge = { requests.value.append($0) }
+        place(ids, in: fixture)
+        fixture.scroll(to: y)
+        drainMainQueue()
+        return (fixture, { requests.value })
+    }
+
+    private final class Box<Value> {
+        var value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    /// Kullanıcının kaydırması: konum + AppKit'in canlı kaydırma bildirimi.
+    private func userScroll(_ fixture: Fixture, to y: CGFloat) {
+        fixture.scroll(to: y)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: fixture.scrollView)
+        drainMainQueue()
+    }
+
+    func testRowsAddedAboveKeepTheReadingPlace() {
+        let (fixture, _) = makeRowsFixture(100..<150, readingAt: 230)
+
+        place(90..<150, in: fixture)
+        XCTAssertEqual(fixture.offset, 1230, accuracy: 0.5, "10 satır eklendi: okunan satır yerinde")
+
+        // Üstteki bir görsel yüklendi, aynı anda alta mesaj geldi.
+        place(90..<155, in: fixture, heights: [92: 340])
+        XCTAssertEqual(fixture.offset, 1470, accuracy: 0.5)
+
+        place(90..<155, in: fixture, heights: [92: 340, 130: 900])
+        XCTAssertEqual(fixture.offset, 1470, accuracy: 0.5, "okunan yerin altı büyürse liste oynamaz")
+    }
+
+    /// Üste eklenen kadar alttan bırakılınca belge boyu değişmez: konum
+    /// yerleşimin sonunda (`layout`) uyarlanır.
+    func testRowsShiftingWithoutAHeightChangeKeepTheReadingPlace() {
+        let (fixture, _) = makeRowsFixture(100..<150, readingAt: 1230)
+
+        // SwiftUI görünümü günceller (`updateNSView`), sonra satırları yerleştirir.
+        fixture.pin.needsLayout = true
+        place(90..<140, in: fixture)
+        fixture.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(fixture.offset, 2230, accuracy: 0.5)
+
+        // Yerleşim çizimden bir tur önce biterse oturtma onu bekler.
+        place(100..<150, in: fixture)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: fixture.scrollView)
+        drainMainQueue()
+        fixture.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(fixture.offset, 1230, accuracy: 0.5)
+    }
+
+    func testScrollingUpNearTheTopAsksForEarlierRows() {
+        let (fixture, requests) = makeRowsFixture(100..<300, readingAt: 5000)
+        fixture.pin.hasEarlier = true
+        let lookahead = ChatScrollPin.lookahead(visibleHeight: 300)
+
+        userScroll(fixture, to: lookahead + 200)
+        XCTAssertEqual(requests(), [], "uç henüz uzakta")
+
+        userScroll(fixture, to: lookahead - 50)
+        guard case .earlier(let keepID)? = requests().first else { return XCTFail("istek yok") }
+        let lastVisible = 100 + Int((lookahead - 50 + 300) / 100)
+        let kept = Int(keepID?.dropFirst() ?? "") ?? 0
+        XCTAssertGreaterThan(kept, lastVisible, "ekrandaki satırlar ve payı korunur")
+    }
+
+    /// Aşağı kaydırırken üst uç, yukarı kaydırırken alt uç istenmez: az önce
+    /// bırakılan satırlar geri çağrılmaz.
+    func testOnlyTheEdgeInTheScrollDirectionIsAsked() {
+        let (fixture, requests) = makeRowsFixture(100..<115, readingAt: 500)
+        fixture.pin.hasEarlier = true
+        fixture.pin.hasLater = true
+
+        userScroll(fixture, to: 620)
+        XCTAssertFalse(requests().isEmpty)
+        XCTAssertTrue(requests().allSatisfy { if case .later = $0 { true } else { false } })
+
+        let before = requests().count
+        userScroll(fixture, to: 500)
+        XCTAssertGreaterThan(requests().count, before)
+        XCTAssertTrue(requests().dropFirst(before).allSatisfy { if case .earlier = $0 { true } else { false } })
+    }
+
+    /// Arama / görev çipi listeyi kendisi kaydırır: hedefi sürerken satır eklenmez.
+    func testProgrammaticScrollDoesNotAskForRows() {
+        let (fixture, requests) = makeRowsFixture(100..<300, readingAt: 5000)
+        fixture.pin.hasEarlier = true
+
+        fixture.scroll(to: 50)
+        drainMainQueue()
+
+        XCTAssertEqual(requests(), [])
+    }
+
+    /// Lastik bantta beklenir; geri dönüş "aşağı" görünse de uç yeniden sorulur.
+    func testRowsAreAskedAfterTheRubberBandSettlesAtTheTop() {
+        let (fixture, requests) = makeRowsFixture(100..<300, readingAt: 5000)
+        fixture.pin.hasEarlier = true
+        let center = NotificationCenter.default
+        center.post(name: NSScrollView.willStartLiveScrollNotification, object: fixture.scrollView)
+
+        userScroll(fixture, to: -40)
+        XCTAssertEqual(requests(), [])
+
+        fixture.scroll(to: 0)
+        center.post(name: NSScrollView.didEndLiveScrollNotification, object: fixture.scrollView)
+        drainMainQueue()
+        XCTAssertFalse(requests().isEmpty)
+    }
+
+    /// Ekranı doldurmayan liste kaydırılamaz: eskiler kaydırma beklemeden gelir.
+    func testListThatCannotScrollAsksWithoutScrolling() {
+        let fixture = makeFixture()
+        var requests: [ChatScrollPin.EdgeRequest] = []
+        fixture.pin.rows = ChatRowPositions()
+        fixture.pin.hasEarlier = true
+        fixture.pin.onNearEdge = { requests.append($0) }
+
+        place(100..<103, in: fixture)
+        drainMainQueue()
+
+        XCTAssertFalse(requests.isEmpty)
+    }
+
+    /// Listenin sonu sohbetin sonu değilse dibe sabitlenmez: alttan gelen
+    /// satırlar okunan yeri kaydırmaz.
+    func testBottomOfAPartialListIsNotPinned() {
+        let (fixture, _) = makeRowsFixture(100..<150, readingAt: 1000)
+        fixture.pin.hasLater = true
+
+        fixture.scroll(to: fixture.bottomOffset)
+        XCTAssertFalse(fixture.pin.isPinned)
+        let offset = fixture.offset
+        place(100..<170, in: fixture)
+        XCTAssertEqual(fixture.offset, offset, accuracy: 0.5)
+
+        fixture.pin.hasLater = false
+        fixture.pin.pin()
+        XCTAssertTrue(fixture.pin.isPinned)
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
     // MARK: - Hesap
 
     func testDistanceAndBottomOrigin() {

@@ -5,20 +5,48 @@ import LumiKit
 /// burada oturumun penceresi satırlar değiştikçe yerinde tutulur ve kullanıcı
 /// eylemleriyle (daha eski / daha yeni sayfa, sona dön, bir satıra git) taşınır.
 public extension TerminalChatStore {
-    /// Pencerenin üstündeki bir sayfa daha açılır.
+    /// Pencerenin üstündeki bir sayfa daha açılır (düğme).
     func loadEarlier(_ id: TerminalID) {
         guard let session = sessions[id], session.hiddenCount > 0 else { return }
         let start = TerminalChatWindow.pageStart(in: session.entries, endingAt: session.window.range.lowerBound)
-        sessions[id]?.window.range = start..<session.window.range.upperBound
+        setRange(start..<session.window.range.upperBound, for: id)
     }
 
-    /// Pencerenin altındaki bir sayfa daha açılır; sona varınca pencere yeniden
-    /// sohbetin sonunu izler.
+    /// Pencerenin altındaki bir sayfa daha açılır (düğme); sona varınca pencere
+    /// yeniden sohbetin sonunu izler.
     func loadLater(_ id: TerminalID) {
         guard let session = sessions[id], session.laterCount > 0 else { return }
         let end = TerminalChatWindow.pageEnd(in: session.entries, startingAt: session.window.range.upperBound)
-        sessions[id]?.window.range = session.window.range.lowerBound..<end
-        sessions[id]?.window.followsTail = end == session.entries.count
+        setRange(session.window.range.lowerBound..<end, for: id)
+    }
+
+    /// Kaydırma listenin başına yaklaştı (karar 210): üstten bir adım gelir,
+    /// pencere sınırını aşan satırlar alttan bırakılır. `keepID` ve üstü
+    /// (ekran + pay) bırakılmaz; kimlik bilinmiyorsa hiçbir satır bırakılmaz.
+    func scrollEarlier(_ id: TerminalID, keepingThrough keepID: String?) {
+        guard let session = sessions[id], session.hiddenCount > 0 else { return }
+        let entries = session.entries
+        let range = session.window.range
+        let start = TerminalChatWindow.stepStart(in: entries, endingAt: range.lowerBound)
+        let keep = entries[range].lastIndex { $0.id == keepID } ?? range.upperBound
+        setRange(TerminalChatWindow.trimmingEnd(of: start..<range.upperBound, in: entries, keepingThrough: keep), for: id)
+    }
+
+    /// `scrollEarlier`'ın aşağı yönü: alttan bir adım gelir, üstten bırakılır.
+    func scrollLater(_ id: TerminalID, keepingFrom keepID: String?) {
+        guard let session = sessions[id], session.laterCount > 0 else { return }
+        let entries = session.entries
+        let range = session.window.range
+        let end = TerminalChatWindow.stepEnd(in: entries, startingAt: range.upperBound)
+        let keep = entries[range].firstIndex { $0.id == keepID } ?? range.lowerBound
+        setRange(TerminalChatWindow.trimmingStart(of: range.lowerBound..<end, in: entries, keepingFrom: keep), for: id)
+    }
+
+    private func setRange(_ range: Range<Int>, for id: TerminalID) {
+        guard var window = sessions[id]?.window else { return }
+        window.range = range
+        window.followsTail = range.upperBound == sessions[id]?.entries.count
+        sessions[id]?.window = window
     }
 
     /// Pencere sohbetin son sayfasına döner (`Jump to bottom`, gönderim).

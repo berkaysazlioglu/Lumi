@@ -431,6 +431,53 @@ final class TerminalChatStoreTests: XCTestCase {
         XCTAssertTrue(store.session(for: id)?.visibleEntries.contains { $0.id == "m5" } == true, "üst uç yerinde")
     }
 
+    /// Karar 210: kaydırdıkça eskiler gelir, uzaktaki yeni satırlar bırakılır;
+    /// aşağı dönünce pencere yeniden sohbetin sonunu izler.
+    func testScrollingWalksTheChatInABoundedWindow() async throws {
+        let records = (0..<200).map { long("m\($0)", characters: 3_000) }
+        let store = await followedStore([.snapshot(records)])
+        let limit = TerminalChatWindow.trimBudget + TerminalChatWindow.stepBudget
+
+        var steps = 0
+        while let session = store.session(for: id), session.hiddenCount > 0, steps < 300 {
+            // Ekranda pencerenin ilk satırları duruyor.
+            let visible = try XCTUnwrap(session.visibleEntries.dropFirst(2).first?.id)
+            store.scrollEarlier(id, keepingThrough: visible)
+            let next = try XCTUnwrap(store.session(for: id))
+            XCTAssertLessThan(next.hiddenCount, session.hiddenCount)
+            XCTAssertTrue(next.visibleEntries.contains { $0.id == visible }, "ekrandaki satır bırakılmaz")
+            XCTAssertLessThanOrEqual(TerminalChatWindow.weight(of: next.visibleEntries), limit)
+            steps += 1
+        }
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m0")
+        XCTAssertEqual(store.session(for: id)?.window.followsTail, false)
+
+        store.apply(.append([text("n1", .assistant, "yeni")]), to: id)
+        XCTAssertFalse(store.session(for: id)?.visibleEntries.contains { $0.id == "n1" } == true)
+
+        steps = 0
+        while let session = store.session(for: id), session.laterCount > 0, steps < 300 {
+            let visible = try XCTUnwrap(session.visibleEntries.dropLast(2).last?.id)
+            store.scrollLater(id, keepingFrom: visible)
+            let next = try XCTUnwrap(store.session(for: id))
+            XCTAssertTrue(next.visibleEntries.contains { $0.id == visible })
+            XCTAssertLessThanOrEqual(TerminalChatWindow.weight(of: next.visibleEntries), limit)
+            steps += 1
+        }
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.last?.id, "n1")
+        XCTAssertEqual(store.session(for: id)?.window.followsTail, true)
+    }
+
+    /// Hangi satırın görüldüğü bilinmiyorsa hiçbir satır bırakılmaz.
+    func testScrollingWithoutAKnownRowOnlyAdds() async {
+        let store = await followedStore([.snapshot((0..<60).map { long("m\($0)", characters: 10_000) })])
+        for _ in 0..<20 { store.scrollEarlier(id, keepingThrough: nil) }
+        XCTAssertEqual(store.session(for: id)?.laterCount, 0)
+        XCTAssertGreaterThan(
+            TerminalChatWindow.weight(of: store.session(for: id)?.visibleEntries ?? []), TerminalChatWindow.trimBudget
+        )
+    }
+
     func testSearchSelectsNewestMatchAndWraps() async {
         let store = await followedStore([.snapshot([
             text("u1", .user, "hata var"),
