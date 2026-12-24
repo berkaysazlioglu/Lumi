@@ -35,7 +35,7 @@ struct CheckoutRow: View {
 
     private func row(_ agents: [AgentRow.Model]) -> some View {
         HoverReader { isHovering in
-            HStack(spacing: Theme.Spacing.sm) {
+            HStack(spacing: 0) {
                 Button { shell.navigation.openTab(checkout.path) } label: {
                     HStack(spacing: Theme.Spacing.sm) {
                         icon
@@ -48,6 +48,10 @@ struct CheckoutRow: View {
                         Spacer(minLength: 0)
                         summary(agents)
                     }
+                    .padding(.leading, Theme.Spacing.xl)
+                    .padding(.trailing, Theme.Spacing.sm)
+                    .padding(.vertical, Theme.Spacing.xs)
+                    .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -58,11 +62,11 @@ struct CheckoutRow: View {
                 if isOpenTab {
                     closeTabButton
                         .opacity(isHovering || isActive ? 1 : 0)
+                        .padding(.trailing, Theme.Spacing.sm)
+                        .padding(.vertical, Theme.Spacing.xs)
                 }
             }
-            .padding(.leading, Theme.Spacing.xl)
-            .padding(.trailing, Theme.Spacing.sm)
-            .padding(.vertical, Theme.Spacing.xs)
+            .fixedSize(horizontal: false, vertical: true)
             // Aktif checkout'un kartı zaten vurgulu; diğerleri ajan
             // satırlarıyla aynı hover zeminini alır.
             .background(isHovering && !isActive ? Theme.bgElevated : Color.clear)

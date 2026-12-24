@@ -20,8 +20,10 @@ struct ClaudeAccountRow<Trailing: View>: View {
     let action: () -> Void
     @ViewBuilder var trailing: Trailing
 
+    private var hasTrailing: Bool { Trailing.self != EmptyView.self }
+
     var body: some View {
-        HStack(spacing: Theme.Spacing.md) {
+        HStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: Theme.Spacing.md) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
@@ -51,14 +53,22 @@ struct ClaudeAccountRow<Trailing: View>: View {
                         LumiSpinner()
                     }
                 }
+                .padding(.leading, Theme.Spacing.lg)
+                .padding(.trailing, hasTrailing ? Theme.Spacing.md : Theme.Spacing.lg)
+                .padding(.vertical, Theme.Spacing.md)
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(isDisabled || isActive || !isSelectable)
-            trailing
+            if hasTrailing {
+                trailing
+                    .padding(.trailing, Theme.Spacing.lg)
+                    .padding(.vertical, Theme.Spacing.md)
+            }
         }
-        .padding(.horizontal, Theme.Spacing.lg)
-        .padding(.vertical, Theme.Spacing.md)
+        // Etiket kartın yüksekliğini doldurur; kart içeriği kadar kalır.
+        .fixedSize(horizontal: false, vertical: true)
         .background(isActive ? Theme.accentPrimary.opacity(0.08) : Theme.bgElevated)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
         .overlay(

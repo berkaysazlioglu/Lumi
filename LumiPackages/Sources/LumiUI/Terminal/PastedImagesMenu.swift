@@ -81,7 +81,7 @@ private enum PastedImageRowMetrics {
 }
 
 /// Önizleme + ad satırı; satırın kendisi `action`, sağda çağıranın butonları.
-private struct PastedImageRow<Trailing: View>: View {
+struct PastedImageRow<Trailing: View>: View {
     let image: ClaudePastedImage
     let action: () -> Void
     @ViewBuilder let trailing: () -> Trailing
@@ -90,12 +90,12 @@ private struct PastedImageRow<Trailing: View>: View {
 
     var body: some View {
         HoverReader { isHovering in
-            HStack(spacing: Theme.Spacing.sm) {
+            HStack(spacing: 0) {
                 Button(action: action) { label }
                     .buttonStyle(.plain)
                 trailing().fixedSize()
             }
-            .padding(.horizontal, Theme.Spacing.sm)
+            .padding(.trailing, Theme.Spacing.sm)
             .frame(height: PastedImageRowMetrics.height)
             .background(isHovering ? Theme.bgDeep : .clear)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
@@ -137,7 +137,8 @@ private struct PastedImageRow<Trailing: View>: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Spacing.sm)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 

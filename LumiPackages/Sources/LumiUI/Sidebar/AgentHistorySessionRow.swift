@@ -29,7 +29,7 @@ struct AgentHistorySessionRow: View {
 
     var body: some View {
         HoverReader { isHovered in
-            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     HStack(alignment: .center, spacing: Theme.Spacing.xs) {
                         title
@@ -38,6 +38,9 @@ struct AgentHistorySessionRow: View {
                     if !isExpanded { preview }
                     metadata
                 }
+                .padding(.horizontal, Theme.Spacing.md)
+                .padding(.vertical, Theme.Spacing.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: actions.toggle)
                 if isExpanded {
@@ -48,14 +51,16 @@ struct AgentHistorySessionRow: View {
                         onRevealPath: actions.revealPath,
                         onExport: actions.export
                     )
+                    .padding(.horizontal, Theme.Spacing.md)
+                    .padding(.bottom, Theme.Spacing.sm)
                 }
             }
-            .padding(.horizontal, Theme.Spacing.md)
-            .padding(.vertical, Theme.Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(isHovered && !isExpanded ? Theme.bgElevated.opacity(Self.hoverTint) : Color.clear)
             .onRightClick { isMenuPresented = true }
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline) }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.border).frame(height: Theme.Stroke.hairline).allowsHitTesting(false)
+            }
         }
     }
 

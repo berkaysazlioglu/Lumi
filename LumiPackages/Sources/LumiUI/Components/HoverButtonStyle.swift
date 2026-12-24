@@ -11,6 +11,11 @@ import SwiftUI
 ///     Text("x").foregroundStyle(isHovering ? Theme.textPrimary : Theme.textMuted)
 /// }
 /// ```
+///
+/// Hover zemini çizilen satırın tıklama alanı zeminin TAMAMIDIR: satırın iç
+/// boşluğu `Button`'ın dışına değil etiketinin içine (`contentShape`'ten önce)
+/// yazılır. Dışarıda kalan boşluk aydınlanıyor ama tıkı yutuyordu
+/// (`RowHitAreaTests` satırları noktasına kadar tıklar).
 struct HoverReader<Content: View>: View {
     @ViewBuilder let content: (Bool) -> Content
 

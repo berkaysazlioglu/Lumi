@@ -45,12 +45,18 @@ struct SourceControlView: View {
                 onToggle: { shell.layout.toggleSourceControlChangesCollapsed() }
             ) {
                 if !changes.isEmpty {
-                    Button(selectedCount == changes.count ? "Deselect All" : "Select All") {
-                        shell.git.toggleSelectAll(repoPath)
+                    Button { shell.git.toggleSelectAll(repoPath) } label: {
+                        Text(selectedCount == changes.count ? "Deselect All" : "Select All")
+                            .font(Theme.Typography.ui(.caption))
+                            .foregroundStyle(Theme.textSecondary)
+                            // Başlığın kalanı listeyi açıp kapatır; kıl payı
+                            // kaçan tık listeyi kapatmasın diye düğme başlığın
+                            // yüksekliğini ve sağ kenarını doldurur.
+                            .padding(.horizontal, Theme.Spacing.md)
+                            .frame(maxHeight: .infinity)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .font(Theme.Typography.ui(.caption))
-                    .foregroundStyle(Theme.textSecondary)
                 }
             }
             if !changesCollapsed {
@@ -154,10 +160,14 @@ struct SourceControlView: View {
         let name = (change.path as NSString).lastPathComponent
         let isSelected = shell.git.isSelected(repoPath, path: change.path)
         return HoverReader { hovering in
-            HStack(spacing: Theme.Spacing.sm) {
+            HStack(spacing: 0) {
                 Button { shell.git.toggleFile(repoPath, path: change.path) } label: {
                     Image(systemName: isSelected ? "checkmark.square.fill" : "square")
                         .foregroundStyle(Theme.textSecondary)
+                        .padding(.leading, Theme.Spacing.md)
+                        .padding(.trailing, Theme.Spacing.sm)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Include \(change.path) in commit")
@@ -177,6 +187,8 @@ struct SourceControlView: View {
                             .font(Theme.Typography.mono(.caption, weight: .medium))
                             .foregroundStyle(color)
                     }
+                    .padding(.trailing, Theme.Spacing.md)
+                    .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -186,7 +198,6 @@ struct SourceControlView: View {
                 .contextMenu { changeContextMenu(change) }
             }
             .font(Theme.Typography.ui(.body))
-            .padding(.horizontal, Theme.Spacing.md)
             .frame(height: Theme.Row.compact)
             .background(hovering ? Theme.bgElevated : .clear)
         }

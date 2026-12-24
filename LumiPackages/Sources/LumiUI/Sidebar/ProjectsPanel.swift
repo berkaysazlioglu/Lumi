@@ -263,10 +263,13 @@ public struct ProjectsPanel: View {
         Self.projectMenuItems(project, shell: shell, isOperationRunning: operationBelongs(to: project))
     }
 
+    /// Eylem düğmesinin kenarı + üstte ve altta nefes payı.
+    private static var projectRowHeight: CGFloat { Theme.Spacing.xxl + Theme.Spacing.xxs * 2 }
+
     private func projectRowContent(_ project: Repo, isHovering: Bool) -> some View {
         let actionFocusPrefix = project.path + "#"
         let showsActions = isHovering || focusedProjectAction?.hasPrefix(actionFocusPrefix) == true
-        return HStack(spacing: Theme.Spacing.sm) {
+        return HStack(spacing: 0) {
             // Düğme değil: `Button` fareyi izleyip başlığın sürüklenmesini
             // engelliyordu (`sidebarRowAction`).
             HStack(spacing: Theme.Spacing.sm) {
@@ -284,7 +287,10 @@ public struct ProjectsPanel: View {
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.leading, Theme.Spacing.xs)
+            .padding(.trailing, Theme.Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: Self.projectRowHeight)
             .sidebarRowAction { toggleProject(project) }
             .accessibilityLabel("Toggle workspaces for \(project.name)")
             HStack(spacing: Theme.Spacing.xxs) {
@@ -310,14 +316,15 @@ public struct ProjectsPanel: View {
                 Image(systemName: shell.layout.isSidebarProjectCollapsed(project.path) ? "chevron.right" : "chevron.down")
                     .font(Theme.Typography.captionMono)
                     .foregroundStyle(Theme.textMuted)
-                    .frame(width: Theme.Spacing.xl, height: Theme.Spacing.xl)
+                    .frame(width: Theme.Spacing.xl)
+                    .padding(.leading, Theme.Spacing.sm)
+                    .padding(.trailing, Theme.Spacing.xs)
+                    .frame(height: Self.projectRowHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHidden(true)
         }
-        .padding(.horizontal, Theme.Spacing.xs)
-        .padding(.vertical, Theme.Spacing.xxs)
         // Ajan satırlarıyla aynı hover zemini: satırın tıklanabilir (ve
         // sürüklenebilir) olduğu imleç gelince belli olur.
         .background(isHovering ? Theme.bgElevated : Color.clear)

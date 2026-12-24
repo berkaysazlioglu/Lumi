@@ -120,7 +120,7 @@ struct ResourceSessionRow: View {
 
     var body: some View {
         HoverReader { hovering in
-            HStack(spacing: Theme.Spacing.sm) {
+            HStack(spacing: 0) {
                 Button(action: onNavigate) {
                     HStack(spacing: Theme.Spacing.sm) {
                         Circle()
@@ -135,6 +135,9 @@ struct ResourceSessionRow: View {
                         Spacer(minLength: 0)
                         ResourceMetricPair(metrics: session.metrics, size: .label)
                     }
+                    .padding(.leading, ResourceUsageColumns.sessionIndent)
+                    .padding(.trailing, Theme.Spacing.sm)
+                    .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -144,7 +147,6 @@ struct ResourceSessionRow: View {
                         .opacity(hovering ? 1 : 0)
                 }
             }
-            .padding(.leading, ResourceUsageColumns.sessionIndent)
             .padding(.trailing, Theme.Spacing.md)
             .frame(height: Theme.Row.control)
             .background(hovering ? Theme.bgElevated.opacity(Self.hoverOpacity) : .clear)

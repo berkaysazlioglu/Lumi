@@ -73,21 +73,36 @@ struct SectionHeader<Trailing: View>: View {
     }
 
     var body: some View {
+        if let onToggle { toggleHeader(onToggle) } else { staticHeader }
+    }
+
+    private var staticHeader: some View {
         HStack(spacing: Theme.Spacing.md) {
-            if let onToggle {
-                Button(action: onToggle) { titleRow.contentShape(Rectangle()) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        "\(title), \(isExpanded ? "collapse" : "expand") section"
-                    )
-            } else {
-                titleRow
-            }
+            titleRow
             Spacer(minLength: 0)
             trailing()
             if disclosure == .trailing { chevron }
         }
         .padding(contentPadding)
+    }
+
+    /// Başlığın tamamı açıp kapatır: iç boşluk düğmenin etiketindedir.
+    /// `trailing` başlığın kenarına kadar uzanır ve yüksekliğini doldurabilir
+    /// (`maxHeight: .infinity`); sağ payını kendi etiketinde taşır.
+    private func toggleHeader(_ onToggle: @escaping () -> Void) -> some View {
+        HStack(spacing: 0) {
+            Button(action: onToggle) {
+                titleRow
+                    .padding(contentPadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title), \(isExpanded ? "collapse" : "expand") section")
+            trailing()
+            if disclosure == .trailing { chevron.padding(.trailing, contentPadding) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var titleRow: some View {

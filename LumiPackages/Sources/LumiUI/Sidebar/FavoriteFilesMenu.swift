@@ -157,14 +157,14 @@ struct FavoriteFileRow<Trailing: View>: View {
 
     var body: some View {
         HoverReader { isHovering in
-            HStack(spacing: Theme.Spacing.sm) {
+            HStack(spacing: 0) {
                 Button { action?() } label: { label }
                     .buttonStyle(.plain)
                     .disabled(action == nil)
                 // Butonlar sıkışmaz; dar listede ad `…` ile kısalır.
                 trailing().fixedSize()
             }
-            .padding(.horizontal, Theme.Spacing.md)
+            .padding(.trailing, Theme.Spacing.md)
             .frame(height: FavoriteFileRowMetrics.height)
             .background((isHovering || isSelected) ? Theme.bgDeep : .clear)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
@@ -198,7 +198,9 @@ struct FavoriteFileRow<Trailing: View>: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Theme.Spacing.md)
+        .padding(.trailing, Theme.Spacing.sm)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
