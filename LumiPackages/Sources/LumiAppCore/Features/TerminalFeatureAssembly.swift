@@ -20,6 +20,8 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     private(set) var terminalChat: TerminalChatStore!
     private var services: (any ServiceRegistry)!
     private var shared: SharedStores!
+    /// Chat'in izin / soru kartları (karar 211) hook olaylarından beslenir.
+    private var chatHooks: Task<Void, Never>?
 
     func build(services: any ServiceRegistry, shared: SharedStores) {
         self.services = services
@@ -28,7 +30,13 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         terminalChat = TerminalChatStore(
             source: services.terminalChatSource,
             terminals: shared.terminals,
-            images: services.terminalChatImages
+            images: services.terminalChatImages,
+            screens: services.terminalScreens,
+            sideQuestions: services.sideQuestions,
+            files: TerminalChatFileIndex(
+                isSearchable: { [navigation = shared.navigation] in !navigation.isLooseTerminalPath($0) },
+                tree: { [repo = services.repo] in await repo.fileTree(repoPath: $0) }
+            )
         )
         wireCustomViewRemoval(shared)
         // Karar 195: doğan Claude terminali ayar açıksa chat görünümüyle açılır.
@@ -143,6 +151,15 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         shared.terminals.applyAutoMinimize(config.autoMinimizeOnSend)
         terminalChat.applyOpensByDefault(config.claudeChatViewByDefault)
         services.terminal.setClaudeLaunchDefaults(config.claudeLaunchDefaults)
+        startChatHooks()
+    }
+
+    private func startChatHooks() {
+        guard chatHooks == nil else { return }
+        let stream = services.agentHooks.events()
+        chatHooks = Task { @MainActor [weak terminalChat] in
+            for await event in stream { terminalChat?.noteHook(event) }
+        }
     }
 
     /// Font/cursor callback dansı (eski `ConfigSideEffectCoordinator` +
@@ -183,6 +200,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
     }
 
     func shutdown() async {
+        chatHooks?.cancel()
         services.terminal.killAll()
         // Global NSEvent monitörleri (klavye/odak) bırakılır — sızıntı önlemi.
         services.terminal.shutdown()

@@ -30,6 +30,8 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var claudeMods: any ClaudeModServicing = FakeClaudeModService()
     public var git: any GitServicing
     public var commitMessages: any CommitMessageGenerating = FakeCommitMessageGenerator()
+    public var sideQuestions: any ClaudeSideQuestioning = FakeClaudeSideQuestions()
+    public var terminalScreens: any TerminalScreenReading = FakeTerminalScreens()
     public var quickCommandGenerator: any QuickCommandGenerating = FakeQuickCommandGenerator()
     public var quickCommandScripts: any QuickCommandScriptWriting = FakeQuickCommandScriptWriter()
     public var quickCommandLauncher: any QuickCommandBackgroundLaunching = FakeQuickCommandBackgroundLauncher()

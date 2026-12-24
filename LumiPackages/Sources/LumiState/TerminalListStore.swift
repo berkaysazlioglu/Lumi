@@ -187,6 +187,15 @@ public final class TerminalListStore: StoreLifecycle {
         }
     }
 
+    /// Ham tuş dizisi (karar 211): chat'in Claude TUI'sinde gezinmesi — menü
+    /// rakamı, ⇧⇥, ⌃U. Metin için `paste` kullanılır.
+    @discardableResult
+    public func write(keys: String, to id: TerminalID) -> Bool {
+        toasts.reporting {
+            try self.service.write(id: id, text: keys)
+        }
+    }
+
     /// Dosya yollarını sürükle-bırakla aynı biçimde (quote'lu, CR'sız) yazar —
     /// Claude Code görsel yolunu `[Image #N]` eki yapar (karar 192, karar 143 ek).
     @discardableResult

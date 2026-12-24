@@ -27,6 +27,14 @@ struct ComposerTextView: NSViewRepresentable {
     /// Açık bir menü (chat'in `/` menüsü) tuşu tüketirse `true` döner; o zaman
     /// alan tuşu işlemez (karar 196).
     var onMenuKey: ((ComposerMenuKey) -> Bool)?
+    /// Doluysa yapıştırılan / bırakılan DOSYALAR (görsel dahil) buraya gider
+    /// (karar 211).
+    var onFiles: (([URL]) -> Void)?
+    /// İmleç taşındı (UTF-16 konumu) — `@dosya` menüsü bunu izler.
+    var onCaret: ((Int) -> Void)?
+    /// Dışarıdan yazılan metinde imlecin konacağı yer; uygulanınca bildirilir.
+    var requestedCaret: Int?
+    var onCaretApplied: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -39,6 +47,7 @@ struct ComposerTextView: NSViewRepresentable {
         textView.insertionPointColor = textColor
         textView.string = text
         textView.onImages = onImages
+        textView.onFiles = onFiles
         scrollView.focusWhenShown = focusesWhenShown
         context.coordinator.lastFocusRequest = focusRequest
         return scrollView
@@ -48,6 +57,7 @@ struct ComposerTextView: NSViewRepresentable {
         context.coordinator.parent = self
         let textView = scrollView.textView
         textView.onImages = onImages
+        textView.onFiles = onFiles
         if textView.font != font {
             textView.font = font
             scrollView.invalidateIntrinsicContentSize()
@@ -61,17 +71,30 @@ struct ComposerTextView: NSViewRepresentable {
             scrollView.focusSoon()
         }
         // Gönderim taslağı boşaltır; yazım sırasında metin zaten aynıdır.
-        guard textView.string != text, !textView.hasMarkedText() else { return }
-        textView.string = text
-        // Dışarıdan yazılan metinde (komut tamamlama) imleç sonda dursun.
-        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-        scrollView.invalidateIntrinsicContentSize()
+        guard !textView.hasMarkedText() else { return }
+        let isReplaced = textView.string != text
+        if isReplaced {
+            context.coordinator.isReplacingText = true
+            textView.string = text
+            context.coordinator.isReplacingText = false
+            scrollView.invalidateIntrinsicContentSize()
+        }
+        guard isReplaced || requestedCaret != nil else { return }
+        // Dışarıdan yazılan metinde (komut / dosya tamamlama) imleç istenen
+        // yerde, yoksa sonda durur.
+        let end = (text as NSString).length
+        textView.setSelectedRange(NSRange(location: min(requestedCaret ?? end, end), length: 0))
+        guard requestedCaret != nil else { return }
+        let applied = onCaretApplied
+        DispatchQueue.main.async { applied() }
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerTextView
         var lastFocusRequest = 0
+        /// Metin dışarıdan yazılıyor: ara imleç konumu bildirilmez.
+        var isReplacingText = false
 
         init(parent: ComposerTextView) {
             self.parent = parent
@@ -81,6 +104,12 @@ struct ComposerTextView: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else { return }
             parent.text = textView.string
             (textView.enclosingScrollView as? ComposerScrollView)?.invalidateIntrinsicContentSize()
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !isReplacingText, let onCaret = parent.onCaret,
+                  let textView = notification.object as? NSTextView else { return }
+            onCaret(textView.selectedRange().location)
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -129,11 +158,24 @@ enum ComposerMenuKey {
     }
 }
 
-/// ⌘V ve sürükle-bırakta görseli metin yerine eke çeviren metin görünümü.
+/// ⌘V ve sürükle-bırakta görseli (ve istenirse her dosyayı) metin yerine eke
+/// çeviren metin görünümü.
 final class ComposerNSTextView: NSTextView {
     var onImages: (([PasteboardImages.Item]) -> Void)?
+    var onFiles: (([URL]) -> Void)?
+
+    /// Dosya taşıyan pano `onFiles`'a gider; `true` = tüketildi.
+    private func takeFiles(from pasteboard: NSPasteboard) -> Bool {
+        guard let onFiles else { return false }
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        guard !urls.isEmpty else { return false }
+        onFiles(urls)
+        return true
+    }
 
     override func paste(_ sender: Any?) {
+        if takeFiles(from: .general) { return }
         if let onImages {
             let items = PasteboardImages.items(from: .general)
             if !items.isEmpty {
@@ -145,6 +187,7 @@ final class ComposerNSTextView: NSTextView {
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if takeFiles(from: sender.draggingPasteboard) { return true }
         if let onImages {
             let items = PasteboardImages.items(from: sender.draggingPasteboard)
             if !items.isEmpty {

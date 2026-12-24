@@ -71,6 +71,13 @@ public final class TerminalChatStore {
         /// gönderim anındaki satır sayısı. Claude Code sıkıştırma sürerken hiçbir
         /// şey yazmaz ve durum `working` olmaz — gösterge buna bakar.
         public var compactionBaseline: Int?
+        /// Karar 211: son cevabın modeli, dolu context, transkriptteki izin
+        /// modu ve kuyrukta bekleyen mesajlar.
+        public var modelID: String?
+        public var contextTokens: Int?
+        public var permissionMode: ClaudePermissionMode?
+        public var queue: [String] = []
+        var popped: [String] = []
 
         public init() {}
 
@@ -177,6 +184,12 @@ public final class TerminalChatStore {
     @ObservationIgnored let terminals: TerminalListStore
     @ObservationIgnored let images: any TerminalChatImageServicing
     @ObservationIgnored let scheduler: any KeystrokeScheduling
+    /// Claude'un TUI'sini okumak için (karar 211); yoksa menü gerektiren
+    /// eylemler sunulmaz.
+    @ObservationIgnored let screens: (any TerminalScreenReading)?
+    @ObservationIgnored let sideQuestions: (any ClaudeSideQuestioning)?
+    /// `@dosya` araması; yalnız proje checkout'larında (ev dizini taranmaz).
+    @ObservationIgnored let files: TerminalChatFileIndex?
     /// Karar 195: `claudeChatViewByDefault` ayarının aynası.
     @ObservationIgnored private var opensByDefault = false
 
@@ -184,12 +197,18 @@ public final class TerminalChatStore {
         source: any TerminalChatTranscriptSourcing,
         terminals: TerminalListStore,
         images: any TerminalChatImageServicing,
-        scheduler: any KeystrokeScheduling = LiveKeystrokeScheduler()
+        scheduler: any KeystrokeScheduling = LiveKeystrokeScheduler(),
+        screens: (any TerminalScreenReading)? = nil,
+        sideQuestions: (any ClaudeSideQuestioning)? = nil,
+        files: TerminalChatFileIndex? = nil
     ) {
         self.source = source
         self.terminals = terminals
         self.images = images
         self.scheduler = scheduler
+        self.screens = screens
+        self.sideQuestions = sideQuestions
+        self.files = files
     }
 
     public func session(for id: TerminalID) -> Session? {
@@ -284,6 +303,11 @@ public final class TerminalChatStore {
         sessions[id]?.effort = nil
         sessions[id]?.skills = []
         sessions[id]?.compactionBaseline = nil
+        sessions[id]?.modelID = nil
+        sessions[id]?.contextTokens = nil
+        sessions[id]?.permissionMode = nil
+        sessions[id]?.queue = []
+        sessions[id]?.popped = []
         sessions[id]?.isLoaded = false
         sessions[id]?.window = Window()
         refreshMatches(for: id, keepingCurrent: false)
@@ -324,6 +348,13 @@ public final class TerminalChatStore {
         transcripts[id] = transcript
         // Terminal doğmadan önce başlatılmış görevleri koşturan süreç artık yok.
         let snapshot = transcript.builder.snapshot(liveSince: terminals.meta(for: id)?.createdAt)
+        install(snapshot, in: &session, of: id)
+        sessions[id] = session
+        refreshMatches(for: id, keepingCurrent: true)
+    }
+
+    /// Kurucunun anlık görüntüsünü oturuma yazar; pencere okunan yeri korur.
+    func install(_ snapshot: TerminalChatSnapshot, in session: inout Session, of id: TerminalID) {
         let previous = session.entries
         session.entries = snapshot.entries
         session.window = Self.window(
@@ -333,13 +364,16 @@ public final class TerminalChatStore {
         session.modelName = snapshot.modelName
         session.effort = snapshot.effort
         session.skills = snapshot.skills
+        session.modelID = snapshot.modelID
+        session.contextTokens = snapshot.contextTokens
+        session.permissionMode = snapshot.permissionMode
+        session.queue = snapshot.queue
+        session.popped = snapshot.popped
         // Sınır satırı (ya da komutun hata çıktısı) geldi: sıkıştırma bitti.
         if let baseline = session.compactionBaseline, session.entries.count != baseline {
             session.compactionBaseline = nil
         }
         session.pending = TerminalChatPendingEchoes.retiring(session.pending, entries: session.entries)
-        sessions[id] = session
-        refreshMatches(for: id, keepingCurrent: true)
     }
 
     /// Kapanmış terminallerin kayıtları düşer.

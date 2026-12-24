@@ -9,6 +9,8 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
     case gitFailed(operation: String, detail: String)
     /// Commit mesajı üretimi (`claude -p`) başarısız ya da boş yanıt (karar 47).
     case commitMessageGenerationFailed(detail: String)
+    /// Chat'in yan sorusu (`/btw`, karar 211) cevaplanamadı.
+    case sideQuestionFailed(detail: String)
     /// Hızlı komut üretimi (`claude -p`, karar 92) başarısız ya da script'siz yanıt.
     case quickCommandGenerationFailed(detail: String)
     case pathOutsideRepo(path: String)
@@ -44,6 +46,8 @@ public enum LumiError: Error, LocalizedError, Sendable, Equatable {
             return "Git \(operation) failed: \(detail)"
         case .commitMessageGenerationFailed(let detail):
             return "Could not generate commit message: \(detail)"
+        case .sideQuestionFailed(let detail):
+            return "Could not answer the side question: \(detail)"
         case .quickCommandGenerationFailed(let detail):
             return "Could not generate command: \(detail)"
         case .pathOutsideRepo(let path):

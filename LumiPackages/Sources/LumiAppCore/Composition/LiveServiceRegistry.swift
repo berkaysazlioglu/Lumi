@@ -32,6 +32,7 @@ final class LiveServiceRegistry: ServiceRegistry {
     let claudeMods: any ClaudeModServicing
     let git: any GitServicing
     let commitMessages: any CommitMessageGenerating
+    let sideQuestions: any ClaudeSideQuestioning = ClaudeSideQuestionService()
     let quickCommandGenerator: any QuickCommandGenerating
     let quickCommandScripts: any QuickCommandScriptWriting
     let quickCommandLauncher: any QuickCommandBackgroundLaunching

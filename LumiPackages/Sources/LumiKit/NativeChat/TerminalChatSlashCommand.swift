@@ -43,6 +43,8 @@ public struct TerminalChatSlashCommand: Sendable, Equatable, Identifiable {
 /// `/` menüsünün kataloğu ve eşleştirmesi — saf.
 public enum TerminalChatSlashCommands {
     public static let compactName = "compact"
+    /// Yan soru (karar 211): cevabı transkripte yazılmaz, chat kendi panelinde gösterir.
+    public static let sideQuestionName = "btw"
     /// Argümansız çağrıldığında TUI'de seçici açan komutlar.
     private static let pickerWithoutArguments: Set<String> = ["model", "effort"]
 
@@ -51,6 +53,7 @@ public enum TerminalChatSlashCommands {
     public static let builtIn: [TerminalChatSlashCommand] = [
         .init(name: "compact", summary: "Summarize the conversation to free up context", argumentHint: "[instructions]"),
         .init(name: "clear", summary: "Start a new conversation"),
+        .init(name: sideQuestionName, summary: "Ask a side question without adding to the conversation", argumentHint: "[question]"),
         .init(name: "model", summary: "Switch the model", argumentHint: "[name]"),
         .init(name: "effort", summary: "Set how much effort Claude puts into replies", argumentHint: "[level]"),
         .init(name: "context", summary: "Show what is using the context window"),
@@ -115,6 +118,8 @@ public enum TerminalChatSlashCommands {
     public static func opensTerminalScreen(_ text: String) -> Bool {
         guard let command = parse(text) else { return false }
         let name = command.name.lowercased()
+        // Chat'in kendi paneli açılamadıysa yan soru TUI'nin panelinde cevaplanır.
+        if name == sideQuestionName { return true }
         if pickerWithoutArguments.contains(name) { return command.args.isEmpty }
         return builtIn.first { $0.name == name }?.surface == .terminal
     }

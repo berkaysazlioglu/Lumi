@@ -3,7 +3,6 @@ import LumiKit
 import LumiState
 import LumiWire
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Chat'in mesaj kutusu (karar 192, Claude desktop app composer'ı): üstte ek
 /// görsellerin önizlemeleri, içerikle büyüyen metin alanı, altta `+` (görsel
@@ -14,6 +13,10 @@ import UniformTypeIdentifiers
 ///
 /// Karar 196: taslak `/` ile başlayınca kutunun üstünde komut menüsü açılır;
 /// alt satırda oturumun modeli ve effort'u (karar 209) görünür, oradan değiştirilir.
+///
+/// Karar 211: Claude karar beklerken kutunun yerini cevap kartı alır; `@`
+/// dosya menüsünü açar, boş kutuda ↑ önceki mesajı getirir, `+` her dosyayı
+/// ekler; alt satırda izin modu ve context doluluğu da durur.
 struct TerminalChatComposerView: View {
     let meta: TerminalMeta
     let store: TerminalChatStore
@@ -32,9 +35,13 @@ struct TerminalChatComposerView: View {
         Group {
             switch availability {
             case .ready(let isWorking):
-                editor(isWorking: isWorking)
+                if let rewind = composer.rewind {
+                    TerminalChatRewindCard(meta: meta, store: store, rewind: rewind)
+                } else {
+                    editor(isWorking: isWorking)
+                }
             case .awaitingDecision:
-                blocked("Claude is waiting for your answer", systemImage: "hand.raised")
+                TerminalChatDecisionCard(meta: meta, store: store, composer: composer)
             case .claudeNotRunning:
                 blocked("Claude isn't running in this terminal", systemImage: "terminal")
             }
@@ -51,8 +58,12 @@ struct TerminalChatComposerView: View {
                 TerminalChatSlashMenuView(menu: menu, onPick: accept)
                 Rectangle().fill(Theme.Chat.divider).frame(height: Theme.Stroke.hairline)
             }
+            if let menu = composer.mentionMenu {
+                TerminalChatMentionMenuView(menu: menu) { store.acceptMention($0, in: meta.id) }
+                Rectangle().fill(Theme.Chat.divider).frame(height: Theme.Stroke.hairline)
+            }
             if let notice = composer.notice {
-                noticeRow(notice)
+                TerminalChatNotice(text: notice) { composer.dismissNotice() }
             }
             if !composer.attachments.isEmpty {
                 attachmentStrip
@@ -68,61 +79,101 @@ struct TerminalChatComposerView: View {
                     onSubmit: submit,
                     onEscape: { interrupt(isWorking: isWorking) },
                     onImages: addImages,
-                    onMenuKey: handleMenuKey
+                    onMenuKey: handleKey,
+                    onFiles: { store.addAttachments(paths: $0.map(\.path), to: meta.id) },
+                    onCaret: { composer.caretMoved(to: $0) },
+                    requestedCaret: composer.requestedCaret,
+                    onCaretApplied: { composer.caretApplied() }
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 if composer.draft.isEmpty {
-                    Text("Reply to Claude… (/ for commands)")
+                    Text("Reply to Claude… (/ for commands, @ for files)")
                         .font(Theme.Chat.body)
                         .foregroundStyle(Theme.Chat.textMuted)
                         .lineLimit(1)
                         .allowsHitTesting(false)
                 }
             }
-            HStack(spacing: Theme.Spacing.sm) {
-                IconButton(
-                    systemName: "plus",
-                    label: "Attach images",
-                    size: .body,
-                    side: Theme.Chat.composerButtonSide,
-                    cornerRadius: Theme.Chat.composerButtonSide / 2,
-                    action: chooseImages
-                )
-                Spacer(minLength: 0)
-                if store.canSwitchModel(meta.id) {
-                    let session = store.session(for: meta.id)
-                    let isIdle = !isWorking && !composer.isSending
-                    TerminalChatModelPicker(modelName: session?.modelName, isIdle: isIdle) { alias in
-                        Task { await store.switchModel(to: alias, in: meta.id) }
-                    }
-                    TerminalChatEffortPicker(effort: session?.effort, isIdle: isIdle) { level in
-                        Task { await store.switchEffort(to: level, in: meta.id) }
-                    }
-                }
-                if isWorking && !composer.hasContent {
-                    RoundActionButton(systemName: "stop.fill", label: "Stop Claude") { store.stop(meta.id) }
-                } else {
-                    RoundActionButton(systemName: "arrow.up", label: "Send", action: submit)
-                        .disabled(!composer.hasContent || composer.isSending)
-                }
+            // Dar kartta (grid) seçiciler ikona iner; etiketler kırpılmaz.
+            ViewThatFits(in: .horizontal) {
+                controls(isWorking: isWorking, isCompact: false)
+                controls(isWorking: isWorking, isCompact: true)
             }
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.top, Theme.Spacing.lg)
         .padding(.bottom, Theme.Spacing.md)
         .composerChrome()
+        .disabled(composer.isRewinding)
+        .opacity(composer.isRewinding ? Theme.Interaction.disabledOpacity : 1)
+        .onChange(of: MentionTrigger(draft: composer.draft, caret: composer.caret)) { _, _ in store.updateMentions(meta.id) }
+    }
+
+    private func controls(isWorking: Bool, isCompact: Bool) -> some View {
+        let session = store.session(for: meta.id)
+        let isIdle = !isWorking && !composer.isSending
+        return HStack(spacing: isCompact ? Theme.Spacing.xs : Theme.Spacing.sm) {
+            IconButton(
+                systemName: "plus",
+                label: "Attach files",
+                size: .body,
+                side: Theme.Chat.composerButtonSide,
+                cornerRadius: Theme.Chat.composerButtonSide / 2,
+                action: chooseFiles
+            )
+            if let mode = store.permissionMode(for: meta.id) {
+                TerminalChatModePicker(
+                    mode: mode, isEnabled: !composer.isSwitchingMode && !composer.isSending, isCompact: isCompact
+                ) { target in
+                    Task { await store.switchPermissionMode(to: target, in: meta.id) }
+                }
+            }
+            Spacer(minLength: 0)
+            if let tokens = session?.contextTokens {
+                TerminalChatContextMeter(
+                    tokens: tokens, window: composer.contextWindow, isIdle: isIdle, isCompact: isCompact
+                ) { command in
+                    Task { await store.sendCommand(command, to: meta.id) }
+                }
+            }
+            if store.canSwitchModel(meta.id) {
+                TerminalChatModelPicker(modelName: session?.modelName, isIdle: isIdle) { alias in
+                    Task { await store.switchModel(to: alias, in: meta.id) }
+                }
+                TerminalChatEffortPicker(effort: session?.effort, isIdle: isIdle, isCompact: isCompact) { level in
+                    Task { await store.switchEffort(to: level, in: meta.id) }
+                }
+            }
+            if isWorking && !composer.hasContent {
+                RoundActionButton(systemName: "stop.fill", label: "Stop Claude") { store.stop(meta.id) }
+            } else {
+                RoundActionButton(systemName: "arrow.up", label: "Send", action: submit)
+                    .disabled(!composer.hasContent || composer.isSending)
+            }
+        }
+    }
+
+    private struct MentionTrigger: Equatable {
+        let draft: String
+        let caret: Int
     }
 
     private var attachmentStrip: some View {
         HStack(spacing: Theme.Spacing.sm) {
             ForEach(composer.attachments) { attachment in
-                TerminalChatImageView(
-                    image: TerminalChatImage(id: attachment.id.uuidString, candidatePaths: [attachment.path]),
-                    maxWidth: Theme.Chat.attachmentSide,
-                    maxHeight: Theme.Chat.attachmentSide
-                )
+                Group {
+                    if attachment.isImage {
+                        TerminalChatImageView(
+                            image: TerminalChatImage(id: attachment.id.uuidString, candidatePaths: [attachment.path]),
+                            maxWidth: Theme.Chat.attachmentSide,
+                            maxHeight: Theme.Chat.attachmentSide
+                        )
+                    } else {
+                        fileChip(attachment)
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
-                    IconButton(systemName: "xmark", label: "Remove image", size: .micro) {
+                    IconButton(systemName: "xmark", label: "Remove \(attachment.name)", size: .micro) {
                         store.removeAttachment(attachment.id, from: meta.id)
                     }
                     .background(Theme.Chat.composer, in: Circle())
@@ -132,18 +183,22 @@ struct TerminalChatComposerView: View {
         }
     }
 
-    private func noticeRow(_ notice: String) -> some View {
+    private func fileChip(_ attachment: TerminalChatComposer.Attachment) -> some View {
         HStack(spacing: Theme.Spacing.sm) {
-            Image(systemName: "exclamationmark.circle")
-                .foregroundStyle(Theme.Chat.error)
+            Image(systemName: "doc")
+                .foregroundStyle(Theme.Chat.textMuted)
                 .accessibilityHidden(true)
-            Text(notice)
-                .foregroundStyle(Theme.Chat.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            IconButton(systemName: "xmark", label: "Dismiss", size: .caption) { composer.dismissNotice() }
+            Text(attachment.name)
+                .foregroundStyle(Theme.Chat.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
-        .font(Theme.Chat.meta)
+        .font(Theme.Chat.caption)
+        .padding(.horizontal, Theme.Spacing.md)
+        .frame(maxWidth: Theme.Chat.taskChipMaxWidth)
+        .frame(height: Theme.Chat.attachmentSide)
+        .background(Theme.Chat.hover, in: RoundedRectangle(cornerRadius: Theme.Chat.imageRadius))
+        .help(attachment.path)
     }
 
     // MARK: - Yazılamaz
@@ -158,19 +213,7 @@ struct TerminalChatComposerView: View {
                 .font(Theme.Chat.meta)
                 .foregroundStyle(Theme.Chat.textSecondary)
             Spacer(minLength: 0)
-            Button { store.toggle(meta.id) } label: {
-                Text("Show Terminal")
-                    .font(Theme.Chat.meta.weight(.medium))
-                    .padding(.horizontal, Theme.Spacing.md)
-                    .padding(.vertical, Theme.Spacing.xs)
-            }
-                .buttonStyle(HoverButtonStyle(
-                    foreground: Theme.Chat.textPrimary,
-                    hoverForeground: Theme.Chat.textPrimary,
-                    background: Theme.Chat.hover,
-                    hoverBackground: Theme.Chat.composerBorder,
-                    cornerRadius: Theme.Radius.md
-                ))
+            TerminalChatTextButton(title: "Show Terminal") { store.toggle(meta.id) }
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.vertical, Theme.Spacing.md)
@@ -181,13 +224,38 @@ struct TerminalChatComposerView: View {
 
     private func submit() {
         guard composer.hasContent, !composer.isSending else { return }
+        // Yan soru sohbete yazılmaz: okunan yer yerinde kalır.
+        let staysPut = store.isSideQuestion(composer.draft, in: meta.id)
         Task { await store.send(meta.id) }
-        onSend()
+        if !staysPut { onSend() }
     }
 
-    // MARK: - `/` menüsü
+    // MARK: - Tuşlar
 
-    /// Menü açıkken ↑↓ gezer, ↩ çalıştırır, ⇥ tamamlar, Esc kapatır.
+    /// Açık menü tuşu tüketir; menü yokken ↑ / ↓ önceki mesajlarda gezer.
+    private func handleKey(_ key: ComposerMenuKey) -> Bool {
+        if composer.mentionMenu != nil { return handleMentionKey(key) }
+        if handleMenuKey(key) { return true }
+        switch key {
+        case .up: return store.showOlderPrompt(meta.id)
+        case .down: return store.showNewerPrompt(meta.id)
+        case .tab, .enter, .escape: return false
+        }
+    }
+
+    private func handleMentionKey(_ key: ComposerMenuKey) -> Bool {
+        switch key {
+        case .up: store.moveMentionSelection(by: -1, in: meta.id)
+        case .down: store.moveMentionSelection(by: 1, in: meta.id)
+        case .tab, .enter:
+            guard let path = composer.mentionMenu?.selected else { return false }
+            store.acceptMention(path, in: meta.id)
+        case .escape: store.dismissMentions(meta.id)
+        }
+        return true
+    }
+
+    /// `/` menüsü: ↑↓ gezer, ↩ çalıştırır, ⇥ tamamlar, Esc kapatır.
     private func handleMenuKey(_ key: ComposerMenuKey) -> Bool {
         guard let menu = store.slashMenu(for: meta.id) else { return false }
         switch key {
@@ -207,8 +275,9 @@ struct TerminalChatComposerView: View {
     }
 
     private func accept(_ command: TerminalChatSlashCommand) {
+        let staysPut = store.isSideQuestion(command.typed, in: meta.id)
         Task {
-            if await store.acceptSlashCommand(command, in: meta.id) { onSend() }
+            if await store.acceptSlashCommand(command, in: meta.id), !staysPut { onSend() }
         }
     }
 
@@ -230,10 +299,9 @@ struct TerminalChatComposerView: View {
         }
     }
 
-    private func chooseImages() {
+    private func chooseFiles() {
         let panel = NSOpenPanel()
-        panel.title = "Attach Images"
-        panel.allowedContentTypes = [.image]
+        panel.title = "Attach Files"
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK else { return }
@@ -268,15 +336,4 @@ private struct RoundActionButton: View {
     }
 
     private static let hoverOpacity = 0.85
-}
-
-private extension View {
-    /// Composer kutusu: yuvarlak köşe, koyu gri zemin, ince kenarlık.
-    func composerChrome() -> some View {
-        background(Theme.Chat.composer, in: RoundedRectangle(cornerRadius: Theme.Chat.composerRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Chat.composerRadius)
-                    .strokeBorder(Theme.Chat.composerBorder, lineWidth: Theme.Stroke.hairline)
-            )
-    }
 }

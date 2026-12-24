@@ -14,6 +14,7 @@ struct TerminalChatRow: View {
     let columnWidth: CGFloat
 
     @Shell private var shell
+    @Environment(\.chatTerminalID) private var terminalID
 
     var body: some View {
         switch entry.kind {
@@ -121,6 +122,13 @@ struct TerminalChatRow: View {
                 Text(timestamp, format: .dateTime.hour().minute())
                     .font(Theme.Chat.caption)
                     .foregroundStyle(Theme.Chat.textMuted)
+            }
+            // Karar 211: Claude'un listesi mesajı metninden bulur.
+            if isUser, let terminalID, !entry.copyText.isEmpty {
+                IconButton(systemName: "arrow.uturn.backward", label: "Go back to before this message", size: .label) {
+                    let store = shell.terminalChat
+                    Task { await store.beginRewind(to: entry.id, in: terminalID) }
+                }
             }
             CopyIconButton(text: entry.copyText, label: "Copy message")
         }

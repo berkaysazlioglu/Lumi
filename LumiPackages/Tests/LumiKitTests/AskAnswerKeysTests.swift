@@ -33,7 +33,14 @@ import Testing
     @Test func multiSelectWithOther() {
         let g = buildAskAnswerKeys(questions: [q(["A", "B"], multi: true)],
                                    selections: [AskSelection(indices: [0], other: "x")])
-        #expect(g == [.raw("1"), .raw("3"), .text("x"), .raw("\r"), .raw("\u{1b}[C"), .raw("\r")])
+        // Karar 211: serbest metnin Enter'ı `Submit` satırına indirir, ikincisi gönderir.
+        #expect(g == [.raw("1"), .raw("3"), .text("x"), .raw("\r"), .raw("\r")])
+    }
+
+    @Test func multiSelectWithOtherInAGroupMovesOnWithEnter() {
+        let g = buildAskAnswerKeys(questions: [q(["A", "B"], multi: true), q(["C"])],
+                                   selections: [AskSelection(indices: [0], other: "x"), AskSelection(indices: [0], other: nil)])
+        #expect(g == [.raw("1"), .raw("3"), .text("x"), .raw("\r"), .raw("\r"), .raw("1"), .raw("\r")])
     }
 
     @Test func unansweredMiddleQuestionSteps() {

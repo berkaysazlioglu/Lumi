@@ -1,0 +1,192 @@
+import Foundation
+import LumiKit
+
+/// Gönderilmiş mesajları geri almak (karar 211): Claude'un kuyruğundaki mesajı
+/// düzenlemek ve konuşmayı bir mesajdan öncesine sarmak (`/rewind`).
+public extension TerminalChatStore {
+    /// `/rewind` listesinde en fazla bu kadar yukarı çıkılır.
+    nonisolated static let rewindLimit = 500
+    /// Geri sarınca mesaj TUI'nin prompt'una yazılır; ondan sonra silinir.
+    nonisolated static let rewindSettle: Duration = .milliseconds(700)
+
+    // MARK: - Kuyruk
+
+    /// Kuyruktaki mesajlar composer'a döner. Claude Code ↑ ile hepsini birden
+    /// kendi prompt'una alır; oradan silinip taslağa yazılırlar.
+    func editQueue(_ id: TerminalID) async {
+        let composer = composer(for: id)
+        guard composerAvailability(id).isWorking, !composer.isEditingQueue, !composer.isSending,
+              let session = sessions[id], !session.queue.isEmpty else { return }
+        composer.isEditingQueue = true
+        defer { composer.isEditingQueue = false }
+        composer.notice = nil
+        let before = session.popped.count
+        guard terminals.press(.up, in: id) else { return }
+        // Doğruluk kaynağı transkript: mesaj bu arada teslim edildiyse ↑ eski
+        // bir mesajı getirir ve hiçbir şey geri alınmamıştır.
+        let popped = await waitForScreen(id) { [weak self] _ in
+            let texts = self?.sessions[id]?.popped.dropFirst(before) ?? []
+            return texts.isEmpty ? nil : Array(texts)
+        }
+        clearTerminalPrompt(id, holding: session.queue.joined(separator: "\n"))
+        guard let popped else {
+            composer.notice = "Claude already picked up the queued message."
+            return
+        }
+        restore(popped, in: id)
+    }
+
+    /// Geri alınan mesajlar taslağa; bekleyen balonları düşer, görselleri eklere döner.
+    private func restore(_ popped: [String], in id: TerminalID) {
+        let composer = composer(for: id)
+        var texts: [String] = []
+        for text in popped {
+            guard let index = sessions[id]?.pending.firstIndex(where: { !$0.text.isEmpty && text.contains($0.text) }),
+                  let pending = sessions[id]?.pending[index] else {
+                texts.append(text)
+                continue
+            }
+            texts.append(pending.text)
+            composer.attachments += pending.imagePaths.map { TerminalChatComposer.Attachment(path: $0) }
+            sessions[id]?.pending.remove(at: index)
+        }
+        composer.setDraft((texts + [composer.draft]).filter { !$0.isEmpty }.joined(separator: "\n"))
+        composer.requestFocus()
+    }
+
+    // MARK: - Geri sarma
+
+    func canRewind(_ id: TerminalID) -> Bool {
+        guard screens != nil, composerAvailability(id) == .ready(isWorking: false) else { return false }
+        let composer = composer(for: id)
+        return !composer.isSending && !composer.isRewinding && composer.rewind == nil
+    }
+
+    /// `/rewind`'ı açar, listede bu mesajı bulur ve Claude'un o mesaj için
+    /// sunduğu seçenekleri karta taşır (kod değişmediyse kod seçeneği yoktur).
+    func beginRewind(to entryID: String, in id: TerminalID) async {
+        guard canRewind(id) else {
+            if composerAvailability(id).isWorking {
+                composer(for: id).notice = "Wait for Claude to finish (or stop it) before rewinding."
+            }
+            return
+        }
+        guard let entries = sessions[id]?.entries,
+              let index = entries.firstIndex(where: { $0.id == entryID }) else { return }
+        let prompt = entries[index].copyText
+        let later = entries[(index + 1)...].filter { $0.author == .user && !$0.isPending }.map(\.copyText)
+        let composer = composer(for: id)
+        composer.isRewinding = true
+        defer { composer.isRewinding = false }
+        composer.notice = nil
+        guard await terminals.isClaudeInForeground(id) != false,
+              await deliver(text: "/rewind", imagePaths: [], to: id),
+              await waitForScreen(id, { TerminalRewindScreen.isListOpen($0) ? true : nil }) != nil,
+              await selectRewindRow(prompt: prompt, later: later, in: id),
+              terminals.press(.enter, in: id),
+              let menu = await waitForScreen(id, { lines in
+                  TerminalScreenMenu.parse(lines).flatMap { $0.options.contains { $0.restoresAnything } ? $0 : nil }
+              }) else {
+            closeRewindScreen(id)
+            composer.notice = "This message couldn't be found in Claude's rewind list."
+            return
+        }
+        composer.rewind = TerminalChatComposer.Rewind(entryID: entryID, prompt: prompt, menu: menu, detail: menu.rewindDetail)
+    }
+
+    /// Listede yukarı çıkar. Aynı metin birden çok kez gönderilmiş olabilir:
+    /// satırla eşleşen daha yeni mesajlar kadar eşleşme atlanır.
+    private func selectRewindRow(prompt: String, later: [String], in id: TerminalID) async -> Bool {
+        var skipped = 0
+        for _ in 0..<Self.rewindLimit {
+            let before = screen(id)
+            guard terminals.press(.up, in: id),
+                  let row = await waitForScreen(id, attempts: 5, { lines in
+                      lines == before ? nil : TerminalRewindScreen.markedRow(lines)
+                  }) else { return false }
+            guard TerminalRewindScreen.matches(row: row, prompt: prompt) else { continue }
+            if skipped == later.filter({ TerminalRewindScreen.matches(row: row, prompt: $0) }).count { return true }
+            skipped += 1
+        }
+        return false
+    }
+
+    /// Kartta seçilen işlem. Konuşma geri sarıldıysa sonraki satırlar chat'ten
+    /// düşer ve mesaj düzenlenmek üzere taslağa gelir.
+    func applyRewind(_ option: TerminalScreenMenu.Option, in id: TerminalID) async {
+        let composer = composer(for: id)
+        guard let rewind = composer.rewind, !composer.isRewinding else { return }
+        guard option.restoresAnything else {
+            cancelRewind(id)
+            return
+        }
+        guard TerminalScreenMenu.parse(screen(id)) == rewind.menu else {
+            cancelRewind(id)
+            composer.notice = "Claude's rewind screen changed — try again."
+            return
+        }
+        composer.isRewinding = true
+        defer { composer.isRewinding = false }
+        composer.rewind = nil
+        guard terminals.write(keys: String(option.number), to: id) else { return }
+        guard option.restoresConversation else { return }
+        _ = await waitForScreen(id) { TerminalScreenMenu.parse($0) == rewind.menu ? nil : true }
+        try? await scheduler.sleep(Self.rewindSettle)
+        clearTerminalPrompt(id, holding: rewind.prompt)
+        await dropEntries(from: rewind.entryID, in: id)
+    }
+
+    /// Esc seçeneklerden listeye, ikincisi prompt'a döner.
+    func cancelRewind(_ id: TerminalID) {
+        composer(for: id).rewind = nil
+        closeRewindScreen(id)
+    }
+
+    private func closeRewindScreen(_ id: TerminalID) {
+        Task {
+            for _ in 0..<2 {
+                let lines = screen(id)
+                guard TerminalRewindScreen.isListOpen(lines) || TerminalRewindScreen.isOpen(lines) else { return }
+                terminals.press(.esc, in: id)
+                try? await scheduler.sleep(Self.answerStep)
+            }
+        }
+    }
+
+    private func dropEntries(from entryID: String, in id: TerminalID) async {
+        guard var session = sessions[id], let entry = session.entries.first(where: { $0.id == entryID }) else { return }
+        transcripts[id]?.builder.rewind(toEntryID: entryID)
+        if let snapshot = transcripts[id]?.builder.snapshot(liveSince: terminals.meta(for: id)?.createdAt) {
+            session.pending = []
+            install(snapshot, in: &session, of: id)
+            sessions[id] = session
+            refreshMatches(for: id, keepingCurrent: true)
+        }
+        let composer = composer(for: id)
+        composer.setDraft(entry.text)
+        composer.attachments = []
+        for image in entry.images {
+            guard let file = await images.file(for: image) else { continue }
+            composer.attachments.append(TerminalChatComposer.Attachment(path: file.path))
+        }
+        composer.requestFocus()
+    }
+}
+
+public extension TerminalScreenMenu.Option {
+    var restoresConversation: Bool {
+        let label = label.lowercased()
+        return label.hasPrefix("restore") && label.contains("conversation")
+    }
+
+    /// Kartın sunduğu seçenekler; `Summarize …` ve `Never mind` kartta yoktur.
+    var restoresAnything: Bool { label.lowercased().hasPrefix("restore") }
+}
+
+private extension TerminalScreenMenu {
+    /// Seçeneklerin üstündeki açıklamanın kod satırı; mesajın kendisi ve
+    /// başlık kartta zaten yazar.
+    var rewindDetail: String {
+        ([title] + context.components(separatedBy: "\n")).first { $0.hasPrefix("The code") } ?? ""
+    }
+}

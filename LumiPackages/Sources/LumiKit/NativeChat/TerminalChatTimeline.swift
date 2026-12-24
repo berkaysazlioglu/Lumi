@@ -91,12 +91,25 @@ public enum TerminalChatTimeline {
         var openCompaction: Int?
         /// Kullanılmış mesaj kimlikleri (aynı kayıtta metin + araç + metin).
         var messageIDs: Set<String> = []
+        var modelID: String?
+        var contextTokens: Int?
+        var permissionMode: ClaudePermissionMode?
+        /// Teslim edilmemiş mesajlar; görev bildirimleri de aynı kuyruktan
+        /// geçtiği için sıra bozulmasın diye tutulur, gösterilmez.
+        var queue: [(text: String, timestamp: Date?)] = []
+        var popped: [String] = []
+        /// Kullanıcı mesajının devam ettiği kayıt → mesajın `entries` indeksi.
+        var promptAnchors: [String: Int] = [:]
 
         // MARK: Kayıtlar
 
         mutating func addAssistant(_ record: TerminalTranscriptRecord) {
-            if let name = record.model.flatMap(ClaudeModelName.displayName) { modelName = name }
+            if let name = record.model.flatMap(ClaudeModelName.displayName) {
+                modelName = name
+                modelID = record.model
+            }
             if let level = record.effort { effort = level }
+            if let tokens = record.contextTokens { contextTokens = tokens }
             var texts: [String] = []
             for part in record.parts {
                 switch part {
@@ -116,6 +129,12 @@ public enum TerminalChatTimeline {
         }
 
         mutating func addUser(_ record: TerminalTranscriptRecord) {
+            if let parent = record.parentID {
+                // Karar 211: aynı kayıttan ikinci kez devam edildi — konuşma o
+                // mesajdan öncesine geri sarılmış, sonrası terk edilmiştir.
+                if let abandoned = promptAnchors[parent] { truncate(to: abandoned) }
+                promptAnchors[parent] = entries.count
+            }
             var texts: [String] = []
             var images: [TerminalChatImage] = []
             for part in record.parts {
@@ -148,9 +167,46 @@ public enum TerminalChatTimeline {
                 switch part {
                 case .compaction(let compaction): appendCompaction(compaction, record: record)
                 case let .skills(listed, isInitial): mergeSkills(listed, isInitial: isInitial)
+                case .queue(let operation): apply(operation, timestamp: record.timestamp)
+                case .permissionMode(let mode): permissionMode = mode
                 default: continue
                 }
             }
+        }
+
+        // MARK: Kuyruk ve geri sarma
+
+        private mutating func apply(_ operation: TerminalChatQueueOperation, timestamp: Date?) {
+            switch operation {
+            case .enqueue(let text):
+                queue.append((text, timestamp))
+            case .dequeue:
+                if !queue.isEmpty { queue.removeFirst() }
+            case .remove(let text), .pop(let text):
+                if let index = queue.firstIndex(where: { $0.text == text }) { queue.remove(at: index) }
+                if case .pop = operation { popped.append(text) }
+            }
+        }
+
+        /// Kuyruktaki KULLANICI mesajları; terminalden önce kuyruğa girmiş
+        /// olanları teslim edecek süreç artık yoktur.
+        func queuedPrompts(liveSince: Date?) -> [String] {
+            queue.filter { item in
+                if item.text.hasPrefix("<") { return false }
+                guard let liveSince, let queued = item.timestamp else { return true }
+                return queued >= liveSince
+            }.map(\.text)
+        }
+
+        /// `index` ve sonrası düşer; o satırlara bağlı kayıtlar da bırakılır.
+        mutating func truncate(to index: Int) {
+            guard index < entries.count else { return }
+            entries.removeSubrange(index...)
+            callIndex = callIndex.filter { $0.value.group < index }
+            agentIndex = agentIndex.filter { $0.value < index }
+            promptAnchors = promptAnchors.filter { $0.value < index }
+            if let group = openGroup, group >= index { openGroup = nil }
+            if let compaction = openCompaction, compaction >= index { openCompaction = nil }
         }
 
         // MARK: Mesaj ve araç satırları
@@ -199,6 +255,7 @@ public enum TerminalChatTimeline {
             var call = calls[location.call]
             call.isError = result.isError
             call.output = result.output
+            call.diff = result.diff
             call.images = TerminalChatTimeline.preferOriginalFile(result.images, of: call)
             if let taskID = result.backgroundTaskID {
                 call.shell = TerminalChatShellRun(taskID: taskID)
@@ -342,6 +399,7 @@ public enum TerminalChatTimeline {
         /// Sınır kaydı; özet ondan önce geldiyse aynı satırı tamamlar.
         private mutating func appendCompaction(_ compaction: TerminalChatCompaction, record: TerminalTranscriptRecord) {
             openGroup = nil
+            if let tokens = compaction.postTokens { contextTokens = tokens }
             if let index = openCompaction, case .compaction(let id, let timestamp, var existing) = entries[index],
                existing.trigger == nil {
                 existing.trigger = compaction.trigger
@@ -413,6 +471,13 @@ public struct TerminalChatTimelineBuilder: Sendable {
         recordCount += records.count
     }
 
+    /// Konuşma bu satırdan öncesine geri sarıldı (karar 211). Claude Code bunu
+    /// transkripte ancak bir sonraki mesajla yazar; chat o ana dek beklemez.
+    public mutating func rewind(toEntryID id: String) {
+        guard let index = builder.entries.firstIndex(where: { $0.entry.id == id }) else { return }
+        builder.truncate(to: index)
+    }
+
     /// O ana kadar eklenen kayıtların satırları. Kurucuyu değiştirmez:
     /// `liveSince` kuralı (bitişi bildirilmemiş eski görevler) kopyaya uygulanır.
     public func snapshot(liveSince: Date? = nil) -> TerminalChatSnapshot {
@@ -423,7 +488,12 @@ public struct TerminalChatTimelineBuilder: Sendable {
             backgroundTasks: finished.backgroundTasks,
             modelName: finished.modelName,
             effort: finished.effort,
-            skills: finished.skills
+            skills: finished.skills,
+            modelID: finished.modelID,
+            contextTokens: finished.contextTokens,
+            permissionMode: finished.permissionMode,
+            queue: finished.queuedPrompts(liveSince: liveSince),
+            popped: finished.popped
         )
     }
 }

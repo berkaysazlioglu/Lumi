@@ -59,3 +59,32 @@ extension ShellContext {
         }
     }
 }
+
+// MARK: - Chat linkleri (karar 211)
+
+extension ShellContext {
+    /// Claude'un cevabındaki link: web adresi tarayıcıda, dosya Lumi
+    /// viewer'ında, klasör Finder'da açılır.
+    func openChatLink(_ url: URL, workingDirectory: String) {
+        switch TerminalChatLinkTarget.resolve(url, workingDirectory: workingDirectory) {
+        case .external(let url):
+            actions.openURL(url)
+        case .file(let path):
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+                toasts.show(.error, title: "File not found", message: path)
+                return
+            }
+            if isDirectory.boolValue {
+                actions.revealPath(path)
+            } else if path.hasPrefix(workingDirectory + "/") {
+                let relative = String(path.dropFirst(workingDirectory.count + 1))
+                Task { await fileViewer.presentView(repoPath: workingDirectory, filePath: relative) }
+            } else {
+                openImageFile(URL(fileURLWithPath: path))
+            }
+        case .invalid:
+            break
+        }
+    }
+}

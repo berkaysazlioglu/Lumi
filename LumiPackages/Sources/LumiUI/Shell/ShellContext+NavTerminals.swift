@@ -71,8 +71,7 @@ extension ShellContext {
     /// yapıştırır (göndermez), viewer'ı kapatır ve terminale odaklanır —
     /// kullanıcı sorusunu doğrudan yazmaya devam eder.
     public func mentionSelection(in target: TerminalMeta) {
-        guard let reference = fileViewer.mentionReference,
-              terminals.paste(reference, into: target.id) else { return }
+        guard let reference = fileViewer.mentionReference, insert(reference, into: target) else { return }
         fileViewer.close()
         focusAgent(target)
     }
@@ -80,7 +79,15 @@ extension ShellContext {
     /// Karar 139: yapıştırılan görselin `[Image #N]` referansını terminalin
     /// prompt'una yapıştırır (göndermez) ve terminale odaklanır.
     public func mentionPastedImage(_ image: ClaudePastedImage, in target: TerminalMeta) {
-        guard terminals.paste(image.reference + " ", into: target.id) else { return }
+        guard insert(image.reference + " ", into: target) else { return }
         focusAgent(target)
+    }
+
+    /// Karar 211: kart chat görünümündeyse referans composer'a yazılır —
+    /// terminale yapıştırmak onu görünmeyen prompt'ta bırakıyordu.
+    private func insert(_ reference: String, into target: TerminalMeta) -> Bool {
+        guard terminalChat.isOpen(target.id) else { return terminals.paste(reference, into: target.id) }
+        terminalChat.insertReference(reference, into: target.id)
+        return true
     }
 }

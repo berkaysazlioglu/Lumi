@@ -116,6 +116,10 @@ public struct AgentHookEvent: Sendable, Equatable {
     /// Codex `PermissionRequest`'ini Codex'in kendi onay ajanı (`auto_review`)
     /// karara bağlıyor: insan beklenmiyor. Sunucu rollout'tan doldurur.
     public var isApprovalAutoReviewed: Bool
+    /// Claude'un o anki izin modu (karar 211).
+    public let permissionMode: ClaudePermissionMode?
+    /// Oturumun context penceresi (token); her olayda gelmez.
+    public let contextWindowSize: Int?
     public let receivedAt: Date
 
     public init(
@@ -138,6 +142,8 @@ public struct AgentHookEvent: Sendable, Equatable {
         asyncQuestionReplies: [CodexAsyncQuestionReply]? = nil,
         asyncQuestionCount: Int? = nil,
         isApprovalAutoReviewed: Bool = false,
+        permissionMode: ClaudePermissionMode? = nil,
+        contextWindowSize: Int? = nil,
         receivedAt: Date = Date()
     ) {
         self.provider = provider
@@ -159,6 +165,8 @@ public struct AgentHookEvent: Sendable, Equatable {
         self.asyncQuestionReplies = asyncQuestionReplies
         self.asyncQuestionCount = asyncQuestionCount
         self.isApprovalAutoReviewed = isApprovalAutoReviewed
+        self.permissionMode = permissionMode
+        self.contextWindowSize = contextWindowSize
         self.receivedAt = receivedAt
     }
 
@@ -231,6 +239,8 @@ extension AgentHookEvent {
             isTranscriptPathNull: dict["transcript_path"] is NSNull,
             asyncQuestionReplies: CodexHookFields.asyncQuestionReplies(prompt: dict["prompt"] as? String),
             asyncQuestionCount: CodexHookFields.asyncQuestionCount(toolName: toolName, toolInput: dict["tool_input"]),
+            permissionMode: string(dict["permission_mode"]).flatMap(ClaudePermissionMode.init(rawValue:)),
+            contextWindowSize: (dict["context_window"] as? [String: Any])?["context_window_size"] as? Int,
             receivedAt: receivedAt
         )
     }

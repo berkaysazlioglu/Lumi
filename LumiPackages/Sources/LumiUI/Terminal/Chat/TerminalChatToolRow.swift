@@ -120,6 +120,16 @@ struct TerminalChatToolRow: View {
                 if let shell = call.shell {
                     TerminalChatShellBadge(shell: shell)
                 }
+                if let diff = call.diff {
+                    HStack(spacing: Theme.Spacing.xs) {
+                        Text("+\(diff.additions)").foregroundStyle(Theme.success)
+                        Text("−\(diff.deletions)").foregroundStyle(Theme.error)
+                    }
+                    .font(Theme.Typography.mono(.label))
+                    .fixedSize()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(diff.additions) added, \(diff.deletions) removed")
+                }
                 if call.hasDetail {
                     Image(systemName: openCalls.contains(call.id) ? "chevron.down" : "chevron.right")
                         .font(Theme.Typography.ui(.micro, weight: .semibold))
@@ -147,6 +157,20 @@ private struct TerminalChatToolDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            if let diff = call.diff {
+                TerminalChatDiffView(diff: diff, path: call.detail)
+            } else {
+                inputAndOutput
+            }
+        }
+        .padding(.leading, Theme.Spacing.lg)
+        .padding(.bottom, Theme.Spacing.xs)
+        .environment(\.iconButtonTint, TerminalChatPalette.iconTint)
+    }
+
+    @ViewBuilder
+    private var inputAndOutput: some View {
+        Group {
             if !call.detail.isEmpty {
                 block(call.detail, color: Theme.Chat.codeChipText, lineLimit: nil)
                     .overlay(alignment: .topTrailing) {
@@ -169,9 +193,6 @@ private struct TerminalChatToolDetail: View {
                     .foregroundStyle(Theme.Chat.textMuted)
             }
         }
-        .padding(.leading, Theme.Spacing.lg)
-        .padding(.bottom, Theme.Spacing.xs)
-        .environment(\.iconButtonTint, TerminalChatPalette.iconTint)
     }
 
     private func block(_ text: String, color: Color, lineLimit: Int?) -> some View {

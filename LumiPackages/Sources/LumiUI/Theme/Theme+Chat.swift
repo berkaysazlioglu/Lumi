@@ -94,6 +94,24 @@ public extension Theme {
         public static let outputCollapsedLines = 12
         public static let noticeCollapsedLines = 8
         public static let promptCollapsedLines = 6
+
+        // MARK: Karar 211 — karar kartı, fark, yan soru
+
+        /// Kartta gösterilen komutun / farkın ve planın en fazla yüksekliği.
+        public static var decisionDetailMaxHeight: CGFloat { Theme.scaled(220) }
+        public static var planMaxHeight: CGFloat { Theme.scaled(360) }
+        public static var diffGutterWidth: CGFloat { Theme.scaled(34) }
+        public static var sidePanelWidth: CGFloat { Theme.scaled(440) }
+        public static var sidePanelMaxHeight: CGFloat { Theme.scaled(300) }
+        public static let panelShadowOpacity = 0.35
+        /// Kayan alanların kart yüksekliğine oranla en fazla boyu.
+        public static let boundedScrollFraction = 0.4
+        /// Kart içi metin alanı.
+        public static var fieldMaxLines: Int { 4 }
+        /// Context halkasının çapı ve uyarı eşikleri.
+        public static var contextRingSide: CGFloat { Theme.scaled(14) }
+        public static let contextWarningFraction = 0.7
+        public static let contextCriticalFraction = 0.9
     }
 }
 

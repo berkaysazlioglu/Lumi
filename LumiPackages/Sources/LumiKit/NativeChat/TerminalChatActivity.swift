@@ -179,6 +179,8 @@ public struct TerminalChatToolResult: Sendable, Equatable {
     /// `Bash` arka planda başlatıldıysa görev kimliği.
     public let backgroundTaskID: String?
     public let agent: AgentOutcome?
+    /// Dosya düzenlemesinin farkı (karar 211).
+    public let diff: TerminalChatDiff?
 
     public init(
         toolUseID: String,
@@ -186,7 +188,8 @@ public struct TerminalChatToolResult: Sendable, Equatable {
         images: [TerminalChatImage] = [],
         output: String = "",
         backgroundTaskID: String? = nil,
-        agent: AgentOutcome? = nil
+        agent: AgentOutcome? = nil,
+        diff: TerminalChatDiff? = nil
     ) {
         self.toolUseID = toolUseID
         self.isError = isError
@@ -194,6 +197,7 @@ public struct TerminalChatToolResult: Sendable, Equatable {
         self.output = output
         self.backgroundTaskID = backgroundTaskID
         self.agent = agent
+        self.diff = diff
     }
 }
 
@@ -240,18 +244,37 @@ public struct TerminalChatSnapshot: Sendable, Equatable {
     /// Oturumun şu anki effort seviyesi; bilinmiyorsa `nil`.
     public var effort: ClaudeEffortLevel?
     public var skills: [TerminalChatSkill]
+    /// Son cevabı üreten modelin kimliği (`claude-fable-5-2`).
+    public var modelID: String?
+    /// Context'in dolu kısmı (token); hiç cevap yoksa `nil`.
+    public var contextTokens: Int?
+    public var permissionMode: ClaudePermissionMode?
+    /// Kuyrukta bekleyen kullanıcı mesajları, gönderiliş sırasıyla.
+    public var queue: [String]
+    /// Kuyruktan geri alınmış (↑) bütün mesajlar; yalnız uzar.
+    public var popped: [String]
 
     public init(
         entries: [TerminalChatEntry] = [],
         backgroundTasks: [TerminalChatBackgroundTask] = [],
         modelName: String? = nil,
         effort: ClaudeEffortLevel? = nil,
-        skills: [TerminalChatSkill] = []
+        skills: [TerminalChatSkill] = [],
+        modelID: String? = nil,
+        contextTokens: Int? = nil,
+        permissionMode: ClaudePermissionMode? = nil,
+        queue: [String] = [],
+        popped: [String] = []
     ) {
         self.entries = entries
         self.backgroundTasks = backgroundTasks
         self.modelName = modelName
         self.effort = effort
         self.skills = skills
+        self.modelID = modelID
+        self.contextTokens = contextTokens
+        self.permissionMode = permissionMode
+        self.queue = queue
+        self.popped = popped
     }
 }

@@ -105,13 +105,15 @@ final class TerminalChatComposerTests: XCTestCase {
         XCTAssertEqual(written, ["\u{1B}"])
     }
 
-    func testAttachmentsAcceptOnlyImagesUpToTheLimit() {
+    /// Karar 211: görsel olmayan dosyalar da eklenir.
+    func testAttachmentsAcceptAnyFileUpToTheLimit() {
         store.addAttachments(paths: ["/a.png", "/notes.txt"], to: id)
         let composer = store.composer(for: id)
-        XCTAssertEqual(composer.attachments.map(\.path), ["/a.png"])
-        XCTAssertNotNil(composer.notice)
+        XCTAssertEqual(composer.attachments.map(\.isImage), [true, false])
+        XCTAssertNil(composer.notice)
         store.addAttachments(paths: (0..<20).map { "/s\($0).jpg" }, to: id)
         XCTAssertEqual(composer.attachments.count, TerminalChatComposer.maxAttachments)
+        XCTAssertNotNil(composer.notice)
         store.removeAttachment(composer.attachments[0].id, from: id)
         XCTAssertEqual(composer.attachments.count, TerminalChatComposer.maxAttachments - 1)
     }

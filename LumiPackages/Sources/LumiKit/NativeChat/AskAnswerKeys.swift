@@ -49,8 +49,15 @@ public func buildAskAnswerKeys(questions: [AskQuestionInput], selections: [AskSe
         let typeSomething = String(q.optionLabels.count + 1)
         if q.multiSelect {
             for i in (sel?.indices ?? []) { groups.append(.raw(String(i + 1))) }
-            if !other.isEmpty { groups += [.raw(typeSomething), .text(other), .raw(ASK_ENTER)] }
-            groups.append(.raw(ASK_NEXT_TAB))
+            if other.isEmpty {
+                groups.append(.raw(ASK_NEXT_TAB))
+            } else {
+                // Karar 211 (Claude Code 2.1.358): serbest metinden sonra Enter
+                // imleci `Next` / `Submit` satırına indirir; orada → işlemez,
+                // ikinci Enter ilerletir. Tek soruda bu gönderimin kendisidir.
+                groups += [.raw(typeSomething), .text(other), .raw(ASK_ENTER), .raw(ASK_ENTER)]
+                if !multiQuestion { return groups }
+            }
         } else if !other.isEmpty {
             groups += [.raw(typeSomething), .text(answerLabels(q, sel).joined(separator: ", ")), .raw(ASK_ENTER)]
         } else if !(sel?.indices.isEmpty ?? true) {

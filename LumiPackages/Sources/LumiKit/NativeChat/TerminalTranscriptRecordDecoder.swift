@@ -38,6 +38,9 @@ public enum TerminalTranscriptRecordDecoder {
         if let handback = TerminalTranscriptHarnessDecoding.handback(record) {
             return TerminalTranscriptRecord(id: id, role: .user, timestamp: stamp, parts: [.taskUpdate(handback)])
         }
+        if let bookkeeping = bookkeepingPart(record) {
+            return TerminalTranscriptRecord(id: id, role: .system, timestamp: stamp, parts: [bookkeeping])
+        }
         guard record["isMeta"] as? Bool != true else { return nil }
         let context = Context(
             recordID: id,
@@ -52,16 +55,21 @@ public enum TerminalTranscriptRecordDecoder {
         let parts: [TerminalTranscriptRecord.Part]
         var model: String?
         var effort: ClaudeEffortLevel?
+        var contextTokens: Int?
+        var parentID: String?
         switch record["type"] as? String {
         case "user":
             role = .user
             parts = userRecordParts(record, context: context)
+            // Araç sonuçları aynı kayıttan dallanabilir; yalnız mesajlar sayılır.
+            if !parts.contains(where: \.isToolResult) { parentID = record["parentUuid"] as? String }
         case "assistant":
             role = .assistant
             let message = record["message"] as? [String: Any]
             parts = assistantParts(message?["content"])
             model = message?["model"] as? String
             effort = (record["effort"] as? String).flatMap(ClaudeEffortLevel.init(rawValue:))
+            contextTokens = (message?["usage"] as? [String: Any]).flatMap(usedTokens)
         case "attachment":
             guard let attachment = record["attachment"] as? [String: Any] else { return nil }
             role = attachment["type"] as? String == skillListingType ? .system : .user
@@ -73,8 +81,41 @@ public enum TerminalTranscriptRecordDecoder {
         default:
             return nil
         }
-        guard !parts.isEmpty else { return nil }
-        return TerminalTranscriptRecord(id: id, role: role, timestamp: stamp, parts: parts, model: model, effort: effort)
+        guard !parts.isEmpty || contextTokens != nil else { return nil }
+        return TerminalTranscriptRecord(
+            id: id, role: role, timestamp: stamp, parts: parts, model: model, effort: effort,
+            contextTokens: contextTokens, parentID: parentID
+        )
+    }
+
+    /// Mesaj olmayan kayıtlar (karar 211): kuyruk işlemleri ve izin modu.
+    private static func bookkeepingPart(_ record: [String: Any]) -> TerminalTranscriptRecord.Part? {
+        switch record["type"] as? String {
+        case "permission-mode":
+            return (record["permissionMode"] as? String).flatMap(ClaudePermissionMode.init(rawValue:)).map { .permissionMode($0) }
+        case "queue-operation":
+            let content = record["content"] as? String ?? ""
+            switch record["operation"] as? String {
+            case "enqueue": return .queue(.enqueue(content))
+            case "dequeue": return .queue(.dequeue)
+            case "remove": return .queue(.remove(content))
+            case "popAll": return .queue(.pop(content))
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    private static let usageKeys = [
+        "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens",
+    ]
+
+    /// Son isteğin girdisi + cevabı = context'in dolu kısmı. Sentetik kayıtlar
+    /// (hata mesajı) sıfır taşır ve sayılmaz.
+    private static func usedTokens(_ usage: [String: Any]) -> Int? {
+        let total = usageKeys.reduce(0) { $0 + (usage[$1] as? Int ?? 0) }
+        return total > 0 ? total : nil
     }
 
     private struct Context {
@@ -193,7 +234,8 @@ public enum TerminalTranscriptRecordDecoder {
             images: images,
             output: TerminalChatText.clipped(output, limit: toolOutputLimit),
             backgroundTaskID: structured?["backgroundTaskId"] as? String,
-            agent: structured.flatMap(TerminalTranscriptHarnessDecoding.agentOutcome)
+            agent: structured.flatMap(TerminalTranscriptHarnessDecoding.agentOutcome),
+            diff: structured.flatMap(TerminalChatDiff.result)
         )
         let stopped = structured.flatMap(TerminalTranscriptHarnessDecoding.stoppedTask)
         return [.toolResult(result)] + (stopped.map { [.taskUpdate($0)] } ?? [])
@@ -265,6 +307,13 @@ public enum TerminalTranscriptRecordDecoder {
             if let date = try? style.parse(raw) { return date }
         }
         return nil
+    }
+}
+
+private extension TerminalTranscriptRecord.Part {
+    var isToolResult: Bool {
+        if case .toolResult = self { return true }
+        return false
     }
 }
 

@@ -35,6 +35,9 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
         case compactSummary(String)
         /// Oturumun skill / özel komut listesi; `isInitial` değilse ektir.
         case skills([TerminalChatSkill], isInitial: Bool)
+        /// Claude çalışırken gönderilen mesajların kuyruğu (karar 211).
+        case queue(TerminalChatQueueOperation)
+        case permissionMode(ClaudePermissionMode)
     }
 
     /// Transkript kaydının `uuid`'si (yoksa `idx-N`).
@@ -46,10 +49,16 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
     public let model: String?
     /// Asistan kaydının üretildiği effort seviyesi (`effort` alanı).
     public let effort: ClaudeEffortLevel?
+    /// Asistan kaydında: o cevapla birlikte context'in dolu kısmı (token).
+    public let contextTokens: Int?
+    /// Kullanıcı mesajında: devam ettiği kaydın `uuid`'si. Aynı kayıttan devam
+    /// eden ikinci bir mesaj, konuşmanın oraya geri sarıldığını söyler (karar 211).
+    public let parentID: String?
 
     public init(
         id: String, role: Role, timestamp: Date?, parts: [Part],
-        model: String? = nil, effort: ClaudeEffortLevel? = nil
+        model: String? = nil, effort: ClaudeEffortLevel? = nil,
+        contextTokens: Int? = nil, parentID: String? = nil
     ) {
         self.id = id
         self.role = role
@@ -57,7 +66,20 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
         self.parts = parts
         self.model = model
         self.effort = effort
+        self.contextTokens = contextTokens
+        self.parentID = parentID
     }
+}
+
+/// `queue-operation` kaydı: Claude çalışırken yazılan mesajların kuyruğu.
+public enum TerminalChatQueueOperation: Sendable, Equatable {
+    case enqueue(String)
+    /// Baştaki mesaj teslim edildi.
+    case dequeue
+    /// Mesaj turun içinde teslim edildi ya da düşürüldü.
+    case remove(String)
+    /// Kullanıcı (↑) kuyruğu düzenlemek için geri aldı; mesaj başına bir kayıt.
+    case pop(String)
 }
 
 /// Bir chat görseli. Pikselleri TAŞIMAZ: önce `candidatePaths`'teki özgün
@@ -148,6 +170,8 @@ public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
     public var output: String?
     /// Arka planda başlatılan shell.
     public var shell: TerminalChatShellRun?
+    /// Dosya düzenlemesinin farkı (karar 211); sonuçla birlikte gelir.
+    public var diff: TerminalChatDiff?
 
     public init(
         id: String,
@@ -158,7 +182,8 @@ public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
         isError: Bool = false,
         images: [TerminalChatImage] = [],
         output: String? = nil,
-        shell: TerminalChatShellRun? = nil
+        shell: TerminalChatShellRun? = nil,
+        diff: TerminalChatDiff? = nil
     ) {
         self.id = id
         self.name = name
@@ -169,6 +194,7 @@ public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
         self.images = images
         self.output = output
         self.shell = shell
+        self.diff = diff
     }
 
     /// Satır açılınca gösterilecek bir şey var mı.

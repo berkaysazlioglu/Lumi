@@ -33,7 +33,7 @@ public extension TerminalChatStore {
     func composerAvailability(_ id: TerminalID) -> TerminalChatComposerAvailability {
         TerminalChatComposerAvailability.evaluate(
             meta: terminals.meta(for: id),
-            isAwaitingDecision: terminals.isAwaitingDecision(id)
+            isAwaitingDecision: terminals.isAwaitingDecision(id) && composers[id]?.isDecisionSettled != true
         )
     }
 
@@ -43,6 +43,13 @@ public extension TerminalChatStore {
         guard !composer.isSending, composer.hasContent else { return }
         guard composerAvailability(id).acceptsInput,
               let sessionID = terminals.meta(for: id)?.claudeSessionID else { return }
+        if isSideQuestion(composer.draft, in: id) {
+            let question = TerminalChatSlashCommands.parse(composer.draft)?.args ?? ""
+            composer.setDraft("")
+            openSideThread(id)
+            await askSideQuestion(question, in: id)
+            return
+        }
         composer.isSending = true
         defer { composer.isSending = false }
         composer.notice = nil
@@ -53,10 +60,10 @@ public extension TerminalChatStore {
         }
         guard composerAvailability(id).acceptsInput else { return }
 
-        let text = composer.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let imagePaths = composer.attachments.map(\.path)
+        let text = messageText(composer, repoPath: terminals.meta(for: id)?.repoPath ?? "")
+        let imagePaths = composer.attachments.filter(\.isImage).map(\.path)
         let pendingID = echo(text: text, imagePaths: imagePaths, sessionID: sessionID, in: id)
-        composer.draft = ""
+        composer.setDraft("")
         composer.attachments = []
         guard await deliver(text: text, imagePaths: imagePaths, to: id) else {
             if let pendingID { sessions[id]?.pending.removeAll { $0.id == pendingID } }
@@ -73,6 +80,18 @@ public extension TerminalChatStore {
         if imagePaths.isEmpty, TerminalChatSlashCommands.opensTerminalScreen(text), isOpen(id) {
             toggle(id)
         }
+    }
+
+    /// Görsel olmayan ekler `@yol` referansı olarak metne katılır (karar 211);
+    /// slash komutunun adı başta kalmalıdır.
+    private func messageText(_ composer: TerminalChatComposer, repoPath: String) -> String {
+        let text = composer.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let references = composer.attachments.filter { !$0.isImage }.map {
+            TerminalChatFileMention.reference(to: TerminalChatFileMention.displayPath($0.path, relativeTo: repoPath))
+        }
+        guard !references.isEmpty else { return text }
+        let parts = text.hasPrefix("/") ? [text] + references : references + [text]
+        return parts.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// Composer taslağına dokunmadan tek bir slash komutu gönderir (model
@@ -105,17 +124,14 @@ public extension TerminalChatStore {
 
     // MARK: - Ekler
 
-    /// `+` paneli ya da sürükle-bırak: yalnız görsel dosyaları alınır.
+    /// `+` paneli, sürükle-bırak ya da ⌘V: her dosya eklenebilir (karar 211).
     func addAttachments(paths: [String], to id: TerminalID) {
         let composer = composer(for: id)
-        let images = paths.filter(TerminalChatToolSummary.isImagePath)
         let room = TerminalChatComposer.maxAttachments - composer.attachments.count
-        let accepted = images.prefix(max(0, room)).map { TerminalChatComposer.Attachment(path: $0) }
+        let accepted = paths.prefix(max(0, room)).map { TerminalChatComposer.Attachment(path: $0) }
         composer.attachments.append(contentsOf: accepted)
         if accepted.count < paths.count {
-            composer.notice = images.count < paths.count
-                ? "Only image files can be attached."
-                : "Up to \(TerminalChatComposer.maxAttachments) images per message."
+            composer.notice = "Up to \(TerminalChatComposer.maxAttachments) files per message."
         }
         composer.requestFocus()
     }
@@ -148,18 +164,25 @@ public extension TerminalChatStore {
         return pendingID
     }
 
+    /// Yazma kapısı. "Diyalog kapandı" bilgisi ekrandan okunmuştur ve eskimiş
+    /// olabilir (karar 211): her yazımdan önce ekrana yeniden bakılır.
+    private func canWrite(_ id: TerminalID) -> Bool {
+        if terminals.isAwaitingDecision(id) { refreshDecision(id) }
+        return composerAvailability(id).acceptsInput
+    }
+
     /// Yazım sırası; her adımdan önce kapı. `false` = yarıda kaldı.
-    private func deliver(text: String, imagePaths: [String], to id: TerminalID) async -> Bool {
+    func deliver(text: String, imagePaths: [String], to id: TerminalID) async -> Bool {
         for path in imagePaths {
-            guard composerAvailability(id).acceptsInput, terminals.insertFilePaths([path], into: id) else { return false }
+            guard canWrite(id), terminals.insertFilePaths([path], into: id) else { return false }
             try? await scheduler.sleep(Self.imageSettle)
         }
         if !text.isEmpty {
-            guard composerAvailability(id).acceptsInput, terminals.paste(text, into: id) else { return false }
+            guard canWrite(id), terminals.paste(text, into: id) else { return false }
             try? await scheduler.sleep(Self.submitSettle)
         }
         // Oturma payında izin menüsü açıldıysa CR onu cevaplardı.
-        guard composerAvailability(id).acceptsInput else { return false }
+        guard canWrite(id) else { return false }
         return terminals.press(.enter, in: id)
     }
 }

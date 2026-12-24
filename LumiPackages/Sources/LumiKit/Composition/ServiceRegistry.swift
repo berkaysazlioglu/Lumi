@@ -21,6 +21,7 @@ public protocol ServiceRegistry: AnyObject {
     var git: any GitServicing { get }
     /// Commit/checkin mesajı üreticisi (karar 47) — `claude -p` arka planda.
     var commitMessages: any CommitMessageGenerating { get }
+    var sideQuestions: any ClaudeSideQuestioning { get }
     /// Hızlı komut üreticisi (karar 92) — araçlı `claude -p`.
     var quickCommandGenerator: any QuickCommandGenerating { get }
     /// Çalıştırılacak hızlı komut script'lerinin yazıcısı (karar 92).
@@ -86,6 +87,7 @@ public protocol ServiceRegistry: AnyObject {
     /// Karar 154/192: kart chat görünümünün canlı transkript akışı ve görselleri.
     var terminalChatSource: any TerminalChatTranscriptSourcing { get }
     var terminalChatImages: any TerminalChatImageServicing { get }
+    var terminalScreens: any TerminalScreenReading { get }
 
     /// Sağlayıcı başına kullanım servisi (karar 32). Sözlük yerine fonksiyon:
     /// yeni sağlayıcı eklendiğinde çağıranlar `nil` ele almak zorunda kalmaz.

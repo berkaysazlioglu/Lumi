@@ -33,6 +33,7 @@ struct TerminalChatModelPicker: View {
 struct TerminalChatEffortPicker: View {
     let effort: ClaudeEffortLevel?
     let isIdle: Bool
+    var isCompact = false
     let onPick: (ClaudeEffortLevel) -> Void
 
     var body: some View {
@@ -42,10 +43,156 @@ struct TerminalChatEffortPicker: View {
             help: "Change effort",
             icon: "speedometer",
             isIdle: isIdle,
+            isCompact: isCompact,
             options: ClaudeEffortLevel.allCases.map { level in
                 .init(title: level.displayName, isCurrent: level == effort) { onPick(level) }
             }
         )
+    }
+}
+
+/// İzin modu seçicisi (karar 211): Claude çalışırken de değişir (TUI'de ⇧⇥).
+/// Bypass / Don't ask yalnız oturum öyle başlatıldıysa görünür, seçilmez.
+struct TerminalChatModePicker: View {
+    let mode: ClaudePermissionMode
+    let isEnabled: Bool
+    var isCompact = false
+    let onPick: (ClaudePermissionMode) -> Void
+
+    var body: some View {
+        TerminalChatPicker(
+            section: "Permission mode",
+            value: mode.displayName,
+            help: "Change permission mode",
+            icon: icon,
+            isIdle: isEnabled,
+            busyNote: "Changing…",
+            isCompact: isCompact,
+            options: options.map { option in
+                .init(title: option.displayName, isCurrent: option == mode) { onPick(option) }
+            }
+        )
+    }
+
+    private var options: [ClaudePermissionMode] {
+        ClaudePermissionMode.switchable + (ClaudePermissionMode.switchable.contains(mode) ? [] : [mode])
+    }
+
+    private var icon: String {
+        switch mode {
+        case .manual: "hand.raised"
+        case .acceptEdits: "pencil"
+        case .plan: "list.bullet.clipboard"
+        case .auto: "wand.and.stars"
+        case .bypassPermissions, .dontAsk: "exclamationmark.shield"
+        }
+    }
+}
+
+/// Context doluluğu (karar 211). Pencere boyutu hook'tan gelir; bilinmiyorsa
+/// yalnız token sayısı yazar — tahmini bir yüzde gösterilmez.
+struct TerminalChatContextMeter: View {
+    let tokens: Int
+    let window: Int?
+    let isIdle: Bool
+    var isCompact = false
+    let onCommand: (String) -> Void
+
+    @State private var showsMenu = false
+
+    private var fraction: Double? {
+        guard let window, window > 0 else { return nil }
+        return min(1, Double(tokens) / Double(window))
+    }
+
+    var body: some View {
+        Button { showsMenu = true } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                if let fraction {
+                    ring(fraction)
+                    if !isCompact { Text("\(Int((fraction * 100).rounded()))%") }
+                } else {
+                    Text(TerminalChatFormat.tokens(tokens))
+                }
+            }
+            .font(Theme.Chat.meta)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, Theme.Spacing.sm)
+            .frame(height: Theme.Chat.composerButtonSide)
+        }
+        .buttonStyle(HoverButtonStyle(
+            foreground: Theme.Chat.textSecondary,
+            hoverForeground: Theme.Chat.textPrimary,
+            background: .clear,
+            hoverBackground: Theme.Chat.hover,
+            cornerRadius: Theme.Chat.composerButtonSide / 2
+        ))
+        .help(summary)
+        .accessibilityLabel(summary)
+        .popover(isPresented: $showsMenu, arrowEdge: .top) {
+            PopoverMenu(items: items, dismiss: { showsMenu = false })
+        }
+    }
+
+    private var summary: String {
+        guard let window else { return "Context: \(TerminalChatFormat.tokens(tokens)) tokens" }
+        return "Context: \(TerminalChatFormat.tokens(tokens)) of \(TerminalChatFormat.tokens(window)) tokens"
+    }
+
+    private var items: [PopoverMenu.Item] {
+        [
+            .section(summary),
+            .action("Compact Conversation", icon: "rectangle.compress.vertical", isEnabled: isIdle) {
+                onCommand("/" + TerminalChatSlashCommands.compactName)
+            },
+            .action("Show Details", icon: "chart.bar", isEnabled: isIdle) { onCommand("/context") },
+        ] + (isIdle ? [] : [.note("Available when Claude is idle")])
+    }
+
+    private func ring(_ fraction: Double) -> some View {
+        ZStack {
+            Circle().stroke(Theme.Chat.composerBorder, lineWidth: Theme.Stroke.graph)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(color(fraction), style: StrokeStyle(lineWidth: Theme.Stroke.graph, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: Theme.Chat.contextRingSide, height: Theme.Chat.contextRingSide)
+        .accessibilityHidden(true)
+    }
+
+    private func color(_ fraction: Double) -> Color {
+        if fraction >= Theme.Chat.contextCriticalFraction { return Theme.Chat.error }
+        return fraction >= Theme.Chat.contextWarningFraction ? Theme.Chat.accent : Theme.Chat.textSecondary
+    }
+}
+
+/// Claude çalışırken gönderilip henüz teslim edilmemiş mesajlar (karar 211).
+/// Claude Code kuyruğu bütün olarak geri verir: `Edit` hepsini kutuya döndürür.
+struct TerminalChatQueueBar: View {
+    let queue: [String]
+    let isEditing: Bool
+    let onEdit: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Image(systemName: "clock")
+                .accessibilityHidden(true)
+            Text(queue.count == 1 ? "Queued:" : "\(queue.count) queued:")
+                .fixedSize()
+            Text(queue.map { $0.split(whereSeparator: \.isNewline).joined(separator: " ") }.joined(separator: " · "))
+                .foregroundStyle(Theme.Chat.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            TerminalChatTextButton(title: "Edit", action: onEdit)
+                .disabled(isEditing)
+                .help("Take the queued messages back into the message box")
+        }
+        .font(Theme.Chat.caption)
+        .foregroundStyle(Theme.Chat.textMuted)
+        .padding(.horizontal, Theme.Spacing.xs)
     }
 }
 
@@ -63,6 +210,9 @@ private struct TerminalChatPicker: View {
     let help: String
     var icon: String?
     let isIdle: Bool
+    var busyNote = "Available when Claude is idle"
+    /// Yalnız ikon (ikonu olan seçicide); değer ipucunda ve menüde okunur.
+    var isCompact = false
     let options: [Option]
 
     @State private var showsMenu = false
@@ -77,14 +227,17 @@ private struct TerminalChatPicker: View {
                         .font(Theme.Chat.caption)
                         .accessibilityHidden(true)
                 }
-                Text(value ?? section)
-                    .font(Theme.Chat.meta)
-                    .lineLimit(1)
+                if !isCompact || icon == nil {
+                    Text(value ?? section)
+                        .font(Theme.Chat.meta)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
                 Image(systemName: "chevron.down")
                     .font(Theme.Typography.ui(.micro, weight: .semibold))
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, Theme.Spacing.md)
+            .padding(.horizontal, isCompact ? Theme.Spacing.sm : Theme.Spacing.md)
             .frame(height: Theme.Chat.composerButtonSide)
         }
         .buttonStyle(HoverButtonStyle(
@@ -94,7 +247,7 @@ private struct TerminalChatPicker: View {
             hoverBackground: Theme.Chat.hover,
             cornerRadius: Theme.Chat.composerButtonSide / 2
         ))
-        .help(help)
+        .help(isCompact ? "\(section): \(value ?? "unknown")" : help)
         .accessibilityLabel("\(section): \(value ?? "unknown")")
         .popover(isPresented: $showsMenu, arrowEdge: .top) {
             PopoverMenu(items: items, dismiss: { showsMenu = false })
@@ -107,7 +260,7 @@ private struct TerminalChatPicker: View {
             .toggle(option.title, isOn: option.isCurrent, isEnabled: isIdle, action: option.pick)
         }
         if !isIdle {
-            items.append(.note("Available when Claude is idle"))
+            items.append(.note(busyNote))
         }
         return items
     }
