@@ -28,6 +28,8 @@ struct TerminalChatRow: View {
             TerminalChatCommandRow(entry: entry, columnWidth: columnWidth)
         case .notice:
             TerminalChatNoticeRow(entry: entry)
+        case .report:
+            TerminalChatReportRow(entry: entry, documents: documents)
         case .compaction:
             TerminalChatCompactionRow(entry: entry, documents: documents)
         }

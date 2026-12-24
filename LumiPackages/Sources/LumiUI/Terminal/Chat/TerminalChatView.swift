@@ -48,7 +48,9 @@ struct TerminalChatView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            column.environment(\.chatCardHeight, geometry.size.height)
+            column
+                .environment(\.chatCardHeight, geometry.size.height)
+                .environment(\.popoverMenuStyle, .chat)
         }
     }
 

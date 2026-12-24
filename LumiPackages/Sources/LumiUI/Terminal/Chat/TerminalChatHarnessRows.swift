@@ -23,7 +23,7 @@ struct TerminalChatCommandRow: View {
     }
 }
 
-/// Yerel komutun çıktısı (`Set model to Opus 5.5`, `/context` dökümü): solda
+/// Yerel komutun çıktısı (`Set model to Opus 5.5`): solda
 /// ince çizgili, soluk mono metin. Uzun çıktı katlanır.
 struct TerminalChatNoticeRow: View {
     let entry: TerminalChatEntry
@@ -53,6 +53,33 @@ struct TerminalChatNoticeRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(entry.isError ? "Command error" : "Command output")
+    }
+}
+
+/// Komutun tablolu dökümü (karar 212, `/context`): özet kartta durur, uzun
+/// araç / skill listeleri istenince açılır.
+struct TerminalChatReportRow: View {
+    let entry: TerminalChatEntry
+    let documents: TerminalChatDocumentCache
+
+    @State private var isExpanded = false
+
+    var body: some View {
+        if let report = entry.report {
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                TerminalChatMarkdown(id: entry.id + ":overview", text: report.overview, documents: documents)
+                if !report.details.isEmpty {
+                    if isExpanded {
+                        TerminalChatMarkdown(id: entry.id + ":details", text: report.details, documents: documents)
+                    }
+                    TerminalChatDisclosureLink(isExpanded: $isExpanded)
+                }
+            }
+            .padding(Theme.Spacing.lg)
+            .background(Theme.Chat.bubble, in: RoundedRectangle(cornerRadius: Theme.Chat.cardRadius))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Command output")
+        }
     }
 }
 

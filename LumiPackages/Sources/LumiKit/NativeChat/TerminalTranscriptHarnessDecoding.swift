@@ -48,6 +48,14 @@ enum TerminalTranscriptHarnessDecoding {
         return text.isEmpty ? nil : .commandOutput(text: text, isError: isError)
     }
 
+    /// Yerel komutun modele giden dökümü: `isMeta` bir user kaydıdır ve komutun
+    /// terminal çıktısının hemen ardından gelir. Tanınmayan `isMeta` → `nil`.
+    static func commandReport(_ record: [String: Any]) -> TerminalChatReport? {
+        guard record["type"] as? String == "user",
+              let text = (record["message"] as? [String: Any])?["content"] as? String else { return nil }
+        return TerminalChatReport(markdown: text)
+    }
+
     /// Bash modunun çıktısı: `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`.
     /// Yalnız stderr doluysa hata olarak görünür.
     private static func shellOutput(_ text: String) -> TerminalTranscriptRecord.Part? {

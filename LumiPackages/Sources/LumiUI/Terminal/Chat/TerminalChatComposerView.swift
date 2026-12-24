@@ -133,7 +133,8 @@ struct TerminalChatComposerView: View {
                 TerminalChatContextMeter(
                     tokens: tokens, window: composer.contextWindow, isIdle: isIdle, isCompact: isCompact
                 ) { command in
-                    Task { await store.sendCommand(command, to: meta.id) }
+                    // Sonuç sohbetin sonuna düşer: yukarıda okurken de görünsün.
+                    Task { if await store.sendCommand(command, to: meta.id) { onSend() } }
                 }
             }
             if store.canSwitchModel(meta.id) {

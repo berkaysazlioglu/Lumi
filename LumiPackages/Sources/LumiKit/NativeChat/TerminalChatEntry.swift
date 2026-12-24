@@ -20,6 +20,8 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         case command
         /// Yerel komutun çıktısı (`text`); `isError` = stderr.
         case notice
+        /// Komutun tablolu dökümü (`report`) — `/context`.
+        case report
         /// Sıkıştırma sınırı (`compaction`); `text` = özet.
         case compaction
     }
@@ -39,6 +41,7 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
     public let tools: [TerminalChatToolCall]
     public let agent: TerminalChatAgentRun?
     public let compaction: TerminalChatCompaction?
+    public let report: TerminalChatReport?
     /// `notice` satırında: çıktı stderr'den geldi.
     public let isError: Bool
     /// Gönderildi, transkripte henüz düşmedi (karar 192 pending echo).
@@ -56,6 +59,7 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         tools: [TerminalChatToolCall] = [],
         agent: TerminalChatAgentRun? = nil,
         compaction: TerminalChatCompaction? = nil,
+        report: TerminalChatReport? = nil,
         isError: Bool = false,
         isPending: Bool = false
     ) {
@@ -70,6 +74,7 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         self.tools = tools
         self.agent = agent
         self.compaction = compaction
+        self.report = report
         self.isError = isError
         self.isPending = isPending
     }

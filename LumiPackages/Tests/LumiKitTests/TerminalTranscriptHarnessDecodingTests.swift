@@ -27,6 +27,68 @@ final class TerminalTranscriptHarnessDecodingTests: XCTestCase {
         XCTAssertNil(try decode(#"{"type":"user","uuid":"o3","message":{"content":"<local-command-stdout></local-command-stdout>"}}"#))
     }
 
+    /// Karar 212: Claude Code yerel komutların çoğunu `system / local_command`
+    /// kaydı olarak yazar; chat onları da gösterir.
+    func testLocalCommandsWrittenAsSystemRecordsAreShown() throws {
+        let command = try XCTUnwrap(decode(#"""
+        {"type":"system","subtype":"local_command","uuid":"s1","parentUuid":"p0","isMeta":false,
+         "content":"<command-name>/rename</command-name>\n<command-message>rename</command-message>\n<command-args>yeni ad</command-args>"}
+        """#))
+        XCTAssertEqual(command.parts, [.command(name: "rename", args: "yeni ad")])
+        XCTAssertEqual(command.role, .user)
+        XCTAssertEqual(command.parentID, "p0", "komut da geri sarılmış konuşmayı sürdürebilir")
+        let output = try XCTUnwrap(decode(#"""
+        {"type":"system","subtype":"local_command","uuid":"s2","parentUuid":"s1",
+         "content":"<local-command-stdout>Session renamed to: \u001b[1myeni ad\u001b[22m</local-command-stdout>"}
+        """#))
+        XCTAssertEqual(output.parts, [.commandOutput(text: "Session renamed to: yeni ad", isError: false)])
+        XCTAssertNil(output.parentID)
+        XCTAssertNil(try decode(#"{"type":"system","subtype":"local_command","uuid":"s3","content":"<local-command-stdout></local-command-stdout>"}"#))
+        XCTAssertNil(try decode(#"{"type":"system","subtype":"turn_duration","uuid":"s4","content":"<command-name>/x</command-name>"}"#))
+    }
+
+    /// `/context`: terminal ızgarası yerine markdown tabloları; uzun listeler
+    /// ayrılır, ızgaranın altındaki öneriler özete eklenir.
+    func testContextCommandBecomesOneReportCard() throws {
+        let records = try [
+            #"{"type":"system","subtype":"local_command","uuid":"c1","parentUuid":"p0","content":"<command-name>/context</command-name>\n<command-args></command-args>"}"#,
+            #"{"type":"system","subtype":"local_command","uuid":"c2","parentUuid":"c1","content":"<local-command-stdout> \u001b[1mContext usage\u001b[22m\n⛁ ⛁ ⛶   Opus 5.6\n\n \u001b[1mSuggestions\u001b[22m\n ⚠\ufe0f Bash results using 310k tokens (31%) → save ~155k\n   Pipe output through head.\n\n ℹ Auto-compact is off\n   Turn it on in /config.</local-command-stdout>"}"#,
+            ###"{"type":"user","isMeta":true,"uuid":"c3","parentUuid":"c2","message":{"role":"user","content":"## Context Usage\n\n**Tokens:** 10k / 1m (1%)\n\n### Estimated usage by category\n\n| Category | Tokens |\n|---|---|\n| Skills | 10k |\n\n### MCP Tools\n\n| Tool | Tokens |\n|---|---|\n| a__b | 2k |\n\n### Skills\n\n| Skill | Tokens |\n|---|---|\n| x | 1 |\n"}}"###,
+        ].map { try XCTUnwrap(decode($0)) }
+        let entries = TerminalChatTimeline.entries(from: records)
+        XCTAssertEqual(entries.map(\.kind), [.command, .report])
+        XCTAssertEqual(entries.first?.text, "/context")
+        XCTAssertEqual(entries.last?.id, "c2", "satır yerinde kalır, içeriği değişir")
+        let report = try XCTUnwrap(entries.last?.report)
+        XCTAssertEqual(report.overview, """
+        ## Context Usage
+
+        **Tokens:** 10k / 1m (1%)
+
+        ### Estimated usage by category
+
+        | Category | Tokens |
+        |---|---|
+        | Skills | 10k |
+
+        ### Suggestions
+
+        - **Bash results using 310k tokens (31%) → save ~155k**\("  ")
+          Pipe output through head.
+        - **Auto-compact is off**\("  ")
+          Turn it on in /config.
+        """)
+        XCTAssertTrue(report.details.hasPrefix("### MCP Tools"))
+        XCTAssertTrue(report.details.hasSuffix("| x | 1 |"))
+
+        // Döküm gelmezse terminal çıktısı kalır; öneri ve bölüm yoksa özet yeter.
+        XCTAssertEqual(TerminalChatTimeline.entries(from: Array(records.prefix(2))).map(\.kind), [.command, .notice])
+        XCTAssertEqual(TerminalChatTimeline.entries(from: [records[2]]).map(\.kind), [.report])
+        XCTAssertEqual(TerminalChatReport(markdown: "## Context Usage\n\nx\n"), TerminalChatReport(overview: "## Context Usage\n\nx"))
+        // Diğer `isMeta` kayıtları gizli kalır.
+        XCTAssertNil(try decode(#"{"type":"user","isMeta":true,"uuid":"m","message":{"content":"<system-reminder>x</system-reminder>"}}"#))
+    }
+
     func testBashModeCommandAndItsOutput() throws {
         let input = try XCTUnwrap(decode(#"{"type":"user","uuid":"b1","message":{"content":"<bash-input>git status</bash-input>"}}"#))
         XCTAssertEqual(input.parts, [.shellCommand("git status")])

@@ -5,7 +5,7 @@ import SwiftUI
 /// Native `Menu`/`NSMenu` sistem görünümüyle açılıyordu ve koyu panelin
 /// içinde yabancı duruyordu (Explorer görünüm seçenekleri şikâyeti). Bu menü
 /// `.popover` içinde kendi satırlarını çizer: eylem, onay işaretli toggle,
-/// bölüm başlığı, ayraç ve alt menü. Satırlar hover'da `bgDeep` zeminle aydınlanır.
+/// bölüm başlığı, ayraç ve alt menü. Renk ve ölçüler `PopoverMenuStyle`'dan gelir.
 ///
 /// Alt menü (karar 93): satırın üstüne gelince sağda ikinci bir `PopoverMenu`
 /// açılır; başka bir satıra gelinince kapanır. Satırdan çıkmak (alt menüye
@@ -34,6 +34,7 @@ struct PopoverMenu: View {
 
     /// Açık alt menünün `items` içindeki konumu.
     @State private var openSubmenu: Int?
+    @Environment(\.popoverMenuStyle) private var style
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxxs) {
@@ -47,7 +48,7 @@ struct PopoverMenu: View {
         .padding(Theme.Spacing.sm)
         .frame(width: width)
         .frame(minWidth: width == nil ? Self.width : nil, alignment: .leading)
-        .background(Theme.bgElevated)
+        .background(style.background)
     }
 
     @ViewBuilder
@@ -84,22 +85,22 @@ struct PopoverMenu: View {
                 isDestructive: false, isEnabled: isEnabled, titleFont: font, action: action
             )
         case .section(let title):
-            Text(title.uppercased())
-                .font(Theme.Typography.ui(.caption, weight: .semibold))
-                .tracking(Theme.Typography.sectionTracking)
-                .foregroundStyle(Theme.textMuted)
+            Text(style.uppercasesSections ? title.uppercased() : title)
+                .font(style.sectionFont)
+                .tracking(style.sectionTracking)
+                .foregroundStyle(style.mutedText)
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.top, Theme.Spacing.sm)
                 .padding(.bottom, Theme.Spacing.xxs)
         case .note(let text):
             Text(text)
-                .font(Theme.Typography.labelMono)
-                .foregroundStyle(Theme.textMuted)
+                .font(style.noteFont)
+                .foregroundStyle(style.mutedText)
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.vertical, Theme.Spacing.sm)
         case .divider:
             Rectangle()
-                .fill(Theme.border)
+                .fill(style.divider)
                 .frame(height: Theme.Stroke.hairline)
                 .padding(.vertical, Theme.Spacing.xs)
         }
@@ -117,7 +118,7 @@ private struct PopoverMenuRow: View {
     var titleFont: Font?
     let action: () -> Void
 
-    private static var rowFont: Font { Theme.Typography.ui(.body) }
+    @Environment(\.popoverMenuStyle) private var style
 
     var body: some View {
         Button(action: action) {
@@ -130,7 +131,7 @@ private struct PopoverMenuRow: View {
                 }
                 // `.font(nil)` ortam yüzünü silerdi: varsayılan satırın kendisi.
                 Text(title)
-                    .font(titleFont ?? Self.rowFont)
+                    .font(titleFont ?? style.rowFont)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if let trailingCheck {
@@ -140,19 +141,19 @@ private struct PopoverMenuRow: View {
                         .accessibilityHidden(true)
                 }
             }
-            .font(Self.rowFont)
+            .font(style.rowFont)
             .padding(.horizontal, Theme.Spacing.md)
-            .frame(height: Theme.Row.compact + Theme.Spacing.xs)
+            .frame(height: style.rowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(
             HoverButtonStyle(
-                foreground: isDestructive ? Theme.error : Theme.textPrimary,
-                hoverForeground: isDestructive ? Theme.error : Theme.textPrimary,
+                foreground: isDestructive ? style.destructive : style.text,
+                hoverForeground: isDestructive ? style.destructive : style.text,
                 background: .clear,
-                hoverBackground: Theme.bgDeep,
-                cornerRadius: Theme.Radius.sm
+                hoverBackground: style.rowHover,
+                cornerRadius: style.rowRadius
             )
         )
         .disabled(!isEnabled)
@@ -171,6 +172,8 @@ private struct PopoverSubmenuRow: View {
     let items: [PopoverMenu.Item]
     let dismiss: () -> Void
 
+    @Environment(\.popoverMenuStyle) private var style
+
     var body: some View {
         HoverReader { isHovering in
             Button { isOpen = true } label: {
@@ -185,16 +188,16 @@ private struct PopoverSubmenuRow: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(Theme.Typography.ui(.caption, weight: .bold))
-                        .foregroundStyle(Theme.textMuted)
+                        .foregroundStyle(style.mutedText)
                         .accessibilityHidden(true)
                 }
-                .font(Theme.Typography.ui(.body))
-                .foregroundStyle(Theme.textPrimary)
+                .font(style.rowFont)
+                .foregroundStyle(style.text)
                 .padding(.horizontal, Theme.Spacing.md)
-                .frame(height: Theme.Row.compact + Theme.Spacing.xs)
+                .frame(height: style.rowHeight)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background((isOpen || isHovering) && isEnabled ? Theme.bgDeep : .clear)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
+                .background((isOpen || isHovering) && isEnabled ? style.rowHover : .clear)
+                .clipShape(RoundedRectangle(cornerRadius: style.rowRadius))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

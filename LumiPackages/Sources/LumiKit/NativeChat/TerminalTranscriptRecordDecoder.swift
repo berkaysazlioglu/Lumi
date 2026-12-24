@@ -41,7 +41,11 @@ public enum TerminalTranscriptRecordDecoder {
         if let bookkeeping = bookkeepingPart(record) {
             return TerminalTranscriptRecord(id: id, role: .system, timestamp: stamp, parts: [bookkeeping])
         }
-        guard record["isMeta"] as? Bool != true else { return nil }
+        guard record["isMeta"] as? Bool != true else {
+            return TerminalTranscriptHarnessDecoding.commandReport(record).map {
+                TerminalTranscriptRecord(id: id, role: .user, timestamp: stamp, parts: [.commandReport($0)])
+            }
+        }
         let context = Context(
             recordID: id,
             line: line,
@@ -75,9 +79,23 @@ public enum TerminalTranscriptRecordDecoder {
             role = attachment["type"] as? String == skillListingType ? .system : .user
             parts = attachmentParts(attachment, context: context)
         case "system":
-            guard record["subtype"] as? String == "compact_boundary" else { return nil }
-            role = .system
-            parts = [.compaction(TerminalTranscriptHarnessDecoding.compaction(record))]
+            switch record["subtype"] as? String {
+            case "compact_boundary":
+                role = .system
+                parts = [.compaction(TerminalTranscriptHarnessDecoding.compaction(record))]
+            case "local_command":
+                // Karar 212: Claude Code yerel komutların çoğunu (`/context`,
+                // `/rename`, `/usage`…) user kaydı yerine böyle yazar.
+                guard let part = (record["content"] as? String)
+                    .flatMap(TerminalTranscriptHarnessDecoding.part(forUserText:)) else { return nil }
+                role = .user
+                parts = [part]
+                // Komut da geri sarılmış konuşmayı sürdürebilir; çıktısı
+                // komutun kendisinden devam eder.
+                if case .command = part { parentID = record["parentUuid"] as? String }
+            default:
+                return nil
+            }
         default:
             return nil
         }

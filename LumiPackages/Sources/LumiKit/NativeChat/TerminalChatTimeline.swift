@@ -12,9 +12,10 @@ import Foundation
 /// - Alt ajan çağrısı → kendi kartı; sonucu, görev bildirimi ve teslim raporu
 ///   karta işlenir. Arka planda başlatılan `Bash` çağrısı da bildirimiyle
 ///   güncellenir.
-/// - Slash komutu → komut satırı, yerel çıktısı → not satırı, sıkıştırma
-///   sınırı + özeti → tek ayraç satırı. Claude Code `/compact` zarfını sınırdan
-///   SONRA yazar; chat'te komut ayracın önüne alınır (önce komut, sonra sonucu).
+/// - Slash komutu → komut satırı, yerel çıktısı → not satırı (`/context`'te
+///   tablolu döküm kartı), sıkıştırma sınırı + özeti → tek ayraç satırı. Claude
+///   Code `/compact` zarfını sınırdan SONRA yazar; chat'te komut ayracın önüne
+///   alınır (önce komut, sonra sonucu).
 public enum TerminalChatTimeline {
     private static let blockSeparator = "\n\n"
     static let shellPrefix = "! "
@@ -146,6 +147,7 @@ public enum TerminalChatTimeline {
                 case let .command(name, args): appendCommand(name: name, args: args, record: record)
                 case .shellCommand(let command): appendShellCommand(command, record: record)
                 case let .commandOutput(text, isError): appendNotice(text, isError: isError, record: record)
+                case .commandReport(let report): append(report, record: record)
                 case .compactSummary(let summary): attachSummary(summary, record: record)
                 default: continue
                 }
@@ -393,6 +395,25 @@ public enum TerminalChatTimeline {
             entries.append(.message(TerminalChatEntry(
                 id: uniqueID(record.id), author: .assistant, text: text, timestamp: record.timestamp,
                 kind: .notice, isError: isError
+            )))
+        }
+
+        /// Komutun dökümü, hemen önündeki terminal çıktısının yerini alır.
+        private mutating func append(_ report: TerminalChatReport, record: TerminalTranscriptRecord) {
+            openGroup = nil
+            var report = report
+            var id = record.id
+            if case .message(let notice)? = entries.last, notice.kind == .notice, !notice.isError {
+                report = report.addingSuggestions(fromTerminalOutput: notice.text)
+                id = notice.id
+                entries.removeLast()
+            } else {
+                id = uniqueID(id)
+            }
+            entries.append(.message(TerminalChatEntry(
+                id: id, author: .assistant,
+                text: [report.overview, report.details].filter { !$0.isEmpty }.joined(separator: TerminalChatTimeline.blockSeparator),
+                timestamp: record.timestamp, kind: .report, report: report
             )))
         }
 

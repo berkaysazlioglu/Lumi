@@ -27,6 +27,9 @@ public extension Theme {
         public static let quoteBar = Color(hex: 0x4A4A46)
         /// Hover zemini (araç satırı, ikon butonları).
         public static let hover = Color(hex: 0x2F2F2D)
+        /// Açılır menü satırının hover'ı: menü zemini `composer`'dır, `hover`
+        /// onun üstünde seçilmiyor.
+        public static let menuHover = Color(hex: 0x3D3D3A)
         /// Aramanın seçili balonu.
         public static let matchRing = Color(hex: 0xE3B341)
         public static let error = Color(hex: 0xE5735F)

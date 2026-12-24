@@ -29,6 +29,8 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
         case shellCommand(String)
         /// Yerel komutun çıktısı (`Set model to …`); ANSI'siz.
         case commandOutput(text: String, isError: Bool)
+        /// Komutun modele giden markdown dökümü (`/context`).
+        case commandReport(TerminalChatReport)
         /// Sıkıştırma sınırı (`compact_boundary`).
         case compaction(TerminalChatCompaction)
         /// Sıkıştırmanın özeti (Claude'un devraldığı metin).
