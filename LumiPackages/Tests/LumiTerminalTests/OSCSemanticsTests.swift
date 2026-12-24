@@ -43,7 +43,10 @@ final class OSCSemanticsTests: XCTestCase {
     }
 
     func testStripsEveryStatusMarkAgentsWrite() {
-        let marks = ["✳", "✳\u{FE0F}", "✢", "✶", "✻", "✽", "✦", "⠂", "⠐", "⠋", "⠙", "⠏", "*", "[ ! ]", "[ . ]"]
+        let marks = [
+            "✳", "✳\u{FE0F}", "✢", "✶", "✻", "✽", "✦", "⠂", "⠐", "⠋", "⠙", "⠏",
+            "◐", "◓", "◑", "◒", "◜", "◠", "◝", "◞", "◡", "◟", "◴", "◷", "◶", "◵", "*", "[ ! ]", "[ . ]",
+        ]
         for mark in marks {
             XCTAssertEqual(title("\(mark) proj-demo")?.displayTitle, "proj-demo", mark)
         }
@@ -52,6 +55,7 @@ final class OSCSemanticsTests: XCTestCase {
     /// Çalışma başlayıp bitince ad değişmez: ikonlu ve ikonsuz başlık aynı ada iner.
     func testMarkedAndPlainTitlesShareTheSameName() {
         XCTAssertEqual(title("⠋ say hi | proj-demo")?.displayTitle, title("say hi | proj-demo")?.displayTitle)
+        XCTAssertEqual(title("◑ build-işi")?.displayTitle, title("build-işi")?.displayTitle)
         XCTAssertEqual(title("✳ ✨ parlat")?.displayTitle, title("✨ parlat")?.displayTitle)
     }
 

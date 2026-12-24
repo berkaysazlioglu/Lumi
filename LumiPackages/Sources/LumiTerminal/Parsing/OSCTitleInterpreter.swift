@@ -20,8 +20,11 @@ enum OSCTitleInterpreter {
     /// Ajanların başlığın önüne koyduğu yıldız/asterisk işaretleri (✢ ✳ ✶ ✻ ✽ ✦…).
     private static let starMarks: ClosedRange<UInt32> = 0x2722...0x274B
 
-    /// Braille spinner kareleri (⠂ ⠐ ⠋ ⠙…).
-    private static let brailleSpinner: ClosedRange<UInt32> = 0x2800...0x28FF
+    /// Spinner kareleri: braille (⠂ ⠐ ⠋ ⠙…), yarım daire (◐ ◓ ◑ ◒), yay
+    /// (◜ ◝ ◞ ◟ ◠ ◡) ve çeyrek daire (◴ ◵ ◶ ◷).
+    private static let spinnerFrames: [ClosedRange<UInt32>] = [
+        0x2800...0x28FF, 0x25D0...0x25D3, 0x25DC...0x25E1, 0x25F4...0x25F7,
+    ]
 
     /// Metinle yazılan işaretler; boşluk şarttır (`*foo` addır). Köşeli olanlar
     /// Codex'in karar beklerken yanıp sönen işaretinin iki hâlidir — sökülmezse
@@ -43,7 +46,7 @@ enum OSCTitleInterpreter {
 
     /// Emoji sunumlu karakterler (✨ gibi) durum işareti değil adın parçasıdır.
     private static func isStatusIcon(_ scalar: Unicode.Scalar) -> Bool {
-        if brailleSpinner.contains(scalar.value) { return true }
+        if spinnerFrames.contains(where: { $0.contains(scalar.value) }) { return true }
         return starMarks.contains(scalar.value) && !scalar.properties.isEmojiPresentation
     }
 

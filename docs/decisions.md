@@ -2489,3 +2489,4 @@ Kullanıcı bildirimi: "bazen claude'da ve codexte ise herzaman bu şekilde chat
 - **Kural.** Yalnız bilinen işaret ve ardındaki boşluk sökülür: braille spinner (U+2800–28FF), yıldız işaretleri (U+2722–274B, emoji sunumlu `✨` hariç), `* ` ve Codex'in karar beklerken yanıp sönen `[ ! ] ` / `[ . ] ` işareti. İşaretsiz başlık aynen kalır. Kart, Projects satırı, chip, ⌃Tab paneli, bildirim ve telefon aynı alanı (`oscTitle`) okuduğu için hepsi düzelir.
 - **Kapsam dışı.** Çalışıyor/boşta çıkarımı (`isWorking`) değişmedi.
 - **Yer.** `LumiTerminal/Parsing/OSCTitleInterpreter.stripLeadingStatusMark`. **Testler.** `OSCSemanticsTests`.
+- **Ek (2026-12-24).** Çalışırken adın önünde dönen `◑` görüldü ("terminal çalışıyorken şöyle bir şey dönmeye başlıyor"): yarım daire spinner'ı (`◐ ◓ ◑ ◒`, U+25D0–25D3) ve kardeşleri — yay (`◜ ◠ ◝ ◞ ◡ ◟`, U+25DC–25E1) ve çeyrek daire (`◴ ◵ ◶ ◷`, U+25F4–25F7) — da spinner karesi sayılır.
