@@ -29,11 +29,35 @@ final class OSCSemanticsTests: XCTestCase {
         XCTAssertNil(event?.providerHint)
     }
 
-    func testStripsLeadingCharacterEvenWithoutIcon() {
-        // `/^.\s*/` paritesi: ikonsuz title'ın ilk harfi de gider (bilinen trade-off)
-        let event = title(code: 2, "hello")
-        XCTAssertEqual(event?.rawTitle, "hello")
-        XCTAssertEqual(event?.displayTitle, "ello")
+    /// Karar 213: Codex boştayken, Claude açılışta/resume'da ikonsuz yazar.
+    func testTitleWithoutStatusMarkKeepsItsFirstCharacter() {
+        let names = [
+            "proj-demo", "Claude Code", "chat view otomatik eski mesaj yükleme",
+            "Şema düzeltmesi", "3 hata", "/review", "✨ parlat", "🚀 launch", "[WIP] demo", "- not", "*foo",
+        ]
+        for name in names {
+            let event = title(code: 2, name)
+            XCTAssertEqual(event?.rawTitle, name)
+            XCTAssertEqual(event?.displayTitle, name)
+        }
+    }
+
+    func testStripsEveryStatusMarkAgentsWrite() {
+        let marks = ["✳", "✳\u{FE0F}", "✢", "✶", "✻", "✽", "✦", "⠂", "⠐", "⠋", "⠙", "⠏", "*", "[ ! ]", "[ . ]"]
+        for mark in marks {
+            XCTAssertEqual(title("\(mark) proj-demo")?.displayTitle, "proj-demo", mark)
+        }
+    }
+
+    /// Çalışma başlayıp bitince ad değişmez: ikonlu ve ikonsuz başlık aynı ada iner.
+    func testMarkedAndPlainTitlesShareTheSameName() {
+        XCTAssertEqual(title("⠋ say hi | proj-demo")?.displayTitle, title("say hi | proj-demo")?.displayTitle)
+        XCTAssertEqual(title("✳ ✨ parlat")?.displayTitle, title("✨ parlat")?.displayTitle)
+    }
+
+    func testTitleWithOnlyAStatusMarkHasNoName() {
+        XCTAssertNil(title("\u{2733} ")?.displayTitle)
+        XCTAssertNil(title("  ")?.displayTitle)
     }
 
     func testEmptyTitleMakesNoDecision() {

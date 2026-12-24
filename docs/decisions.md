@@ -2480,3 +2480,12 @@ Kullanıcı istekleri: "chat view'daki dropdown ui'larında lumi ui'ı yerine cl
 - **`Show Details` ve `Compact Conversation` listeyi dibe indirir**: sonuç sohbetin sonuna düşer, yukarıda okurken de görünür.
 - **Yer.** `LumiUI/Components/PopoverMenuStyle`, `LumiKit/NativeChat/TerminalChatReport`, `TerminalTranscriptRecordDecoder` / `TerminalTranscriptHarnessDecoding` / `TerminalChatTimeline`, `LumiUI/Terminal/Chat/TerminalChatHarnessRows` (`TerminalChatReportRow`). Telefon değişmez (karar 95), persistence'a anahtar yok.
 - **Testler.** `TerminalChatMenuStyleTests` (gerçek chat görünümünde seçiciye tıklar, açılan menünün rengini okur), `TerminalTranscriptHarnessDecodingTests`. Kurulu uygulamada elle denenmedi.
+
+### 213. Terminal adının ilk harfi düşmez: başlıktan yalnız gerçek durum işareti sökülür (2026-12-24)
+
+Kullanıcı bildirimi: "bazen claude'da ve codexte ise herzaman bu şekilde chat'in adının ilk harfi gözükmüyor".
+
+- **Neden.** OSC 0/2 başlığının ilk karakteri körlemesine atılıyordu (Electron `/^.\s*/` paritesi, "bilinen trade-off"). Gerçek CLI'larda ölçüldü: Codex (0.179.0) boştayken adı ikonsuz yazar (`proj-demo`), spinner'ı yalnız çalışırken ekler — boştaki ad her zaman kırpılıyordu. Claude Code (2.1.358) ikonsuz başlığı açılışta yazar, `✳`'li hâli sonra gelir.
+- **Kural.** Yalnız bilinen işaret ve ardındaki boşluk sökülür: braille spinner (U+2800–28FF), yıldız işaretleri (U+2722–274B, emoji sunumlu `✨` hariç), `* ` ve Codex'in karar beklerken yanıp sönen `[ ! ] ` / `[ . ] ` işareti. İşaretsiz başlık aynen kalır. Kart, Projects satırı, chip, ⌃Tab paneli, bildirim ve telefon aynı alanı (`oscTitle`) okuduğu için hepsi düzelir.
+- **Kapsam dışı.** Çalışıyor/boşta çıkarımı (`isWorking`) değişmedi.
+- **Yer.** `LumiTerminal/Parsing/OSCTitleInterpreter.stripLeadingStatusMark`. **Testler.** `OSCSemanticsTests`.

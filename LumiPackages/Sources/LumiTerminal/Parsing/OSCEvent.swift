@@ -7,7 +7,7 @@ struct OSCRawEvent: Equatable, Sendable {
 
 struct OSCTitleEvent: Equatable {
     let rawTitle: String
-    /// `/^.\s*/` paritesiyle ilk karakter + ardındaki boşluk soyulmuş hali; boşsa nil.
+    /// Baştaki durum işareti (✳ / spinner) + boşluk soyulmuş hali; boşsa nil.
     let displayTitle: String?
     /// ✳ prefix → false (Claude idle); boş title → nil (karar yok); aksi → true.
     let isWorking: Bool?
