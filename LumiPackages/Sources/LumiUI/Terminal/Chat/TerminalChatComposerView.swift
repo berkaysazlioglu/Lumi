@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// nedeni ve `Show Terminal` görünür (metin shell'e ya da izin menüsüne düşmesin).
 ///
 /// Karar 196: taslak `/` ile başlayınca kutunun üstünde komut menüsü açılır;
-/// alt satırda oturumun modeli görünür ve oradan değiştirilir.
+/// alt satırda oturumun modeli ve effort'u (karar 209) görünür, oradan değiştirilir.
 struct TerminalChatComposerView: View {
     let meta: TerminalMeta
     let store: TerminalChatStore
@@ -90,11 +90,14 @@ struct TerminalChatComposerView: View {
                 )
                 Spacer(minLength: 0)
                 if store.canSwitchModel(meta.id) {
-                    TerminalChatModelPicker(
-                        modelName: store.session(for: meta.id)?.modelName,
-                        isIdle: !isWorking && !composer.isSending,
-                        onPick: { alias in Task { await store.switchModel(to: alias, in: meta.id) } }
-                    )
+                    let session = store.session(for: meta.id)
+                    let isIdle = !isWorking && !composer.isSending
+                    TerminalChatModelPicker(modelName: session?.modelName, isIdle: isIdle) { alias in
+                        Task { await store.switchModel(to: alias, in: meta.id) }
+                    }
+                    TerminalChatEffortPicker(effort: session?.effort, isIdle: isIdle) { level in
+                        Task { await store.switchEffort(to: level, in: meta.id) }
+                    }
                 }
                 if isWorking && !composer.hasContent {
                     RoundActionButton(systemName: "stop.fill", label: "Stop Claude") { store.stop(meta.id) }

@@ -17,6 +17,15 @@ public enum ClaudeEffortLevel: String, Sendable, Equatable, CaseIterable {
         case .max: "Max"
         }
     }
+
+    private static let announcement = "Set effort level to "
+
+    /// `/effort` çıktısı: `Set effort level to high (saved as your default…)` →
+    /// `high`. Tanınmayan seviye (`auto`) `nil`.
+    public static func announced(in text: String) -> ClaudeEffortLevel? {
+        guard let start = text.range(of: announcement) else { return nil }
+        return ClaudeEffortLevel(rawValue: text[start.upperBound...].prefix(while: \.isLetter).lowercased())
+    }
 }
 
 /// Yeni Claude terminallerinin varsayılan modeli ve effort'u (karar 208).

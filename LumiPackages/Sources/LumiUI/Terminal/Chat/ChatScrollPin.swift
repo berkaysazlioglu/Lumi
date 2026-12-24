@@ -1,4 +1,5 @@
 import AppKit
+import LumiKit
 import SwiftUI
 
 /// Chat listesini dibe sabitler (karar 192 eki): liste dipteyken gelen her
@@ -13,6 +14,15 @@ import SwiftUI
 /// kendiliğinden kaymıyordu. Burada ölçü kaydırma görünümünün kendisidir:
 /// sabitleme yalnız GERÇEK bir kaydırmayla (clip bounds değişimi) bırakılır,
 /// içerik büyümesiyle (belge boyu değişimi) asla.
+///
+/// **Oturtma (karar 209).** SwiftUI konumu ve belge boyunu aynı yerleşimde ayrı
+/// ayrı yazar; aradaki anlarda liste içeriğin sonunun ötesinde görünebilir ve
+/// SwiftUI son sözü bizden sonra söyleyebilir. Bu yüzden her değişimden sonra,
+/// yerleşim bitince (bir tur sonra) konum bir kez daha doğrulanır: içeriğin
+/// ötesi hiçbir zaman geçerli değildir — orada ekran boştur ve eskiden
+/// "dipte" sayıldığı için kullanıcı kaydırana kadar öyle kalırdı. Sabitleme
+/// bildirimi de o anda, yerleşimin dışında yapılır (görünüm güncellenirken
+/// SwiftUI durumu değiştirilmez).
 ///
 /// Listenin içeriğine `background` olarak konur; kaydırma görünümünü
 /// `enclosingScrollView` ile bulur.
@@ -68,12 +78,27 @@ struct ChatScrollPin: NSViewRepresentable {
     }
 
     final class PinView: NSView {
+        /// Art arda bu kadar düzeltme tutmadıysa bırakılır: konumu ısrarla geri
+        /// yazan bir yerleşimle sonsuza dek çekişilmez. Boyut değişimi ya da
+        /// kullanıcının kaydırması sayacı sıfırlar.
+        static let maxConsecutiveCorrections = 3
+        /// Yarım piksellik yuvarlama düzeltme sayılmaz.
+        private static let positionTolerance: CGFloat = 0.5
+
+        private static let log = LumiLog.logger("chat")
+
+        /// Sabitleme değişince, yerleşim bittikten sonra çağrılır.
         var onPinnedChange: (Bool) -> Void = { _ in }
         var lastPinRequest = 0
         /// Liste dibe sabit mi. Chat dipte açılır (`defaultScrollAnchor(.bottom)`).
         private(set) var isPinned = true
+        private var reportedPinned = true
         private weak var scrollView: NSScrollView?
         private var lastVisibleSize: CGSize = .zero
+        /// Kullanıcının jesti sürüyor (lastik bant dahil): konum onundur.
+        private var isLiveScrolling = false
+        private var isSettleScheduled = false
+        private var consecutiveCorrections = 0
 
         /// Görünmez ve tıklanamaz: yalnız kaydırma görünümünü dinler.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -93,13 +118,16 @@ struct ChatScrollPin: NSViewRepresentable {
 
         /// Dibe iner ve sabitler.
         func pin() {
-            setPinned(true)
+            isPinned = true
+            consecutiveCorrections = 0
             scrollToBottom()
+            scheduleSettle()
         }
 
         func detach() {
             NotificationCenter.default.removeObserver(self)
             scrollView = nil
+            isLiveScrolling = false
         }
 
         private func attachIfNeeded() {
@@ -110,24 +138,30 @@ struct ChatScrollPin: NSViewRepresentable {
             clip.postsFrameChangedNotifications = true
             lastVisibleSize = clip.bounds.size
             // Kaydırma bounds'u, kartın yeniden boyutlanması frame'i değiştirir.
-            for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
-                NotificationCenter.default.addObserver(
-                    self, selector: #selector(visibleBoundsChanged), name: name, object: clip
-                )
-            }
+            observe(NSView.boundsDidChangeNotification, of: clip, #selector(visibleBoundsChanged))
+            observe(NSView.frameDidChangeNotification, of: clip, #selector(visibleBoundsChanged))
+            observe(NSScrollView.willStartLiveScrollNotification, of: scrollView, #selector(liveScrollStarted))
+            observe(NSScrollView.didEndLiveScrollNotification, of: scrollView, #selector(liveScrollEnded))
             if let document = scrollView.documentView {
                 document.postsFrameChangedNotifications = true
-                NotificationCenter.default.addObserver(
-                    self, selector: #selector(documentFrameChanged),
-                    name: NSView.frameDidChangeNotification, object: document
-                )
+                observe(NSView.frameDidChangeNotification, of: document, #selector(documentFrameChanged))
             }
             if isPinned { scrollToBottom() }
+            scheduleSettle()
         }
 
-        /// İçerik büyüdü / küçüldü: sabitse dipte kalınır, değilse okunan yer korunur.
+        private func observe(_ name: Notification.Name, of object: Any, _ selector: Selector) {
+            NotificationCenter.default.addObserver(self, selector: selector, name: name, object: object)
+        }
+
+        /// İçerik büyüdü / küçüldü: sabitse dipte kalınır, değilse okunan yer
+        /// korunur. Küçülürken SwiftUI yeni konumu belgeden ÖNCE yazar; o ara an
+        /// "yukarı çıkıldı" sanılmış olabilir — yeni boya göre yeniden bakılır.
         @objc private func documentFrameChanged() {
+            consecutiveCorrections = 0
+            if !isPinned { updatePinned() }
             if isPinned { scrollToBottom() }
+            scheduleSettle()
         }
 
         /// Kaydırma (kullanıcı ya da programatik) ya da görünen alanın yeniden
@@ -137,15 +171,62 @@ struct ChatScrollPin: NSViewRepresentable {
             let size = scrollView.contentView.bounds.size
             if size != lastVisibleSize {
                 lastVisibleSize = size
+                consecutiveCorrections = 0
                 if isPinned { scrollToBottom() }
-                return
+            } else {
+                updatePinned()
             }
-            guard let distance = distanceToBottom(in: scrollView) else { return }
-            setPinned(distance <= ChatScrollPin.bottomTolerance)
+            scheduleSettle()
         }
 
-        private func distanceToBottom(in scrollView: NSScrollView) -> CGFloat? {
-            guard let document = scrollView.documentView else { return nil }
+        @objc private func liveScrollStarted() {
+            isLiveScrolling = true
+            consecutiveCorrections = 0
+        }
+
+        @objc private func liveScrollEnded() {
+            isLiveScrolling = false
+            scheduleSettle()
+        }
+
+        private func updatePinned() {
+            guard let distance = distanceToBottom else { return }
+            isPinned = distance <= ChatScrollPin.bottomTolerance
+        }
+
+        // MARK: Oturtma
+
+        private func scheduleSettle() {
+            guard !isSettleScheduled else { return }
+            isSettleScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.settle() }
+            }
+        }
+
+        /// Yerleşim bitti: konum geçerli mi, sabitleme bildirildi mi.
+        private func settle() {
+            isSettleScheduled = false
+            guard scrollView != nil else { return }
+            if !isLiveScrolling { correctPosition() }
+            guard reportedPinned != isPinned else { return }
+            reportedPinned = isPinned
+            onPinnedChange(isPinned)
+        }
+
+        /// İçeriğin sonunun ötesi boş ekrandır: dibe dönülür.
+        private func correctPosition() {
+            guard let overshoot, overshoot > Self.positionTolerance,
+                  consecutiveCorrections < Self.maxConsecutiveCorrections else { return }
+            consecutiveCorrections += 1
+            Self.log.notice("list was \(Int(overshoot), privacy: .public)pt past its end; moved back to the bottom")
+            scrollToBottom()
+        }
+
+        // MARK: Ölçü
+
+        private var distanceToBottom: CGFloat? {
+            guard let scrollView, let document = scrollView.documentView else { return nil }
             return ChatScrollPin.distanceToBottom(
                 documentHeight: document.frame.height,
                 visible: scrollView.contentView.bounds,
@@ -154,24 +235,30 @@ struct ChatScrollPin: NSViewRepresentable {
             )
         }
 
-        private func scrollToBottom() {
-            guard let scrollView, let document = scrollView.documentView else { return }
-            let clip = scrollView.contentView
-            let target = ChatScrollPin.bottomOriginY(
+        /// Dipte durulan clip origin'i.
+        private var bottomOriginY: CGFloat? {
+            guard let scrollView, let document = scrollView.documentView else { return nil }
+            return ChatScrollPin.bottomOriginY(
                 documentHeight: document.frame.height,
-                visibleHeight: clip.bounds.height,
+                visibleHeight: scrollView.contentView.bounds.height,
                 insets: scrollView.contentInsets,
                 isFlipped: document.isFlipped
             )
-            guard abs(clip.bounds.origin.y - target) > 0.5 else { return }
-            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: target))
-            scrollView.reflectScrolledClipView(clip)
         }
 
-        private func setPinned(_ pinned: Bool) {
-            guard pinned != isPinned else { return }
-            isPinned = pinned
-            onPinnedChange(pinned)
+        /// Dip konumunun ne kadar ötesinde duruluyor; dipte 0, yukarıda negatif.
+        private var overshoot: CGFloat? {
+            guard let scrollView, let document = scrollView.documentView, let target = bottomOriginY else { return nil }
+            let offset = scrollView.contentView.bounds.origin.y - target
+            return document.isFlipped ? offset : -offset
+        }
+
+        private func scrollToBottom() {
+            guard let scrollView, let target = bottomOriginY else { return }
+            let clip = scrollView.contentView
+            guard abs(clip.bounds.origin.y - target) > Self.positionTolerance else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: target))
+            scrollView.reflectScrolledClipView(clip)
         }
     }
 }

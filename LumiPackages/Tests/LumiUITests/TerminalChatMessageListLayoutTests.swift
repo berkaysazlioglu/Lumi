@@ -210,6 +210,45 @@ final class TerminalChatMessageListLayoutTests: XCTestCase {
         try assertShowsTheBottom(stage, "yeni mesaj")
     }
 
+    private func shortEntries(_ count: Int) -> [TerminalChatEntry] {
+        (0..<count).map { TerminalChatEntry(id: "s\($0)", author: .assistant, text: "Kısa cevap \($0).", timestamp: nil) }
+    }
+
+    /// Karar 209: ekrandan kısa sohbet büyürken liste hiçbir an son konumunun
+    /// ötesine kaymaz. Eskiden SwiftUI'ın dibe yaslaması (negatif konum) ile
+    /// `ChatScrollPin`'in hedefi (0) çekişiyor, liste içeriğin ötesine sıçrıyordu.
+    func testShortChatGrowsWithoutJumpingPastItsEnd() throws {
+        let stage = stage(session(shortEntries(2)))
+        settle()
+        let clip = try XCTUnwrap(scrollView(in: stage.hosting)).contentView
+        var highest = -CGFloat.infinity
+        let token = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: nil
+        ) { _ in MainActor.assumeIsolated { highest = max(highest, clip.bounds.minY) } }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        for count in [3, 5, 8] {
+            stage.model.session = session(shortEntries(count))
+            settle(0.1)
+        }
+
+        XCTAssertLessThanOrEqual(max(highest, clip.bounds.minY), clip.bounds.minY + 1, "liste son konumunun ötesine sıçradı")
+        try assertShowsTheBottom(stage, "kısa sohbet")
+    }
+
+    /// Kısa sohbet kutunun hemen üstünde durur ve ekranı aşınca dipte kalır.
+    func testChatGrowingPastTheViewportStaysAtTheBottom() throws {
+        let stage = stage(session(shortEntries(2)))
+        settle()
+        // İki satırda piksel eşiği anlamsız: yalnız konuma bakılır.
+        XCTAssertEqual(try bottomGap(stage.hosting), 0, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(scrollView(in: stage.hosting)?.contentView.bounds.minY), 0, "konum negatif olmaz")
+
+        stage.model.session = session(shortEntries(60))
+        settle()
+        try assertShowsTheBottom(stage, "ekranı aştı")
+    }
+
     /// Çizilen satır sayısı pencereyle sınırlıdır: 200 satırlık sohbetin hepsi kurulmaz.
     func testOnlyTheWindowIsBuilt() {
         let entries = wildEntries(200, seed: 6)

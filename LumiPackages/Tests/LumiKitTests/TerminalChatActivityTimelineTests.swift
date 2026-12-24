@@ -178,6 +178,23 @@ final class TerminalChatActivityTimelineTests: XCTestCase {
         XCTAssertNil(TerminalChatTimeline.snapshot(from: []).modelName)
     }
 
+    /// Karar 209: effort asistan kaydından ya da `/effort` çıktısından okunur.
+    func testEffortFollowsAssistantRecordsAndEffortCommandOutput() {
+        var records = [TerminalTranscriptRecord(
+            id: "a1", role: .assistant, timestamp: nil, parts: [.text("x")], model: "claude-opus-5-6", effort: .high
+        )]
+        XCTAssertEqual(TerminalChatTimeline.snapshot(from: records).effort, .high)
+        records.append(record("a2", .assistant, [.text("y")]))
+        XCTAssertEqual(TerminalChatTimeline.snapshot(from: records).effort, .high, "alanı olmayan kayıt seviyeyi silmez")
+        records.append(record("o1", .user, [
+            .commandOutput(text: "Set effort level to xhigh (saved as your default for new sessions)", isError: false),
+        ]))
+        XCTAssertEqual(TerminalChatTimeline.snapshot(from: records).effort, .xhigh)
+        XCTAssertNil(TerminalChatTimeline.snapshot(from: []).effort)
+        XCTAssertNil(ClaudeEffortLevel.announced(in: "Set effort level to auto"))
+        XCTAssertNil(ClaudeEffortLevel.announced(in: "Set model to Opus 5.6"))
+    }
+
     func testModelDisplayNames() {
         XCTAssertEqual(ClaudeModelName.displayName("claude-opus-5-5"), "Opus 5.5")
         XCTAssertEqual(ClaudeModelName.displayName("claude-3-5-sonnet-20241022"), "Sonnet 3.5")
@@ -213,6 +230,8 @@ final class TerminalChatActivityTimelineTests: XCTestCase {
 
         XCTAssertTrue(TerminalChatSlashCommands.opensTerminalScreen("/model"))
         XCTAssertFalse(TerminalChatSlashCommands.opensTerminalScreen("/model opus"))
+        XCTAssertTrue(TerminalChatSlashCommands.opensTerminalScreen("/effort"))
+        XCTAssertFalse(TerminalChatSlashCommands.opensTerminalScreen("/effort high"))
         XCTAssertTrue(TerminalChatSlashCommands.opensTerminalScreen(" /config "))
         XCTAssertFalse(TerminalChatSlashCommands.opensTerminalScreen("/compact kısa tut"))
         XCTAssertFalse(TerminalChatSlashCommands.opensTerminalScreen("/codex:rescue"))

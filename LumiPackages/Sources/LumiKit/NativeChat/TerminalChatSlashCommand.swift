@@ -44,7 +44,7 @@ public struct TerminalChatSlashCommand: Sendable, Equatable, Identifiable {
 public enum TerminalChatSlashCommands {
     public static let compactName = "compact"
     /// Argümansız çağrıldığında TUI'de seçici açan komutlar.
-    private static let pickerWithoutArguments: Set<String> = ["model"]
+    private static let pickerWithoutArguments: Set<String> = ["model", "effort"]
 
     /// Claude Code'un chat'ten anlamlı çalışan yerleşik komutları. Sonucu
     /// transkripte düşenler `chat`, TUI ekranı açanlar `terminal` yüzeyindedir.
@@ -52,6 +52,7 @@ public enum TerminalChatSlashCommands {
         .init(name: "compact", summary: "Summarize the conversation to free up context", argumentHint: "[instructions]"),
         .init(name: "clear", summary: "Start a new conversation"),
         .init(name: "model", summary: "Switch the model", argumentHint: "[name]"),
+        .init(name: "effort", summary: "Set how much effort Claude puts into replies", argumentHint: "[level]"),
         .init(name: "context", summary: "Show what is using the context window"),
         .init(name: "cost", summary: "Show token usage and cost for this session"),
         .init(name: "init", summary: "Create a CLAUDE.md for this project"),

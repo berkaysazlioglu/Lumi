@@ -12,6 +12,11 @@ import SwiftUI
 /// çizilmemiş satırları tahmin ediyor, tahmin gerçeğin birkaç katına çıktığında
 /// liste hayali belgenin dibine oturup boş görünüyordu (kaydırınca düzeliyordu).
 /// Maliyeti pencerenin ağırlık sınırı (`TerminalChatWindow`) tutar.
+///
+/// İçerik en az görünen alan kadar yüksektir (karar 209): kısa sohbet kutunun
+/// hemen üstünde durur ve "dip" SwiftUI'ın `defaultScrollAnchor`'ı ile
+/// `ChatScrollPin` için aynı konumdur. Kısa içerikte SwiftUI negatif konum, pin
+/// 0 istiyor; ikisi çekişirken liste içeriğin ötesine sıçrıyordu.
 struct TerminalChatMessageList: View {
     let meta: TerminalMeta
     let session: TerminalChatStore.Session
@@ -35,7 +40,7 @@ struct TerminalChatMessageList: View {
                         .padding(.horizontal, Theme.Spacing.xl)
                         .padding(.top, Theme.Spacing.xl)
                         .padding(.bottom, Theme.Spacing.lg)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .bottom)
                         .background {
                             ChatScrollPin(
                                 pinRequest: scrollToBottomRequest &+ jumpRequest,

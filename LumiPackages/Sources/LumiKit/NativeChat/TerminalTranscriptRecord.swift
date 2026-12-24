@@ -44,13 +44,19 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
     public let parts: [Part]
     /// Asistan kaydını üreten modelin kimliği (`claude-fable-5-2`).
     public let model: String?
+    /// Asistan kaydının üretildiği effort seviyesi (`effort` alanı).
+    public let effort: ClaudeEffortLevel?
 
-    public init(id: String, role: Role, timestamp: Date?, parts: [Part], model: String? = nil) {
+    public init(
+        id: String, role: Role, timestamp: Date?, parts: [Part],
+        model: String? = nil, effort: ClaudeEffortLevel? = nil
+    ) {
         self.id = id
         self.role = role
         self.timestamp = timestamp
         self.parts = parts
         self.model = model
+        self.effort = effort
     }
 }
 

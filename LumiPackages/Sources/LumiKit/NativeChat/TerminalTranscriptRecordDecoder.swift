@@ -51,6 +51,7 @@ public enum TerminalTranscriptRecordDecoder {
         let role: TerminalTranscriptRecord.Role
         let parts: [TerminalTranscriptRecord.Part]
         var model: String?
+        var effort: ClaudeEffortLevel?
         switch record["type"] as? String {
         case "user":
             role = .user
@@ -60,6 +61,7 @@ public enum TerminalTranscriptRecordDecoder {
             let message = record["message"] as? [String: Any]
             parts = assistantParts(message?["content"])
             model = message?["model"] as? String
+            effort = (record["effort"] as? String).flatMap(ClaudeEffortLevel.init(rawValue:))
         case "attachment":
             guard let attachment = record["attachment"] as? [String: Any] else { return nil }
             role = attachment["type"] as? String == skillListingType ? .system : .user
@@ -72,7 +74,7 @@ public enum TerminalTranscriptRecordDecoder {
             return nil
         }
         guard !parts.isEmpty else { return nil }
-        return TerminalTranscriptRecord(id: id, role: role, timestamp: stamp, parts: parts, model: model)
+        return TerminalTranscriptRecord(id: id, role: role, timestamp: stamp, parts: parts, model: model, effort: effort)
     }
 
     private struct Context {

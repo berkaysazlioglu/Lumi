@@ -2,7 +2,7 @@ import Foundation
 import LumiKit
 import LumiWire
 
-/// Chat composer'ının `/` menüsü ve model seçicisi (karar 196). Komutlar
+/// Chat composer'ının `/` menüsü, model (karar 196) ve effort (karar 209) seçicileri. Komutlar
 /// mesajlarla aynı yoldan — terminalin PTY'sine, Claude'un prompt'una — gider;
 /// sonuçları (çıktı, sıkıştırma sınırı, yeni model) transkriptten okunur.
 public extension TerminalChatStore {
@@ -66,11 +66,11 @@ public extension TerminalChatStore {
         return true
     }
 
-    // MARK: - Model
+    // MARK: - Model ve effort
 
-    /// Model seçici yalnız Anthropic modelleriyle koşan terminalde sunulur:
+    /// Model ve effort seçicileri yalnız Anthropic modelleriyle koşan terminalde sunulur:
     /// sarmalanmış launch (özel model kaydı — DeepSeek, Ollama…) başka bir
-    /// sunucuya konuşur, `/model opus` orada anlamsızdır.
+    /// sunucuya konuşur, `/model opus` / `/effort high` orada anlamsızdır.
     func canSwitchModel(_ id: TerminalID) -> Bool {
         guard let meta = terminals.meta(for: id) else { return false }
         return meta.launchedClaudeDirectly || meta.isClaudeSessionAdopted
@@ -80,5 +80,12 @@ public extension TerminalChatStore {
     func switchModel(to alias: ClaudeModelAlias, in id: TerminalID) async {
         guard canSwitchModel(id) else { return }
         await sendCommand("/model \(alias.rawValue)", to: id)
+    }
+
+    /// `/effort <seviye>` — sonucu transkriptten okunur: komutun çıktısı ya da
+    /// bir sonraki cevabın `effort` alanı.
+    func switchEffort(to level: ClaudeEffortLevel, in id: TerminalID) async {
+        guard canSwitchModel(id) else { return }
+        await sendCommand("/effort \(level.rawValue)", to: id)
     }
 }

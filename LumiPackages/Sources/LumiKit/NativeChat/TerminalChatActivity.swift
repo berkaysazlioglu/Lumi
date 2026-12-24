@@ -237,17 +237,21 @@ public struct TerminalChatSnapshot: Sendable, Equatable {
     public var backgroundTasks: [TerminalChatBackgroundTask]
     /// Oturumun şu anki modeli (`Fable 5.2`); bilinmiyorsa `nil`.
     public var modelName: String?
+    /// Oturumun şu anki effort seviyesi; bilinmiyorsa `nil`.
+    public var effort: ClaudeEffortLevel?
     public var skills: [TerminalChatSkill]
 
     public init(
         entries: [TerminalChatEntry] = [],
         backgroundTasks: [TerminalChatBackgroundTask] = [],
         modelName: String? = nil,
+        effort: ClaudeEffortLevel? = nil,
         skills: [TerminalChatSkill] = []
     ) {
         self.entries = entries
         self.backgroundTasks = backgroundTasks
         self.modelName = modelName
+        self.effort = effort
         self.skills = skills
     }
 }

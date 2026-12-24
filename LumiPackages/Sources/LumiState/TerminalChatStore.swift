@@ -63,6 +63,8 @@ public final class TerminalChatStore {
         public var backgroundTasks: [TerminalChatBackgroundTask] = []
         /// Oturumun şu anki modeli (`Fable 5.2`); bilinmiyorsa `nil`.
         public var modelName: String?
+        /// Oturumun şu anki effort seviyesi; bilinmiyorsa `nil`.
+        public var effort: ClaudeEffortLevel?
         /// Oturumun bildirdiği skill / özel komutlar (`/` menüsü).
         public var skills: [TerminalChatSkill] = []
         /// Chat'ten `/compact` gönderildi, sonucu henüz transkripte düşmedi:
@@ -279,6 +281,7 @@ public final class TerminalChatStore {
         sessions[id]?.entries = []
         sessions[id]?.backgroundTasks = []
         sessions[id]?.modelName = nil
+        sessions[id]?.effort = nil
         sessions[id]?.skills = []
         sessions[id]?.compactionBaseline = nil
         sessions[id]?.isLoaded = false
@@ -328,6 +331,7 @@ public final class TerminalChatStore {
         )
         session.backgroundTasks = snapshot.backgroundTasks
         session.modelName = snapshot.modelName
+        session.effort = snapshot.effort
         session.skills = snapshot.skills
         // Sınır satırı (ya da komutun hata çıktısı) geldi: sıkıştırma bitti.
         if let baseline = session.compactionBaseline, session.entries.count != baseline {

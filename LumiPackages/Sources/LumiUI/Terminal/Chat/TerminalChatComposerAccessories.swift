@@ -10,6 +10,61 @@ struct TerminalChatModelPicker: View {
     let isIdle: Bool
     let onPick: (ClaudeModelAlias) -> Void
 
+    var body: some View {
+        TerminalChatPicker(
+            section: "Model",
+            value: modelName,
+            help: "Switch model",
+            isIdle: isIdle,
+            options: ClaudeModelAlias.allCases.map { alias in
+                .init(title: alias.displayName, isCurrent: isCurrent(alias)) { onPick(alias) }
+            }
+        )
+    }
+
+    /// `Fable 5.2` ↔ `fable`.
+    private func isCurrent(_ alias: ClaudeModelAlias) -> Bool {
+        modelName?.lowercased().contains(alias.rawValue) == true
+    }
+}
+
+/// Model seçicinin yanındaki effort seçici (karar 209): oturumun şu anki
+/// seviyesini gösterir, tık `/effort <seviye>` gönderen menüyü açar.
+struct TerminalChatEffortPicker: View {
+    let effort: ClaudeEffortLevel?
+    let isIdle: Bool
+    let onPick: (ClaudeEffortLevel) -> Void
+
+    var body: some View {
+        TerminalChatPicker(
+            section: "Effort",
+            value: effort?.displayName,
+            help: "Change effort",
+            icon: "speedometer",
+            isIdle: isIdle,
+            options: ClaudeEffortLevel.allCases.map { level in
+                .init(title: level.displayName, isCurrent: level == effort) { onPick(level) }
+            }
+        )
+    }
+}
+
+/// Composer'ın alt satırındaki seçicilerin ortak düğmesi + menüsü: şu anki
+/// değeri (bilinmiyorsa eksenin adını) gösterir; Claude çalışırken pasiftir.
+private struct TerminalChatPicker: View {
+    struct Option {
+        let title: String
+        let isCurrent: Bool
+        let pick: () -> Void
+    }
+
+    let section: String
+    let value: String?
+    let help: String
+    var icon: String?
+    let isIdle: Bool
+    let options: [Option]
+
     @State private var showsMenu = false
 
     var body: some View {
@@ -17,7 +72,12 @@ struct TerminalChatModelPicker: View {
             showsMenu = true
         } label: {
             HStack(spacing: Theme.Spacing.xs) {
-                Text(modelName ?? "Model")
+                if let icon {
+                    Image(systemName: icon)
+                        .font(Theme.Chat.caption)
+                        .accessibilityHidden(true)
+                }
+                Text(value ?? section)
                     .font(Theme.Chat.meta)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
@@ -34,27 +94,22 @@ struct TerminalChatModelPicker: View {
             hoverBackground: Theme.Chat.hover,
             cornerRadius: Theme.Chat.composerButtonSide / 2
         ))
-        .help("Switch model")
-        .accessibilityLabel("Model: \(modelName ?? "unknown")")
+        .help(help)
+        .accessibilityLabel("\(section): \(value ?? "unknown")")
         .popover(isPresented: $showsMenu, arrowEdge: .top) {
             PopoverMenu(items: items, dismiss: { showsMenu = false })
         }
     }
 
     private var items: [PopoverMenu.Item] {
-        var items: [PopoverMenu.Item] = [.section("Model")]
-        items += ClaudeModelAlias.allCases.map { alias in
-            .toggle(alias.displayName, isOn: isCurrent(alias), isEnabled: isIdle) { onPick(alias) }
+        var items: [PopoverMenu.Item] = [.section(section)]
+        items += options.map { option in
+            .toggle(option.title, isOn: option.isCurrent, isEnabled: isIdle, action: option.pick)
         }
         if !isIdle {
             items.append(.note("Available when Claude is idle"))
         }
         return items
-    }
-
-    /// `Fable 5.2` ↔ `fable`.
-    private func isCurrent(_ alias: ClaudeModelAlias) -> Bool {
-        modelName?.lowercased().contains(alias.rawValue) == true
     }
 }
 

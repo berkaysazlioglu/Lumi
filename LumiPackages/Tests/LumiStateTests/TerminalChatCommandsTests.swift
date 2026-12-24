@@ -169,6 +169,31 @@ final class TerminalChatCommandsTests: XCTestCase {
         XCTAssertEqual(written, [])
     }
 
+    /// Karar 209: effort modelle aynı kapıdan geçer.
+    func testEffortSwitchSendsTheEffortCommandOnlyWhileIdle() async {
+        let (store, id) = await makeChat()
+        terminals.apply(.statusChanged(id, .working))
+        await store.switchEffort(to: .xhigh, in: id)
+        XCTAssertEqual(written, [], "çalışırken effort komutu yazılmaz")
+        terminals.apply(.statusChanged(id, .idle))
+        await store.switchEffort(to: .xhigh, in: id)
+        XCTAssertEqual(written, [PromptInjection.encodePaste("/effort xhigh"), "\r"])
+        XCTAssertTrue(store.isOpen(id), "argümanlı komut terminale döndürmez")
+    }
+
+    func testEffortSwitchIsNotOfferedForWrappedLaunches() async {
+        let (store, id) = await makeChat(launchedDirectly: false)
+        await store.switchEffort(to: .low, in: id)
+        XCTAssertEqual(written, [])
+    }
+
+    func testSessionCarriesTheCurrentEffort() async {
+        let (store, id) = await makeChat(events: [.snapshot([
+            TerminalTranscriptRecord(id: "a1", role: .assistant, timestamp: nil, parts: [.text("x")], effort: .medium),
+        ])])
+        XCTAssertEqual(store.session(for: id)?.effort, .medium)
+    }
+
     // MARK: - Transkriptten türeyen composer verisi
 
     func testSessionCarriesModelNameAndRunningBackgroundTasks() async {

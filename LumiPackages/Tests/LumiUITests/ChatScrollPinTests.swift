@@ -11,6 +11,12 @@ final class ChatScrollPinTests: XCTestCase {
         override var isFlipped: Bool { true }
     }
 
+    /// SwiftUI'ın kaydırma görünümü gibi: konumu içeriğin sınırına çekmez.
+    private final class UnconstrainedClipView: NSClipView {
+        override var isFlipped: Bool { true }
+        override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect { proposedBounds }
+    }
+
     private struct Fixture {
         let window: NSWindow
         let scrollView: NSScrollView
@@ -34,6 +40,7 @@ final class ChatScrollPinTests: XCTestCase {
         let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         let scrollView = NSScrollView(frame: frame)
+        scrollView.contentView = UnconstrainedClipView(frame: frame)
         let document = FlippedDocument(frame: NSRect(x: 0, y: 0, width: 400, height: documentHeight))
         scrollView.documentView = document
         window.contentView = scrollView
@@ -72,6 +79,7 @@ final class ChatScrollPinTests: XCTestCase {
 
         fixture.scroll(to: 100)
         fixture.grow(by: 400)
+        drainMainQueue()
 
         XCTAssertFalse(fixture.pin.isPinned)
         XCTAssertEqual(reported, [false])
@@ -108,6 +116,84 @@ final class ChatScrollPinTests: XCTestCase {
         fixture.scrollView.tile()
 
         XCTAssertTrue(fixture.pin.isPinned)
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    /// Karar 209: içeriğin sonunun ötesi "dipte" değil, geçersiz konumdur —
+    /// ekran boş görünür ve kullanıcı kaydırana kadar öyle kalırdı.
+    func testPositionPastTheEndOfTheContentIsCorrected() {
+        let fixture = makeFixture()
+
+        fixture.scroll(to: 1600)
+        drainMainQueue()
+
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+        XCTAssertTrue(fixture.pin.isPinned)
+    }
+
+    /// Konumu her seferinde geri yazan bir yerleşimle sonsuza dek çekişilmez.
+    func testCorrectionGivesUpAgainstALayoutThatInsists() {
+        let fixture = makeFixture()
+        let clip = fixture.scrollView.contentView
+        var rewrites = 0
+        let token = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                guard clip.bounds.minY != 1600, rewrites < 100 else { return }
+                rewrites += 1
+                DispatchQueue.main.async { clip.scroll(to: NSPoint(x: 0, y: 1600)) }
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        fixture.scroll(to: 1600)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+
+        XCTAssertLessThanOrEqual(rewrites, ChatScrollPin.PinView.maxConsecutiveCorrections)
+    }
+
+    /// Yukarıda okurken içerik kısalırsa da görünen alan içeriğin dışında kalmaz.
+    func testContentShrinkingAboveTheReaderNeverLeavesABlankScreen() {
+        let fixture = makeFixture(documentHeight: 5000)
+        fixture.scroll(to: 3000)
+        XCTAssertFalse(fixture.pin.isPinned)
+
+        fixture.grow(by: -4000)
+        fixture.scroll(to: 3000)
+        drainMainQueue()
+
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    /// Lastik bant (kullanıcı dibin ötesine çekiyor) düzeltilmez; jest bitince oturur.
+    func testRubberBandIsLeftAloneUntilTheGestureEnds() {
+        let fixture = makeFixture()
+        let center = NotificationCenter.default
+        center.post(name: NSScrollView.willStartLiveScrollNotification, object: fixture.scrollView)
+
+        fixture.scroll(to: fixture.bottomOffset + 60)
+        drainMainQueue()
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset + 60, accuracy: 0.5)
+
+        center.post(name: NSScrollView.didEndLiveScrollNotification, object: fixture.scrollView)
+        drainMainQueue()
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    /// SwiftUI konumu yeni yüksekliğe göre, belgeyi küçültmeden ÖNCE yazar: o
+    /// ara an sabitlemeyi bırakmaz ve SwiftUI'a `false` bildirilmez.
+    func testShrinkingContentKeepsThePin() {
+        let fixture = makeFixture(documentHeight: 5000)
+        var reported: [Bool] = []
+        fixture.pin.onPinnedChange = { reported.append($0) }
+
+        fixture.scroll(to: 1700)
+        fixture.grow(by: -3000)
+        drainMainQueue()
+
+        XCTAssertTrue(fixture.pin.isPinned)
+        XCTAssertEqual(reported, [], "ara durum bildirilmez")
         XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
     }
 

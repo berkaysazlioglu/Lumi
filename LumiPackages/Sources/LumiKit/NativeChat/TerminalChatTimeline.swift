@@ -77,6 +77,7 @@ public enum TerminalChatTimeline {
     fileprivate struct Builder: Sendable {
         var entries: [Draft] = []
         var modelName: String?
+        var effort: ClaudeEffortLevel?
         var skills: [TerminalChatSkill] = []
         /// Açık araç grubunun `entries` indeksi.
         var openGroup: Int?
@@ -95,6 +96,7 @@ public enum TerminalChatTimeline {
 
         mutating func addAssistant(_ record: TerminalTranscriptRecord) {
             if let name = record.model.flatMap(ClaudeModelName.displayName) { modelName = name }
+            if let level = record.effort { effort = level }
             var texts: [String] = []
             for part in record.parts {
                 switch part {
@@ -330,6 +332,7 @@ public enum TerminalChatTimeline {
         private mutating func appendNotice(_ text: String, isError: Bool, record: TerminalTranscriptRecord) {
             openGroup = nil
             if let name = ClaudeModelName.announcedName(in: text) { modelName = name }
+            if let level = ClaudeEffortLevel.announced(in: text) { effort = level }
             entries.append(.message(TerminalChatEntry(
                 id: uniqueID(record.id), author: .assistant, text: text, timestamp: record.timestamp,
                 kind: .notice, isError: isError
@@ -419,6 +422,7 @@ public struct TerminalChatTimelineBuilder: Sendable {
             entries: finished.entries.map(\.entry),
             backgroundTasks: finished.backgroundTasks,
             modelName: finished.modelName,
+            effort: finished.effort,
             skills: finished.skills
         )
     }

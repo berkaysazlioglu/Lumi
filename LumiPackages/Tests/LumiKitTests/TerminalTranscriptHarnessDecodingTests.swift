@@ -58,6 +58,17 @@ final class TerminalTranscriptHarnessDecodingTests: XCTestCase {
         ))])
     }
 
+    func testAssistantRecordCarriesItsEffortLevel() throws {
+        let record = try XCTUnwrap(decode(#"""
+        {"type":"assistant","uuid":"a1","effort":"xhigh","message":{"model":"claude-opus-5-6","content":[{"type":"text","text":"x"}]}}
+        """#))
+        XCTAssertEqual(record.effort, .xhigh)
+        let unknown = try XCTUnwrap(decode(#"""
+        {"type":"assistant","uuid":"a2","effort":"turbo","message":{"content":[{"type":"text","text":"x"}]}}
+        """#))
+        XCTAssertNil(unknown.effort, "tanınmayan seviye yok sayılır")
+    }
+
     func testBackgroundAgentLaunchAndFinishedForegroundAgentResults() throws {
         let launch = try XCTUnwrap(decode(#"""
         {"type":"user","uuid":"r1","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_a","content":[{"type":"text","text":"Async agent launched"}]}]},
