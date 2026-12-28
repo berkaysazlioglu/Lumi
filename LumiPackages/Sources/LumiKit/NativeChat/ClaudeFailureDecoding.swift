@@ -25,6 +25,26 @@ enum ClaudeFailureDecoding {
         return [.alert(alert), .turn(.ended(outcome: .failed, durationMs: nil))]
     }
 
+    private static let safetyNoticeLevel = "notice"
+    private static let safetyNoticePhrase = "safeguards stopped the response"
+
+    /// Güvenlik denetiminin durdurduğu cevap. Claude Code buna her zaman hata
+    /// kaydı yazmaz (yarıda reddedilen cevapta ve görev bildirimiyle uyanan
+    /// ajanda hiç yazmaz); kalan tek iz `system/informational` bildirimidir:
+    /// `<Model>'s safeguards stopped the response …`. Bildirim cevabın bütün
+    /// bloklarından SONRA yazıldığı için turu o kapatır — `stop_reason: refusal`
+    /// blok başına yinelenir, ilk blokta kapatmak kalan blokları turdan koparırdı.
+    ///
+    /// Yapısal bir işareti yoktur, cümlesinden tanınır; cümle değişirse gizli
+    /// kalır. Öteki `informational` kayıtları (limit, eklenti, bilinmeyen komut)
+    /// terminalindir ve gösterilmez.
+    static func safetyNoticeParts(_ record: [String: Any]) -> [TerminalTranscriptRecord.Part]? {
+        guard record["level"] as? String == safetyNoticeLevel, let notice = record["content"] as? String,
+              notice.lowercased().contains(safetyNoticePhrase) else { return nil }
+        let alert = TerminalChatFailureCopy.alert(.safetyStop, agent: agent, detail: notice)
+        return [.alert(alert), .turn(.ended(outcome: .failed, durationMs: nil))]
+    }
+
     private static func reason(_ record: [String: Any], text: String, at date: Date?) -> TerminalChatFailureCopy.Reason {
         let error = record["error"] as? String
         let status = record["apiErrorStatus"] as? Int

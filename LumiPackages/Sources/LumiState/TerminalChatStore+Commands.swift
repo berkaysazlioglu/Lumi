@@ -84,15 +84,17 @@ public extension TerminalChatStore {
     }
 
     /// `/model <takma ad>` — sonucu (`Set model to …`) transkriptten okunur.
-    func switchModel(to alias: ClaudeModelAlias, in id: TerminalID) async {
-        guard canSwitchModel(id) else { return }
-        await sendCommand("/model \(alias.rawValue)", to: id)
+    @discardableResult
+    func switchModel(to alias: ClaudeModelAlias, in id: TerminalID) async -> Bool {
+        guard canSwitchModel(id) else { return false }
+        return await sendCommand("/model \(alias.rawValue)", to: id)
     }
 
     /// `/effort <seviye>` — sonucu transkriptten okunur: komutun çıktısı ya da
     /// bir sonraki cevabın `effort` alanı.
-    func switchEffort(to level: ClaudeEffortLevel, in id: TerminalID) async {
-        guard canSwitchModel(id) else { return }
-        await sendCommand("/effort \(level.rawValue)", to: id)
+    @discardableResult
+    func switchEffort(to level: ClaudeEffortLevel, in id: TerminalID) async -> Bool {
+        guard canSwitchModel(id) else { return false }
+        return await sendCommand("/effort \(level.rawValue)", to: id)
     }
 }

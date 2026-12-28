@@ -97,7 +97,7 @@ struct ChatScrollPin: NSViewRepresentable {
         view.onNearEdge = onNearEdge
         view.onFarChange = onFarChange
         view.onTopRowChange = onTopRowChange
-        readerHold?.hold = { [weak view] in view?.holdReader() }
+        readerHold?.onHold = { [weak view] in view?.holdReader() }
     }
 
     static func dismantleNSView(_ view: PinView, coordinator: ()) {

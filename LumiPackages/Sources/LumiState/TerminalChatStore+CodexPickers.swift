@@ -11,6 +11,8 @@ extension TerminalChatStore {
     private nonisolated static let moreEfforts = "More reasoning…"
     /// `s`: yalnız bu oturum. Enter kullanıcının varsayılanını değiştirirdi.
     private nonisolated static let sessionOnly = "s"
+    nonisolated static let defaultOnlyNotice =
+        "Codex would save this as your default here, so nothing was changed — choose the model in the terminal."
     private nonisolated static let permissionCommand = "/permissions"
     private nonisolated static let modelCommand = "/model"
 
@@ -77,9 +79,10 @@ extension TerminalChatStore {
 
     /// `model` yoksa şimdiki modelin effort'u değişir; `effort` yoksa şimdiki
     /// seviye (yeni modelde yoksa onun varsayılanı) kalır.
-    func pickCodexModel(_ model: CodexModel?, effort: String?, in id: TerminalID) async {
+    @discardableResult
+    func pickCodexModel(_ model: CodexModel?, effort: String?, in id: TerminalID) async -> Bool {
         let wanted = effort ?? codexEffortID(id)
-        await drivingPicker(id, failure: "Codex's model picker didn't respond as expected — choose the model in the terminal.") {
+        return await drivingPicker(id, failure: "Codex's model picker didn't respond as expected — choose the model in the terminal.") {
             guard await open(Self.modelCommand, .model, in: id) else { return false }
             if let model, !(await mark(model.displayName, in: .model, id)) { return false }
             guard terminals.press(.enter, in: id),
@@ -87,8 +90,13 @@ extension TerminalChatStore {
             if let wanted, model == nil || model?.efforts.contains(wanted) == true {
                 guard await markEffort(wanted, in: id) else { return false }
             }
-            let confirm = CodexScreen.offersSessionOnly(liveScreen(id)) ? Self.sessionOnly : TerminalKey.enter.sequence
-            guard terminals.write(keys: confirm, to: id) else { return false }
+            // Karar 214: seçim yalnız bu oturum içindir. `s session` sunulmuyorsa
+            // Enter kullanıcının varsayılanını yazardı: basılmaz, seçici kapatılır.
+            guard CodexScreen.offersSessionOnly(liveScreen(id)) else {
+                composer(for: id).notice = Self.defaultOnlyNotice
+                return false
+            }
+            guard terminals.write(keys: Self.sessionOnly, to: id) else { return false }
             return await waitForPrompt(id)
         }
     }
@@ -102,23 +110,26 @@ extension TerminalChatStore {
 
     // MARK: - Ekranı sürmek
 
-    private func drivingPicker(_ id: TerminalID, failure: String, _ steps: () async -> Bool) async {
+    /// `false` = hiçbir şey değişmedi (ajan müsait değildi ya da ekran beklenmedik).
+    @discardableResult
+    private func drivingPicker(_ id: TerminalID, failure: String, _ steps: () async -> Bool) async -> Bool {
         let composer = composer(for: id)
         guard composerAvailability(id) == .ready(isWorking: false), !composer.isSending, !composer.isSwitchingMode,
-              !isRewindOpen(id) else { return }
+              !isRewindOpen(id) else { return false }
         composer.isSwitchingMode = true
         defer { composer.isSwitchingMode = false }
-        await driving(id) {
-            guard await isAgentReady(id, "nothing was changed") else { return }
+        return await driving(id) {
+            guard await isAgentReady(id, "nothing was changed") else { return false }
             if await steps() {
                 refreshCodexStatus(id)
-                return
+                return true
             }
             composer.pendingPermission = nil
             await closeCodexMenus(id)
             composer.notice = composer.notice ?? failure
             // Tanınmayan ekran açık kaldıysa kartı kullanıcıyı terminale yollar.
             if promptLine(id) == .blocked { watchScreen(id) }
+            return false
         }
     }
 

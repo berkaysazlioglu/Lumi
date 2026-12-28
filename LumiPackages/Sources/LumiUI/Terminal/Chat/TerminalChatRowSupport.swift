@@ -49,9 +49,31 @@ enum TerminalChatRowKey {
 /// Listenin, okur bir satır açınca dipten ayrılması için çağrılır: yoksa dibe
 /// sabit liste açılan içerik kadar kayar ve tıklanan satır elin altından gider.
 /// Liste bağlar; sınıf olduğu için ortamda taşınması satırları yeniden çizdirmez.
+///
+/// **Dip çapası.** Liste dipteyken satır açılınca SwiftUI konumu yeni sona,
+/// `ChatScrollPin` aynı yerleşimin içinde eski yerine yazardı. SwiftUI kendi
+/// yazdığının geri alındığını görmez: tık geometrisi açılan içeriğin boyu kadar
+/// kayık kalır ve başlığa basılan tık kapatmaz (kaydırınca düzelirdi). Bu yüzden
+/// okur satır açtığı andan liste yeniden dibe sabitlenene dek SwiftUI'ın dip
+/// çapası kapalıdır (`releasesAnchor`): konumu iki taraf birden yazmaz.
 @MainActor
+@Observable
 final class TerminalChatReaderHold {
-    var hold: () -> Void = {}
+    /// Yalnız listenin çapası okur; satırlar okumaz.
+    private(set) var releasesAnchor = false
+    /// `ChatScrollPin` bağlar.
+    @ObservationIgnored var onHold: () -> Void = {}
+
+    /// Açılan içerikten ÖNCE çağrılır: çapa aynı güncellemede kalkar.
+    func hold() {
+        if !releasesAnchor { releasesAnchor = true }
+        onHold()
+    }
+
+    /// Liste bildirir: yeniden dibe sabitlendiyse çapa geri gelir.
+    func pinned(_ isPinned: Bool) {
+        if isPinned, releasesAnchor { releasesAnchor = false }
+    }
 }
 
 /// Tıkla açılan satır: hover'ı ve açma animasyonunu taşır. `holdsReader`
@@ -66,16 +88,17 @@ struct TerminalChatRowButton<Label: View>: View {
     @Environment(\.chatReaderHold) private var readerHold
 
     var body: some View {
-        HoverReader { isHovering in
-            if isEnabled {
+        if isEnabled {
+            HoverReader { isHovering in
                 Button(action: toggle) {
                     label(isHovering).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
-            } else {
-                label(isHovering)
             }
+        } else {
+            // Açacak bir şeyi olmayan satır hover'da tıklanabilir gibi parlamaz.
+            label(false)
         }
     }
 

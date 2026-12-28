@@ -136,29 +136,36 @@ public extension TerminalChatStore {
         )
     }
 
-    func pickModel(_ optionID: String, in id: TerminalID) async {
+    /// `false` = komut yazılmadı (ajan müsait değildi); seçici bunu bildirir.
+    @discardableResult
+    func pickModel(_ optionID: String, in id: TerminalID) async -> Bool {
         guard provider(of: id) == .codex else {
-            guard let alias = ClaudeModelAlias(rawValue: optionID) else { return }
+            guard let alias = ClaudeModelAlias(rawValue: optionID) else { return false }
             return await switchModel(to: alias, in: id)
         }
         guard let model = composer(for: id).codexModels.first(where: { $0.id == optionID }), screens != nil else {
             return await openCodexModelPicker(id)
         }
-        await pickCodexModel(model, effort: nil, in: id)
+        return await pickCodexModel(model, effort: nil, in: id)
     }
 
-    func pickEffort(_ optionID: String, in id: TerminalID) async {
+    @discardableResult
+    func pickEffort(_ optionID: String, in id: TerminalID) async -> Bool {
         guard provider(of: id) == .codex else {
-            guard let level = ClaudeEffortLevel(rawValue: optionID) else { return }
+            guard let level = ClaudeEffortLevel(rawValue: optionID) else { return false }
             return await switchEffort(to: level, in: id)
         }
         guard screens != nil, CodexEffort.ids.contains(optionID) else { return await openCodexModelPicker(id) }
-        await pickCodexModel(nil, effort: optionID, in: id)
+        return await pickCodexModel(nil, effort: optionID, in: id)
     }
 
     /// `/model` yazılır ve kart terminale döner: seçim orada tamamlanır.
-    func openCodexModelPicker(_ id: TerminalID) async {
-        if await sendCommand("/model", to: id), isOpen(id) { toggle(id) }
+    @discardableResult
+    func openCodexModelPicker(_ id: TerminalID) async -> Bool {
+        let isSent = await sendCommand("/model", to: id)
+        // Komut yazılırken kullanıcı başka karta geçmiş olabilir: seçim ondan alınmaz.
+        if isSent, isOpen(id) { toggle(id, selectingCard: false) }
+        return isSent
     }
 
     func toggleFast(_ id: TerminalID) async {}

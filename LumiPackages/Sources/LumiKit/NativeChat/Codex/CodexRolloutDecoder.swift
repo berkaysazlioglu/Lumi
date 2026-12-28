@@ -49,6 +49,9 @@ public struct CodexRolloutDecoder: Sendable, Equatable {
     /// Turda mesaj ya da araç görüldü; görülmeden gelen sıkıştırma `/compact`tır.
     var turnHasContent = false
     var lastFailure: String?
+    /// Gövdesi istenip de JSON olarak okunamayan satırlar. Çözücü saf kalır;
+    /// okuyucu artışı görünce günlüğe yazar (satır sohbette sessizce eksilir).
+    public private(set) var unreadableLines = 0
 
     public init(cwd: String) {
         self.cwd = cwd
@@ -94,7 +97,10 @@ public struct CodexRolloutDecoder: Sendable, Equatable {
             return []
         }
         guard let record = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-              let type = record["type"] as? String else { return [] }
+              let type = record["type"] as? String else {
+            unreadableLines += 1
+            return []
+        }
         let payload = record["payload"] as? [String: Any] ?? [:]
         let ordinal = record["ordinal"] as? Int
         if type == "session_meta" {

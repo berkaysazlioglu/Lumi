@@ -105,6 +105,11 @@ public final class TerminalChatComposer {
     public internal(set) var isAnswering = false
     @ObservationIgnored var answeredAt: Date?
     @ObservationIgnored var isTypingAnswer = false
+    /// Hub'daki soruya başlanan son cevap; yarıda kaldıysa baştan yazılmaz.
+    @ObservationIgnored var hubAnswer: TerminalChatStore.HubAnswer?
+    /// Süren karar bekleyişinin diyaloğu ekranda görüldü mü: görülmeden
+    /// `isDecisionSettled` açılmaz (`TerminalChatDecisionWait`).
+    @ObservationIgnored var decisionWait = TerminalChatDecisionWait()
 
     /// Son bilinen izin modu (hook ya da ekran); `nil` = transkripttekine bakılır.
     public internal(set) var permissionMode: ClaudePermissionMode?
@@ -153,6 +158,12 @@ public final class TerminalChatComposer {
 
     /// `/btw` paneli.
     public let sideThread = TerminalChatSideThread()
+    /// Arka plan hapının paneli açık mı. Görünümün `@State`'i değil — geçici
+    /// katmandır, mesaj kutusundaki Esc önce onu kapatır (`TerminalChatStore.escape`).
+    public var isBackgroundPanelOpen = false
+    /// Görev listesi açık mı. Kalıcıdır: Esc kapatmaz, yoksa açıkken ilk Esc
+    /// koşan turu durdurmak yerine listeyi katlardı.
+    public var isTaskListOpen = false
 
     // MARK: Karar 214
 

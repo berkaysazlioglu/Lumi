@@ -32,7 +32,10 @@ extension ChatScrollPin {
         var lastTopRequest: TerminalChatRevealRequest?
         /// Liste dibe sabit mi. Chat dipte açılır (`defaultScrollAnchor(.bottom)`).
         private(set) var isPinned = true
-        private var reportedPinned = true
+        /// `nil` = henüz bildirilmedi. Yeni görünüm ilk oturtmada durumunu koşulsuz
+        /// bildirir: store önceki görünümden kalan "yukarıda" bilgisini taşıyabilir
+        /// (yukarı kaydır → maximize / zoom), o zaman turlar katlanmaz.
+        private var reportedPinned: Bool?
         private var reportedFar = false
         private var reportedTopRow: String?
         /// Üste hizalanacak satır; satır pencereye yeni giriyorsa yerleşimi beklenir.
@@ -101,6 +104,9 @@ extension ChatScrollPin {
         func holdReader() {
             guard scrollView != nil else { return }
             isPinned = false
+            // Hold'un sonucu (hâlâ yukarıda / yeniden dipte) değişmese de bildirilir:
+            // liste dip çapasını ona göre geri açar (`TerminalChatReaderHold`).
+            reportedPinned = nil
             rememberReadingPlace()
             holdDeadline = Self.now + ChatScrollPin.holdDuration
             DispatchQueue.main.asyncAfter(deadline: .now() + ChatScrollPin.holdDuration) { [weak self] in

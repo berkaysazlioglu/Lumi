@@ -59,7 +59,9 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
                 files: { [navigation = shared.navigation, repo = services.repo] path in
                     navigation.isLooseTerminalPath(path) ? [] : await repo.fileTree(repoPath: path)
                 }
-            )
+            ),
+            // Telefonun / controller'ın açtığı terminal yazılmakta olan terminalden seçimi almaz.
+            onBackgroundSpawn: { [weak terminals = shared.terminals] id in terminals?.noteBackgroundSpawn(id) }
         )
         remoteStore = RemoteStore(service: remoteService)
         controllerService = RemoteControllerService(keychain: services.remoteKeychain)

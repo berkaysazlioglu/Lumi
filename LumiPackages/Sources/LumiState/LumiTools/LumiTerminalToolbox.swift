@@ -157,8 +157,10 @@ public final class LumiTerminalToolbox: MCPToolHandling {
         let view = try LumiToolSupport.string(args, "view").map { try customView(named: $0) }
         // İlk prompt ilk-açılış güven menüsünde takılmasın (karar 89 ile aynı).
         if launch.needsTrust { trust?.markTrusted(repoPath: path) }
+        // Aracı çağıran ajan başka bir terminalde çalışıyor: yeni terminal seçimi
+        // ve klavyeyi ondan almaz (seçili terminal yoksa alır).
         guard let meta = terminals.spawn(
-            in: path, command: launch.command, task: launch.task, joining: view?.id
+            in: path, command: launch.command, task: launch.task, joining: view?.id, inBackground: true
         ) else {
             throw LumiToolFailure("Lumi could not open a terminal in \(path).")
         }

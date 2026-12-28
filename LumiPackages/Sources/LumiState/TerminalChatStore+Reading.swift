@@ -10,7 +10,8 @@ public extension TerminalChatStore {
     func reader(for id: TerminalID) -> TerminalChatReader {
         if let existing = readers[id] { return existing }
         let made = TerminalChatReader()
-        readers[id] = made
+        // Kapanan terminalin görünümü giderken "artık bakmıyorum" der; kayıt açılmaz.
+        if !exitedTerminals.contains(id) { readers[id] = made }
         return made
     }
 

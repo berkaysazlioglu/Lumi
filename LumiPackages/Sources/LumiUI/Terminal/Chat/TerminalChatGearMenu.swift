@@ -9,7 +9,7 @@ struct TerminalChatGearButton: View {
     @State private var isOpen = false
 
     var body: some View {
-        IconButton(systemName: "gearshape", label: "Chat settings", size: .caption) { isOpen = true }
+        IconButton(systemName: "gearshape", label: "Chat settings", size: .caption) { isOpen.toggle() }
             .popover(isPresented: $isOpen, arrowEdge: .bottom) {
                 PopoverMenu(items: TerminalChatGearMenu.items(shell.terminalChat.preferences) {
                     shell.settings.updateChat($0)

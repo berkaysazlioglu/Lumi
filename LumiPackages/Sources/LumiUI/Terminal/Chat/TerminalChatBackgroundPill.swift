@@ -2,18 +2,51 @@ import LumiKit
 import SwiftUI
 
 /// Arka planda koşan alt ajan ve komutlar (karar 196, 214): sohbetin sonunda
-/// ortalı hap. Tık listeyi açar; satır, görevin yerine (ya da alt ajanın kendi
-/// sohbetine) götürür.
+/// ortalı hap. Tık listeyi açar; aynı düğme, panelin dışına basış ve Esc kapatır.
+///
+/// Alt ajan satırı ajanın kendi sohbetini açar. Komut satırı ayrıntısını yerinde
+/// açar (`TerminalChatBackgroundTaskRow`); oradaki `Show in chat` sohbetteki
+/// satıra götürür. Komutu durdurma eylemi yoktur: chat canlı terminalin üstünde
+/// bir örtüdür, arka plan görevini yöneten bir oturumu yoktur.
 struct TerminalChatBackgroundPill: View {
     let tasks: [TerminalChatBackgroundTask]
-    let onPick: (TerminalChatBackgroundTask) -> Void
+    /// Composer'da durur: mesaj kutusundaki Esc de bu paneli kapatır.
+    @Binding var isOpen: Bool
+    /// Komutun transkriptteki çağrısı (tam komut, çıktı).
+    let call: (TerminalChatBackgroundTask) -> TerminalChatToolCall?
+    let onOpenAgent: (TerminalChatBackgroundTask) -> Void
+    let onShowInChat: (TerminalChatBackgroundTask) -> Void
 
-    @State private var isOpen = false
+    /// Ayrıntısı açık komut.
+    @State private var expandedID: String?
+    @State private var outside = ChatOutsidePress()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.chatCardHeight) private var cardHeight
+
+    private var fade: Animation? { reduceMotion ? nil : Theme.Chat.Dock.fade }
 
     var body: some View {
+        button
+            .background { ChatOutsidePressRegion(watcher: outside) }
+            // Satır dock sütunu kadar geniştir: panel ona sığar, dar kartta taşmaz.
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) {
+                // Kılavuz koşulun DIŞINDADIR: içeride kalınca panel hapın üstüne biniyordu.
+                Group { if isOpen { panel } }
+                    .alignmentGuide(.top) { $0[.bottom] + Theme.Spacing.md }
+            }
+            .onExitCommand { isOpen = false }
+            .onChange(of: isOpen, initial: true) { _, open in watch(open) }
+            .onChange(of: tasks.isEmpty) { _, isEmpty in if isEmpty { isOpen = false } }
+            .onDisappear {
+                outside.stop()
+                isOpen = false
+            }
+    }
+
+    private var button: some View {
         Button {
-            withAnimation(reduceMotion ? nil : Theme.Chat.Dock.fade) { isOpen.toggle() }
+            withAnimation(fade) { isOpen.toggle() }
         } label: {
             HStack(spacing: Theme.Spacing.md) {
                 LumiSpinner(size: .caption, color: Theme.Chat.working, label: "Running")
@@ -40,13 +73,6 @@ struct TerminalChatBackgroundPill: View {
         ))
         .accessibilityLabel("Background tasks: \(Self.title(tasks))")
         .accessibilityHint(isOpen ? "Collapse" : "Expand")
-        .overlay(alignment: .top) {
-            // Kılavuz koşulun DIŞINDADIR: içeride kalınca panel hapın üstüne biniyordu.
-            Group { if isOpen { panel } }
-                .alignmentGuide(.top) { $0[.bottom] + Theme.Spacing.md }
-        }
-        .onExitCommand { isOpen = false }
-        .onChange(of: tasks.isEmpty) { _, isEmpty in if isEmpty { isOpen = false } }
     }
 
     /// `1 subagent · 2 commands`
@@ -59,43 +85,54 @@ struct TerminalChatBackgroundPill: View {
         ].compactMap { $0 }.joined(separator: " · ")
     }
 
+    // MARK: - Panel
+
+    /// Ayrıntı açıkken panel büyür; alçak kartta kartın boyuyla sınırlanır.
+    private var maxHeight: CGFloat {
+        let limit = expandedID == nil ? Theme.Chat.Dock.backgroundPanelMaxHeight : Theme.Chat.Dock.planMaxHeight
+        return min(limit, (cardHeight ?? .infinity) * Theme.Chat.boundedScrollFraction)
+    }
+
     private var panel: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(tasks) { task in
-                    TerminalChatPopoverRow(action: { pick(task) }) { row(task) }
+                    TerminalChatBackgroundTaskRow(
+                        task: task, call: task.kind == .shell ? call(task) : nil, isExpanded: expandedID == task.id,
+                        onTap: { tap(task) }, onShowInChat: { show(task) }
+                    )
                 }
             }
             .padding(Theme.Chat.Dock.popoverPadding)
         }
-        .frame(width: Theme.Chat.Dock.backgroundPanelWidth)
-        .frame(maxHeight: Theme.Chat.Dock.backgroundPanelMaxHeight)
-        .fixedSize()
+        .frame(maxWidth: Theme.Chat.Dock.backgroundPanelWidth)
+        .frame(maxHeight: maxHeight)
+        .fixedSize(horizontal: false, vertical: true)
         .dockPanelChrome()
+        .background { ChatOutsidePressRegion(watcher: outside) }
     }
 
-    private func row(_ task: TerminalChatBackgroundTask) -> some View {
-        HStack(spacing: Theme.Spacing.md) {
-            Image(systemName: task.kind == .agent ? "sparkles" : "terminal")
-                .foregroundStyle(Theme.Chat.textMuted)
-                .frame(width: Theme.Chat.Dock.glyphColumn)
-                .accessibilityHidden(true)
-            Text(task.title.isEmpty ? (task.kind == .agent ? "Subagent" : "Command") : task.title)
-                .foregroundStyle(Theme.Chat.textStrong)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(Theme.Chat.Dock.chevron)
-                .foregroundStyle(Theme.Chat.textMuted)
-                .accessibilityHidden(true)
+    /// Alt ajan kendi sohbetine gider; komut ayrıntısını yerinde açar / kapatır.
+    private func tap(_ task: TerminalChatBackgroundTask) {
+        guard task.kind == .shell else {
+            isOpen = false
+            return onOpenAgent(task)
         }
-        .font(Theme.Chat.Dock.control)
-        .help(task.title)
+        withAnimation(fade) { expandedID = expandedID == task.id ? nil : task.id }
     }
 
-    private func pick(_ task: TerminalChatBackgroundTask) {
+    private func show(_ task: TerminalChatBackgroundTask) {
         isOpen = false
-        onPick(task)
+        onShowInChat(task)
+    }
+
+    /// Panel açıkken dışına basış kapatır; kapanınca açık ayrıntı da sıfırlanır.
+    private func watch(_ open: Bool) {
+        guard open else {
+            outside.stop()
+            expandedID = nil
+            return
+        }
+        outside.watch { withAnimation(fade) { isOpen = false } }
     }
 }

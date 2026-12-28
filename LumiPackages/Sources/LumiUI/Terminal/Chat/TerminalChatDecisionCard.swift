@@ -45,23 +45,29 @@ struct TerminalChatDecisionCard: View {
         store.focusComposer(meta.id)
     }
 
-    /// Kartın arkasına konan klavye alıcısı. Rakam ve ↩ uyku kuralına tabidir;
-    /// gezinme tuşları kullanıcının karta döndüğünü söyler.
+    /// Kartın arkasına konan klavye alıcısı. Rakam ve ↩ uyku kuralına tabidir
+    /// (`TerminalChatPromptKeyGuard`): karta düşüp atılan yazı tuşları uykuyu
+    /// yeniler (reddedilen rakam yenilemez), gezinme tuşları ancak uyku bitmişken
+    /// "karta döndüm" sayılır.
     private func keys(_ handle: @escaping (TerminalChatPromptKeys.Key) -> Void) -> TerminalChatPromptKeys {
         TerminalChatPromptKeys(
             isActive: shell.terminals.isActive(meta.id),
             focusRequest: focusRequest,
+            handover: composer.focusRequest,
             onKey: { key, isRepeat in
                 switch key {
                 case .digit, .enter:
-                    guard !composer.isAnswering, keyGuard.allows(isRepeat: isRepeat, lastTypedAt: composer.lastTypedAt) else { return }
+                    guard !composer.isAnswering,
+                          keyGuard.allows(isRepeat: isRepeat, lastTypedAt: composer.lastTypedAt) else { return }
                 case .escape:
-                    guard !isRepeat else { return }
+                    // Açık geçici panel (hap paneli, arama, `/btw`) karttan önce kapanır.
+                    guard !isRepeat, !store.dismissTopLayer(meta.id) else { return }
                 case .up, .down, .left, .right, .tab:
-                    keyGuard.engage()
+                    keyGuard.navigate(lastTypedAt: composer.lastTypedAt)
                 }
                 handle(key)
             },
+            onStray: { keyGuard.noteStray() },
             onEngage: { keyGuard.engage() }
         )
     }

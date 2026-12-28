@@ -5,6 +5,9 @@ import SwiftUI
 /// Açılan araç satırının üyeleri, transkriptteki sırasıyla: çağrı satırları,
 /// düzenleme kartları, düşünceler, görev listesi güncellemeleri. Solda başlığın
 /// simgesinin altından inen ince çizgi.
+///
+/// Tek komutluk satırda komutun üye satırı çizilmez — başlık zaten o komuttur;
+/// kutusu ve çıktısı doğrudan başlığın altına gelir ve başlıkla açılıp kapanır.
 struct TerminalChatRunMembers: View {
     let entry: TerminalChatEntry
     let isTurnRunning: Bool
@@ -14,40 +17,75 @@ struct TerminalChatRunMembers: View {
     private static var contentInset: CGFloat { Theme.scaled(13) }
 
     var body: some View {
-        // Tek komutluk satır açılınca komutun kendisi de açık gelir.
-        let openedID = TerminalChatRunSentence.loneCommand(entry.steps)?.id
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(entry.steps) { step in
-                switch step {
-                case .call(let call):
-                    member(call, startsOpen: call.id == openedID)
-                case .thought(let thought):
-                    TerminalChatThoughtView(thought: thought, turnID: entry.turnID, documents: documents)
-                case .plan(let update):
-                    TerminalChatPlanUpdateView(
-                        update: update, disclosureKey: TerminalChatRowKey.make(entry, "plan:" + update.id)
-                    )
+        let lone = TerminalChatRunSentence.loneCommand(entry.steps)
+        if let lone, entry.steps.count == 1 {
+            loneBody(lone).padding(.top, Theme.Spacing.xxs)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(entry.steps) { step in
+                    switch step {
+                    case .call(let call) where call.id == lone?.id:
+                        loneBody(call)
+                    case .call(let call):
+                        member(call)
+                    case .thought(let thought):
+                        TerminalChatThoughtView(thought: thought, turnID: entry.turnID, documents: documents)
+                    case .plan(let update):
+                        TerminalChatPlanUpdateView(
+                            update: update, disclosureKey: TerminalChatRowKey.make(entry, "plan:" + update.id)
+                        )
+                    }
                 }
             }
+            .padding(.leading, Self.contentInset)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Theme.Chat.codeBorder).frame(width: Theme.Stroke.hairline)
+            }
+            .padding(.leading, Self.ruleInset)
+            .padding(.top, Theme.Spacing.xxs)
         }
-        .padding(.leading, Self.contentInset)
-        .overlay(alignment: .leading) {
-            Rectangle().fill(Theme.Chat.codeBorder).frame(width: Theme.Stroke.hairline)
-        }
-        .padding(.leading, Self.ruleInset)
-        .padding(.top, Theme.Spacing.xxs)
+    }
+
+    /// Satır açılınca gösterilecek bir şey var mı. Açacak bir şeyi olmayan satır
+    /// düğme değildir (ok çizmez, hover'da parlamaz); bu yalnız komutu da çıktısı
+    /// da boş tek çağrıda olur.
+    static func hasBody(_ entry: TerminalChatEntry) -> Bool {
+        guard let lone = TerminalChatRunSentence.loneCommand(entry.steps), entry.steps.count == 1 else { return true }
+        return TerminalChatCallDetail.hasContent(lone, fullCommand: command(of: lone)) || !changes(of: lone).isEmpty
+    }
+
+    /// Kutuya yazılan komut. Tek komutta kısa komut da kutuya girer: satırın
+    /// açtığı şey hep aynıdır ve metni seçilebilir.
+    static func command(of call: TerminalChatToolCall) -> String? {
+        let command = call.detail.isEmpty ? call.label : call.detail
+        return command.isEmpty ? nil : command
     }
 
     @ViewBuilder
-    private func member(_ call: TerminalChatToolCall, startsOpen: Bool) -> some View {
-        let changes = Self.changes(of: call)
-        if changes.isEmpty || call.category != .fileChange {
-            TerminalChatCallLine(
-                call: call, isTurnRunning: isTurnRunning,
-                disclosureKey: TerminalChatRowKey.make(entry, "call:" + call.id), startsOpen: startsOpen
-            )
+    private func loneBody(_ call: TerminalChatToolCall) -> some View {
+        let command = Self.command(of: call)
+        VStack(alignment: .leading, spacing: 0) {
+            if TerminalChatCallDetail.hasContent(call, fullCommand: command) {
+                TerminalChatCallDetail(call: call, fullCommand: command, disclosureKey: key(of: call))
+            }
+            editCards(of: call)
         }
-        ForEach(changes) { change in
+    }
+
+    @ViewBuilder
+    private func member(_ call: TerminalChatToolCall) -> some View {
+        if Self.changes(of: call).isEmpty || call.category != .fileChange {
+            TerminalChatCallLine(call: call, isTurnRunning: isTurnRunning, disclosureKey: key(of: call))
+        }
+        editCards(of: call)
+    }
+
+    private func key(of call: TerminalChatToolCall) -> String {
+        TerminalChatRowKey.make(entry, "call:" + call.id)
+    }
+
+    private func editCards(of call: TerminalChatToolCall) -> some View {
+        ForEach(Self.changes(of: call)) { change in
             TerminalChatEditCard(
                 change: change, disclosureKey: TerminalChatRowKey.make(entry, "edit:\(call.id):\(change.path)")
             )
@@ -71,13 +109,12 @@ struct TerminalChatCallLine: View {
     let call: TerminalChatToolCall
     let isTurnRunning: Bool
     let disclosureKey: String
-    var startsOpen = false
 
     private static let failedIconOpacity = 0.7
 
     var body: some View {
         let phrase = TerminalChatToolPhrase(call, isTurnRunning: isTurnRunning)
-        TerminalChatDisclosure(key: disclosureKey, startsOpen: startsOpen) { isOpen in
+        TerminalChatDisclosure(key: disclosureKey) { isOpen in
             VStack(alignment: .leading, spacing: 0) {
                 TerminalChatRowButton(isOpen: isOpen, isEnabled: hasDetail(phrase)) { isHovering in
                     line(phrase, isOpen: isOpen.wrappedValue, isHovering: isHovering)
@@ -92,7 +129,7 @@ struct TerminalChatCallLine: View {
     }
 
     private func hasDetail(_ phrase: TerminalChatToolPhrase) -> Bool {
-        !(call.output ?? "").isEmpty || phrase.fullCommand != nil || !call.webHits.isEmpty || call.diff != nil
+        TerminalChatCallDetail.hasContent(call, fullCommand: phrase.fullCommand)
     }
 
     private func line(_ phrase: TerminalChatToolPhrase, isOpen: Bool, isHovering: Bool) -> some View {
@@ -111,7 +148,7 @@ struct TerminalChatCallLine: View {
                 TerminalChatChevron(isOpen: isOpen, isVisible: isHovering).foregroundStyle(Theme.Chat.textMuted)
             }
             Spacer(minLength: 0)
-            metadata
+            TerminalChatCallMetadata(call: call)
         }
         .font(Theme.Chat.body)
         .frame(minHeight: Theme.Chat.lineRowHeight)
@@ -138,9 +175,13 @@ struct TerminalChatCallLine: View {
                 .multilineTextAlignment(.leading)
         }
     }
+}
 
-    @ViewBuilder
-    private var metadata: some View {
+/// Çağrının sağ ucundaki çıkış kodu ve süre.
+struct TerminalChatCallMetadata: View {
+    let call: TerminalChatToolCall
+
+    var body: some View {
         let parts = TerminalChatFormat.callMetadata(call)
         if parts.exit != nil || parts.duration != nil {
             HStack(spacing: Theme.Spacing.xs) {
@@ -158,12 +199,17 @@ struct TerminalChatCallLine: View {
 
 /// Çağrının ayrıntısı, sırasıyla: web sonuçları, uygulanamayan düzenlemenin
 /// farkı, komutun tamamı, çıktı.
-private struct TerminalChatCallDetail: View {
+struct TerminalChatCallDetail: View {
     let call: TerminalChatToolCall
     let fullCommand: String?
     let disclosureKey: String
 
     @Shell private var shell
+
+    /// Gösterilecek bir şey var mı: çıktı, komutun tamamı, web sonucu ya da fark.
+    static func hasContent(_ call: TerminalChatToolCall, fullCommand: String?) -> Bool {
+        !(call.output ?? "").isEmpty || fullCommand != nil || !call.webHits.isEmpty || call.diff != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {

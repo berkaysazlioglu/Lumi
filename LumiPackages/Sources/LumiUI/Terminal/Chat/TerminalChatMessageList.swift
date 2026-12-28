@@ -60,9 +60,7 @@ struct TerminalChatMessageList: View {
                 ScrollView(.vertical) {
                     content(column: column, minHeight: geometry.size.height)
                 }
-                // Alttan satır gelirken dibe yaslanılmaz: SwiftUI listeyi her
-                // adımda yeni sona iterdi ve sohbet sonuna dek akıp giderdi.
-                .defaultScrollAnchor(session.laterCount > 0 ? nil : .bottom)
+                .modifier(ChatListAnchor(hasLater: session.laterCount > 0, readerHold: readerHold))
                 .overlay(alignment: .bottom) { TerminalChatBottomFade() }
                 .overlay(alignment: .bottom) {
                     TerminalChatJumpButton(navigator: place, hasLaterRows: session.laterCount > 0, action: jumpToLatest)
@@ -82,6 +80,8 @@ struct TerminalChatMessageList: View {
                     // Bir tur sonra: sayfa yeni açıldıysa satır o zaman ağaçtadır.
                     DispatchQueue.main.async {
                         withAnimation(Theme.Motion.standardEase) { proxy.scrollTo(request.entryID, anchor: .center) }
+                        // Satır zaten ekrandaysa liste kıpırdamaz: gidilen yer vurgulanır.
+                        place.highlight(request.entryID)
                     }
                 }
                 .onChange(of: session.currentMatchID) { _, id in
@@ -115,6 +115,7 @@ struct TerminalChatMessageList: View {
                     onPinnedChange: { pinned in
                         place.isAtEnd = pinned
                         store.setPinnedToBottom(pinned, for: id)
+                        readerHold.pinned(pinned)
                     },
                     onFarChange: { place.isFarFromEnd = $0 },
                     onTopRowChange: { place.topRowID = $0 },
@@ -229,5 +230,23 @@ struct TerminalChatMessageList: View {
             cornerRadius: Theme.Radius.md
         ))
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// SwiftUI'ın dip çapası; iki durumda kapalıdır.
+///
+/// - Alttan satır gelirken: SwiftUI listeyi her adımda yeni sona iter, sohbet
+///   sonuna dek akıp giderdi (karar 210).
+/// - Okur bir satır açtıktan sonra, liste yeniden dibe sabitlenene dek
+///   (`TerminalChatReaderHold`): konumu `ChatScrollPin` ile birlikte yazarsa
+///   SwiftUI'ın tık geometrisi kayık kalır.
+///
+/// Çapayı yalnız bu değiştirici okur: açılıp kapanması listeyi yeniden kurdurmaz.
+private struct ChatListAnchor: ViewModifier {
+    let hasLater: Bool
+    let readerHold: TerminalChatReaderHold
+
+    func body(content: Content) -> some View {
+        content.defaultScrollAnchor(hasLater || readerHold.releasesAnchor ? nil : .bottom)
     }
 }

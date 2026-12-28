@@ -30,11 +30,11 @@ public final class TerminalChatStore {
 
         public var isFocusRequested: Bool { focusRequest > handledFocusRequest }
 
-        /// Sayaç metni — `0/0`, `No results`, `3/14`.
+        /// Sayaç metni — `0/0`, `No results`, `3/14`; seçili eşleşme yokken `0/14`.
         public var statusText: String {
             guard query.needle != nil else { return "0/0" }
             guard !matchIndices.isEmpty else { return "No results" }
-            return "\((current ?? 0) + 1)/\(matchIndices.count)"
+            return "\(current.map { $0 + 1 } ?? 0)/\(matchIndices.count)"
         }
     }
 
@@ -232,6 +232,10 @@ public final class TerminalChatStore {
     /// Composer durumu terminal başına ayrı bir gözlemlenebilir nesnededir:
     /// tuş vuruşu mesaj listesini yeniden çizdirmez.
     @ObservationIgnored var composers: [TerminalID: TerminalChatComposer] = [:]
+    /// Kapanan terminaller (`terminalExited`) ve bırakılan alt ajan konuşmaları
+    /// (`dropSubagents`): süren bir akış ya da kaybolan görünüm kayıt isterse
+    /// geçici bir tane alır, sözlüğe yeniden yazılmaz. Kimlik başına 16 bayt.
+    @ObservationIgnored var exitedTerminals: Set<TerminalID> = []
 
     @ObservationIgnored let source: any TerminalChatTranscriptSourcing
     @ObservationIgnored let terminals: TerminalListStore
@@ -249,6 +253,8 @@ public final class TerminalChatStore {
     @ObservationIgnored let files: TerminalChatFileIndex?
     /// Ajan başka bir Mac'teyse eki önce ona taşır ve oradaki yolu döner (karar 215).
     @ObservationIgnored let uploadAttachment: (@MainActor (TerminalID, String) async throws -> String)?
+    /// Saat: karar bekleyişinin ve cevap zaman aşımının ölçüsü (testte elle ilerler).
+    @ObservationIgnored let currentDate: @MainActor () -> Date
     /// Karar 195: `claudeChatViewByDefault` ayarının aynası.
     @ObservationIgnored private var opensByDefault = false
 
@@ -262,7 +268,8 @@ public final class TerminalChatStore {
         files: TerminalChatFileIndex? = nil,
         codexCatalog: (any CodexChatCataloging)? = nil,
         submitKeys: (any ClaudeSubmitKeyReading)? = nil,
-        uploadAttachment: (@MainActor (TerminalID, String) async throws -> String)? = nil
+        uploadAttachment: (@MainActor (TerminalID, String) async throws -> String)? = nil,
+        currentDate: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.source = source
         self.terminals = terminals
@@ -274,6 +281,7 @@ public final class TerminalChatStore {
         self.codexCatalog = codexCatalog
         self.submitKeys = submitKeys
         self.uploadAttachment = uploadAttachment
+        self.currentDate = currentDate
     }
 
     public func session(for id: TerminalID) -> Session? {
@@ -331,6 +339,14 @@ public final class TerminalChatStore {
     /// (bellek) ve klavye odağı terminale döner; arama sorgusu ve composer
     /// taslağı korunur.
     public func toggle(_ id: TerminalID) {
+        toggle(id, selectingCard: true)
+    }
+
+    /// `selectingCard: false`: terminale dönüş kullanıcının değil chat'in
+    /// kararıdır (gönderilen komut terminalde ekran açtı). Kart zaten seçili
+    /// değilse seçimi ve klavyeyi ALMAZ — kuyruktan giden `/config`, başka bir
+    /// kartta yazan kullanıcının tuşlarını o ekrana, ⌘W'yi o terminale çekiyordu.
+    func toggle(_ id: TerminalID, selectingCard: Bool) {
         pruneClosedTerminals()
         var session = sessions[id] ?? Session()
         session.isOpen.toggle()
@@ -363,7 +379,7 @@ public final class TerminalChatStore {
             chatOpened(id)
         } else {
             chatClosed(id)
-            terminals.focus(id)
+            if selectingCard || terminals.activeTerminalID == id { terminals.focus(id) }
         }
     }
 
@@ -399,7 +415,12 @@ public final class TerminalChatStore {
         // onu başlatan mesajın balonu kalır. Kimlik DEĞİŞTİYSE bekleyenler düşer.
         if let followed = sessions[id]?.followedSessionID, followed != reference.sessionID {
             sessions[id]?.pending = []
+            conversationReplaced(id)
         }
+        // Satırlar boşalınca liste yeniden kurulur ve dipte açılır; eski listenin
+        // "yukarıdayım" bildirimi yenisine taşınmaz (turlar katlanmaz, pencere
+        // kırpılmazdı).
+        pinnedToBottom[id] = nil
         // Aynı sohbet yeniden açıldı: okurun açtığı turlar açık kalır.
         if sessions[id]?.followedSessionID != reference.sessionID { sessions[id]?.expandedTurns = [] }
         transcripts[id] = Transcript(reference: reference)
@@ -434,7 +455,7 @@ public final class TerminalChatStore {
     public func documents(for id: TerminalID) -> TerminalChatDocumentCache {
         if let cache = documentCaches[id] { return cache }
         let cache = TerminalChatDocumentCache()
-        documentCaches[id] = cache
+        if !exitedTerminals.contains(id) { documentCaches[id] = cache }
         return cache
     }
 
@@ -442,7 +463,7 @@ public final class TerminalChatStore {
     public func disclosures(for id: TerminalID) -> TerminalChatDisclosures {
         if let state = disclosureStates[id] { return state }
         let state = TerminalChatDisclosures()
-        disclosureStates[id] = state
+        if !exitedTerminals.contains(id) { disclosureStates[id] = state }
         return state
     }
 

@@ -14,6 +14,17 @@ extension TerminalChatStore {
         terminals.isAwaitingDecision(id) || composers[id]?.holdsDecision == true
     }
 
+    /// Terminalin "karar bekliyor" bayrağı kalktı. Hook ayrı bir kanaldan akar ve
+    /// geç kalabilir: bekleyiş buradan da başlar ve önceki kararın "kapandı"
+    /// bilgisi yenisine taşınmaz. Hook önce geldiyse bekleyiş onunla başlamıştır.
+    func decisionRequested(_ id: TerminalID) {
+        guard terminals.meta(for: id) != nil else { return }
+        let composer = composer(for: id)
+        guard !composer.holdsDecision else { return }
+        composer.decisionWait.begin(at: currentDate())
+        if composer.isDecisionSettled { composer.isDecisionSettled = false }
+    }
+
     /// Klavye kutuda değil ve ekrandaki bir şey cevap bekliyor.
     func showsDialog(_ id: TerminalID) -> Bool {
         guard promptLine(id) == .blocked else { return false }

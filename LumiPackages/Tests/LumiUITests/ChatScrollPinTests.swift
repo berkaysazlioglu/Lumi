@@ -264,7 +264,8 @@ final class ChatScrollPinTests: XCTestCase {
         drainMainQueue()
 
         XCTAssertTrue(fixture.pin.isPinned)
-        XCTAssertEqual(reported, [], "ara durum bildirilmez")
+        // İlk oturtma durumu koşulsuz bildirir (`true`); bildirilmeyen ara `false`'tur.
+        XCTAssertEqual(reported.filter { !$0 }, [], "ara durum bildirilmez")
         XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
     }
 

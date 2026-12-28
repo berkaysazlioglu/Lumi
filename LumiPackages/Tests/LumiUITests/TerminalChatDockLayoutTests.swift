@@ -184,7 +184,19 @@ final class TerminalChatDockLayoutTests: XCTestCase {
         click(NSPoint(x: 410, y: pill), in: window)
         settle()
         try shoot("21-background-panel", window)
+        // Komut satırı ayrıntısını yerinde açar; sohbete `Show in chat` götürür.
         click(NSPoint(x: 410, y: pill + 12 + 8 + 20), in: window)
+        settle(0.5)
+        try shoot("21-background-detail", window)
+        XCTAssertEqual(revealed, [], "satıra tık yalnız ayrıntıyı açar")
+        func regions(_ view: NSView) -> [NSView] {
+            (view is ChatOutsidePressRegion.RegionView ? [view] : []) + view.subviews.flatMap(regions)
+        }
+        let panel = try XCTUnwrap(regions(try XCTUnwrap(window.contentView)).map { $0.convert($0.bounds, to: nil) }.max { $0.height < $1.height })
+        click(NSPoint(
+            x: panel.maxX - Theme.Chat.Dock.popoverPadding - Theme.Spacing.md - 30,
+            y: panel.minY + Theme.Chat.Dock.popoverPadding + Theme.Spacing.md + Theme.Chat.Dock.chipHeight / 2
+        ), in: window)
         settle()
         XCTAssertEqual(revealed, ["b"])
     }
@@ -382,8 +394,13 @@ final class TerminalChatDockLayoutTests: XCTestCase {
         try press("2", in: window)
         settle(0.4)
         XCTAssertEqual(written, [])
-        // Ok tuşu kullanıcının karta döndüğünü söyler.
+        // Yazarken basılan ok imleç gezdirmedir: uykuyu kaldırmaz.
         try press(String(UnicodeScalar(NSDownArrowFunctionKey)!), in: window)
+        try press("2", in: window)
+        settle(0.4)
+        XCTAssertEqual(written, [], "son yazı tuşundan 3 sn geçmeden ok tuşu kapıyı açmaz")
+        // Karta tık kullanıcının karta döndüğünü söyler.
+        (window.firstResponder as? TerminalChatPromptKeys.KeyView)?.onEngage?()
         try press("2", in: window)
         settle(0.5)
         XCTAssertEqual(written, ["2"])
@@ -407,6 +424,27 @@ final class TerminalChatDockLayoutTests: XCTestCase {
         showQuestion()
         settle()
         XCTAssertIdentical(window.firstResponder, field)
+    }
+
+    /// Kart açıkken mesaj metnine tık: klavye salt okunur metinden sohbete
+    /// devredilir (`TerminalViewRegistry`), composer yoktur — kart alır.
+    func testKeyboardHandedToTheChatReachesTheOpenCard() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["CI"] != nil, "ekransız CI runner'ında gerçek pencere odağı güvenilir değil")
+        showQuestion()
+        let window = stage()
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 50, height: 20))
+        text.isEditable = false
+        window.contentView?.addSubview(text)
+        XCTAssertTrue(window.makeFirstResponder(text))
+
+        window.makeFirstResponder(nil)
+        store.takeKeyboard(meta.id)
+        settle()
+
+        XCTAssertTrue(window.firstResponder is TerminalChatPromptKeys.KeyView, "rakamlar karta tıklanana dek çalışmıyor")
+        try press("2", in: window)
+        settle(0.5)
+        XCTAssertEqual(written, ["2"])
     }
 
     func testReturnQueuesAndCommandReturnSteers() throws {

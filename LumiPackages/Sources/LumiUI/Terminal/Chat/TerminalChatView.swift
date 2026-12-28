@@ -14,6 +14,11 @@ struct TerminalChatOverlay: View {
     var body: some View {
         if shell.terminalChat.isOpen(meta.id) {
             TerminalChatView(meta: meta, store: shell.terminalChat)
+                // Maximize'da aynı kart yuvası terminal değiştirir: görünüm kimliğiyle
+                // yeniden kurulmazsa `@State`, takip görevleri ve ilk-değer
+                // gözlemleri önceki terminalden kalırdı. Grid'de kart zaten
+                // terminal başınadır.
+                .id(meta.id)
         }
     }
 }
@@ -61,6 +66,11 @@ struct TerminalChatView: View {
             .animation(Theme.Motion.quickEase, value: store.reader(for: meta.id).subagentPath.isEmpty)
             .environment(\.chatCardHeight, geometry.size.height)
         }
+        // Sohbetin neresine basılırsa basılsın kart seçilir (alt ajan görünümü
+        // dahil). SwiftUI jesti yetmez: mesaj kutusu, seçilebilir metin, alanlar
+        // ve tutamaçlar fareyi kendi AppKit görünümlerinde tüketir. Sensör en
+        // üstte durur ve olaylara kördür; basışı `TerminalEventMonitor` okur.
+        .overlay { TerminalChatPressSensor(terminalID: meta.id).accessibilityHidden(true) }
         // Ortam sohbeti okuyan bloğun DIŞINDA kurulur: `OpenURLAction` eşitlenemez,
         // içeride her yeni satırda bütün metinler yeniden çözülürdü.
         .chatAppearance(store.preferences)
@@ -76,7 +86,6 @@ struct TerminalChatView: View {
         VStack(spacing: 0) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .environment(\.chatTerminalID, meta.id)
                 .overlay(alignment: .bottomTrailing) {
                     let thread = store.composer(for: meta.id).sideThread
                     if thread.isOpen {
@@ -86,14 +95,16 @@ struct TerminalChatView: View {
                 }
             TerminalChatDock(meta: meta, store: store, onSend: messageSent, onReveal: reveal)
         }
+        // Yalnız listeye değil yan soru paneline ve alttaki kutulara da iner:
+        // açılır parçalar (kod bloğunda satır kaydırma, görev listesi) durumlarını
+        // bu kimlikle saklar, kimlik yokken hiç değişmezler.
+        .environment(\.chatTerminalID, meta.id)
         .background(Theme.Chat.background)
         .overlay(alignment: .topTrailing) {
             if session.search.isOpen {
                 TerminalChatSearchBar(terminalID: meta.id, search: session.search, store: store)
             }
         }
-        // Chat'e tık kartı seçer (⌘F hedefi) ama klavye terminale gitmez.
-        .simultaneousGesture(TapGesture().onEnded(selectCard))
         .onDrop(of: [.fileURL], isTargeted: nil, perform: dropFiles)
         .onAppear(perform: reclaimKeyboardIfActive)
         .onOnscreenChange { isOnscreen = $0 }
@@ -216,14 +227,6 @@ struct TerminalChatView: View {
 
     // MARK: - Klavye
 
-    /// Kart başka bir terminaldeyken tık onu seçer; seçim terminale klavye
-    /// odağı verdiğinden odak bir tur sonra geri alınır.
-    private func selectCard() {
-        guard shell.terminals.activeTerminalID != meta.id else { return }
-        shell.terminals.focus(meta.id)
-        reclaimKeyboard()
-    }
-
     /// Görünüm belirdiğinde klavye yalnız kart aktifse alınır (karar 195):
     /// arka planda doğan bir Claude terminalinin chat'i, yazılmakta olan
     /// terminalden odağı çalmaz.
@@ -236,6 +239,8 @@ struct TerminalChatView: View {
     /// composer'da, ajan yoksa pencerede. Karar beklenirken de composer istenir —
     /// kart katlıysa taslak yazılabilir, kart açıksa composer yoktur ve boştaki
     /// klavyeyi kart alır. Bir tur sonra: kart seçimi odağı aynı turda ister.
+    /// Basışla seçilen kartın klavyesini `TerminalViewRegistry` verir (örtülü
+    /// terminale istenen odak sohbete döner); burası yalnız görünümün belirişidir.
     private func reclaimKeyboard() {
         DispatchQueue.main.async {
             guard let window = NSApp.keyWindow, !(window.firstResponder is NSText) else { return }

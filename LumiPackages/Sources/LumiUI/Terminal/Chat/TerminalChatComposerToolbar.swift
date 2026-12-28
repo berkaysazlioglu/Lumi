@@ -127,7 +127,7 @@ struct TerminalChatComposerToolbar: View {
     private var moreButton: some View {
         TerminalChatIconButton(
             systemName: "ellipsis", label: "More chat controls", side: Theme.Chat.Dock.iconSide, size: .base
-        ) { showsMore = true }
+        ) { showsMore.toggle() }
             .popover(isPresented: $showsMore, arrowEdge: .top) {
                 VStack(alignment: .leading, spacing: 0) {
                     if let permissionState {

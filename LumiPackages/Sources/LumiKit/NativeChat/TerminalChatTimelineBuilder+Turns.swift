@@ -164,7 +164,8 @@ extension TerminalChatTimelineBuilder {
     mutating func append(_ alert: TerminalChatAlert, record: TerminalTranscriptRecord) {
         commitLiveThought(at: record.timestamp)
         openRun = nil
-        let turnID = isTurnOpen || rows.last?.turnID == lateTurnID ? turns.last?.turn.id : nil
+        guard !repeatsLastAlert(alert) else { return }
+        let turnID = isTurnOpen || joinsLateTurn ? turns.last?.turn.id : nil
         let row = appendRow(TerminalChatEntry(
             id: uniqueID("alert:" + record.id), author: .assistant, text: alert.text, timestamp: record.timestamp,
             kind: .alert, alert: alert, turnID: turnID
@@ -173,6 +174,27 @@ extension TerminalChatTimelineBuilder {
         if let limit = alert.usageLimit {
             usageLimit = UsageLimitMark(limit: limit, turnCount: turns.count, row: row)
         }
+    }
+
+    /// Tur bittikten sonra düşen kutu o turundur — yalnız ajan turu kendisi
+    /// duyurduysa (Codex) ve son satır o turunsa. Claude'da `lateTurnID` hep
+    /// `nil`'dir: son satır da tursuzken (`/usage` notu, sıkıştırma, önceki
+    /// tursuz kutu) iki `nil` eşit çıkıp kutu son kapanmış tura yazılıyor, o
+    /// turun cevabı da kutunun altına katlanıyordu.
+    private var joinsLateTurn: Bool {
+        guard let late = lateTurnID else { return false }
+        return rows.last?.turnID == late
+    }
+
+    /// Araya satır girmeden yinelenen kutu tek kutudur. "Aynı kutu" cümlesi VE
+    /// ayrıntısı aynı olandır: uzun hata cümleye girmediği için iki farklı hata
+    /// aynı genel cümleyi kurar, ayıran yalnız `details`'tır. Ret istisnadır —
+    /// Claude onu hem bildirimle hem hata kaydıyla, farklı sözlerle yazar.
+    /// Limit kutusu sıfırlanma saatini taşır; o yinelense de yazılır.
+    private func repeatsLastAlert(_ alert: TerminalChatAlert) -> Bool {
+        guard alert.usageLimit == nil, let last = rows.last?.alert, last.usageLimit == nil,
+              last.text == alert.text, last.tone == alert.tone else { return false }
+        return last.details == alert.details || TerminalChatFailureCopy.isSafetyStop(alert)
     }
 
     // MARK: - Ölü süreç

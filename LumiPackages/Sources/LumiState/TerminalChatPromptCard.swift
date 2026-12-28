@@ -68,24 +68,54 @@ public extension TerminalChatComposer {
 }
 
 /// Kartın rakam tuşları ne zaman basar (karar 214, Orca §5.5): kart yazarken
-/// belirirse son tuştan sonra bir süre uyur — yarım cümledeki bir rakam izin
-/// vermesin. Karta tık, Tab ya da ok tuşu "buradayım" demektir ve uyandırır.
+/// belirirse son YAZI tuşundan sonra bir süre uyur — yarım cümledeki bir rakam
+/// izin vermesin.
+///
+/// - Yazı tuşu yalnız mesaj kutusuna yazılan değildir: kart belirince kutu
+///   ekrandan kalkar ve klavye karta geçer. Karta düşüp atılan her harf uykuyu
+///   yeniler (`noteStray`); yoksa üç saniyeden uzun süren bir cümlenin içindeki
+///   `1` izni onaylardı.
+/// - Reddedilen rakam / ↩ uykuyu YENİLEMEZ: yenileseydi klavyeden onaylamak
+///   isteyen kullanıcı her basışta süreyi baştan başlatır, üç saniye hiç
+///   basmadan beklemedikçe onaylayamazdı. Bekleyen kullanıcı en geç son yazı
+///   tuşundan üç saniye sonra onaylar.
+/// - Karta tık "buradayım" demektir ve hemen uyandırır (`engage`).
+/// - Ok tuşu / Tab ancak uyku bitmişken uyandırır (`navigate`): imleci
+///   gezdirmek için basılan ok da yazının parçasıdır. Gezinme tuşu uykuyu
+///   uzatmaz — okla şık seçip ↩'e basmak çalışmaya devam eder.
 public struct TerminalChatPromptKeyGuard: Sendable, Equatable {
     public static let quietPeriod: TimeInterval = 3
 
     private var engagedAt: Date?
+    /// Karta düşen son yazı tuşu.
+    private var strayAt: Date?
 
     public init() {}
 
+    /// Karta tık.
     public mutating func engage(now: Date = Date()) {
         engagedAt = now
     }
 
-    /// Basılı tutulan tuşun tekrarı hiçbir zaman basmaz.
+    /// Karta düşüp atılan yazı tuşu (harf, noktalama, silme).
+    public mutating func noteStray(now: Date = Date()) {
+        strayAt = now
+    }
+
+    /// Ok tuşu / Tab: uyku bitmişse okur karta dönmüştür.
+    public mutating func navigate(lastTypedAt: Date?, now: Date = Date()) {
+        guard isAwake(lastTypedAt: lastTypedAt, now: now) else { return }
+        engagedAt = now
+    }
+
+    /// Rakam / ↩ basar mı. Basılı tutulan tuşun tekrarı hiçbir zaman basmaz.
     public func allows(isRepeat: Bool, lastTypedAt: Date?, now: Date = Date()) -> Bool {
-        guard !isRepeat else { return false }
-        guard let lastTypedAt else { return true }
-        if let engagedAt, engagedAt > lastTypedAt { return true }
-        return now.timeIntervalSince(lastTypedAt) >= Self.quietPeriod
+        !isRepeat && isAwake(lastTypedAt: lastTypedAt, now: now)
+    }
+
+    private func isAwake(lastTypedAt: Date?, now: Date) -> Bool {
+        guard let typedAt = [lastTypedAt, strayAt].compactMap({ $0 }).max() else { return true }
+        if let engagedAt, engagedAt > typedAt { return true }
+        return now.timeIntervalSince(typedAt) >= Self.quietPeriod
     }
 }

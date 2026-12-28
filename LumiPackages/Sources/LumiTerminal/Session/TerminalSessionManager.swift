@@ -58,9 +58,10 @@ public final class TerminalSessionManager: TerminalServicing {
     ) {
         self.font = font
         self.eventMonitor = eventMonitor
-        eventMonitor?.start { [weak self] view in
-            self?.noteViewFocused(view)
-        }
+        eventMonitor?.start(
+            onViewFocused: { [weak self] view in self?.noteViewFocused(view) },
+            onCardPressed: { [weak self] id in self?.noteCardPressed(id) }
+        )
     }
 
     /// Terminal NSView'ı first responder oldu (karta tıklama; Electron'daki
@@ -68,6 +69,15 @@ public final class TerminalSessionManager: TerminalServicing {
     /// yok sayılır — bayat first-responder koruması.
     func noteViewFocused(_ view: NSView) {
         guard let id = viewRegistry.terminalID(for: view) else { return }
+        broadcaster.send(.viewFocused(id))
+    }
+
+    /// Üstü chat'le kaplı karta basıldı: seçim terminal view'ına tıklamayla aynı
+    /// kanaldan akar. Yalnız BU manager'ın oturumu yayılır — aynı sohbet görünümü
+    /// uzak hub terminalini de çizer (karar 215) ve onun kimliği yerel store'da
+    /// yoktur; yayılsaydı yerel seçim bilinmeyen bir kimliğe kayardı.
+    func noteCardPressed(_ id: TerminalID) {
+        guard session(for: id) != nil else { return }
         broadcaster.send(.viewFocused(id))
     }
 

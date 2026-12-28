@@ -25,7 +25,9 @@ public extension TerminalChatStore {
     func composer(for id: TerminalID) -> TerminalChatComposer {
         if let existing = composers[id] { return existing }
         let made = TerminalChatComposer()
-        composers[id] = made
+        // Kapanmış terminalin süren akışı (gönderim, geri sarma) ölü kimliğe
+        // yeniden kayıt açmasın: geçici composer akışla birlikte bırakılır.
+        if !exitedTerminals.contains(id) { composers[id] = made }
         return made
     }
 
@@ -114,8 +116,9 @@ public extension TerminalChatStore {
         }
         noteCommandSent(text, wasIdle: wasIdle, in: id)
         // Karar 196: TUI'de ekran açan komut (`/config`, argümansız `/model`…)
-        // chat'te görünmez — kullanıcı terminalde sürdürür.
-        if imagePaths.isEmpty, opensTerminalScreen(text, in: id), isOpen(id) { toggle(id) }
+        // chat'te görünmez — kullanıcı terminalde sürdürür. Kart seçili değilse
+        // (kuyruktan giden komut) seçim ve klavye kullanıcının olduğu yerde kalır.
+        if imagePaths.isEmpty, opensTerminalScreen(text, in: id), isOpen(id) { toggle(id, selectingCard: false) }
         return true
     }
 
@@ -139,6 +142,7 @@ public extension TerminalChatStore {
     private func hideClearedThread(_ id: TerminalID) {
         guard sessions[id] != nil, let reference = terminals.meta(for: id)?.chatTranscript else { return }
         restartTranscript(id, reference)
+        conversationReplaced(id)
         sessions[id]?.pending = []
         sessions[id]?.followedSessionID = nil
         sessions[id]?.clearedSessionID = reference.sessionID
@@ -204,17 +208,24 @@ public extension TerminalChatStore {
     func stop(_ id: TerminalID) {
         let composer = composer(for: id)
         guard composerAvailability(id).isWorking, !composer.isStopping else { return }
+        let pause = composer.queue.pause
         noteStopRequested(id)
+        guard hubWrites == nil else {
+            Task { await composer.lane.run { await stopOnHub(id, pauseBefore: pause) } }
+            return
+        }
         guard !composer.lane.runIfFree({ pressStop(id) }) else { return }
         Task { await composer.lane.run { pressStop(id) } }
     }
 
     /// Alt ajan çalışırken Codex'in kutusu boşta olabilir: ilk Esc eski
-    /// mesajları açmaya hazırlar, ikincisi açardı.
-    private func pressStop(_ id: TerminalID) {
+    /// mesajları açmaya hazırlar, ikincisi açardı. `false` = Esc'e gerek kalmadı.
+    @discardableResult
+    internal func pressStop(_ id: TerminalID) -> Bool {
         guard composerAvailability(id).isWorking,
-              provider(of: id) != .codex || !CodexScreen.isRewindArmed(liveScreen(id)) else { return }
+              provider(of: id) != .codex || !CodexScreen.isRewindArmed(liveScreen(id)) else { return false }
         terminals.press(.esc, in: id)
+        return true
     }
 
     // MARK: - Ekler

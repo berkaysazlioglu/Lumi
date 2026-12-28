@@ -50,7 +50,10 @@ struct TerminalChatSubagentView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
-        .onAppear { isFocused = true }
+        // Klavye yalnız kart aktifse alınır (karar 195): başka kartta yazılırken
+        // beliren bir alt ajan görünümü odağı çalmaz. Kart seçilince odak
+        // `subagentFocusRequest` ile gelir.
+        .onAppear { if shell.terminals.isActive(meta.id) { isFocused = true } }
         .onChange(of: store.reader(for: meta.id).subagentFocusRequest) { isFocused = true }
         .onChange(of: session.search.isOpen) { _, isOpen in if !isOpen { isFocused = true } }
         .onKeyPress(.escape) {

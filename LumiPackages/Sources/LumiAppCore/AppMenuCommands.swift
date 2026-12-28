@@ -63,14 +63,19 @@ enum AppMenuCommands {
             shared.dialogs.isRepoSelectorOpen = true
         }
         // Karar 103: terminal gezinmesi aktif YÜZEYE vurur — repo route'unda
-        // o checkout, All Terminals'ta o görünümün kart sırası.
+        // o checkout, All Terminals'ta o görünümün kart sırası. Hedefe
+        // `TerminalNavigator` ile gidilir: yüzey maximize modundaysa solo kart da
+        // hedefe döner (karar 82). Eskiden yalnız `activeTerminalID` değişiyordu —
+        // ekranda eski kart duruyor, ⌘W çipteki görünmeyen terminali kapatıyordu.
         dispatcher.register(.focusNextTerminal) {
-            guard let scope = shared.navigation.activeRoute.terminalScope else { return }
-            shared.terminals.focusNext(in: scope)
+            guard let scope = shared.navigation.activeRoute.terminalScope,
+                  let id = shared.terminals.visibleNeighbor(offset: 1, in: scope) else { return }
+            shared.terminalNavigator.focus(id, on: scope)
         }
         dispatcher.register(.focusPreviousTerminal) {
-            guard let scope = shared.navigation.activeRoute.terminalScope else { return }
-            shared.terminals.focusPrevious(in: scope)
+            guard let scope = shared.navigation.activeRoute.terminalScope,
+                  let id = shared.terminals.visibleNeighbor(offset: -1, in: scope) else { return }
+            shared.terminalNavigator.focus(id, on: scope)
         }
         dispatcher.register(.navigateBack) { shared.history.goBack() }
         dispatcher.register(.navigateForward) { shared.history.goForward() }
@@ -81,8 +86,9 @@ enum AppMenuCommands {
             shared.navigation.openProject(at: index - 1)
         }
         dispatcher.register(.focusTerminalAtIndex) { index in
-            guard let index, let scope = shared.navigation.activeRoute.terminalScope else { return }
-            shared.terminals.focusIndex(index - 1, in: scope)
+            guard let index, let scope = shared.navigation.activeRoute.terminalScope,
+                  let id = shared.terminals.terminalID(atVisibleIndex: index - 1, in: scope) else { return }
+            shared.terminalNavigator.focus(id, on: scope)
         }
         dispatcher.register(.toggleMaximizeTerminal) {
             guard let scope = shared.navigation.activeRoute.terminalScope,
