@@ -90,6 +90,8 @@ final class TerminalSession {
     private let adoptsClaudeSession: Bool
     /// Karar 141: koşan claude'un argv'si (yalnız io queue'da kullanılır).
     private let claudeArguments: ClaudeArgumentsProbe
+    /// Karar 94, 217: hangi hook olayı konuşmayı değiştirir.
+    private var claudeConversation = ClaudeConversationTracker()
 
     init(
         repoPath: String,
@@ -402,12 +404,11 @@ final class TerminalSession {
                 if event.kind == .sessionEnd {
                     // Karar 141: sonraki claude (başka bayraklarla) yeniden okunur.
                     claudeArguments.reset()
-                    hop { self?.releaseAdoptedClaudeSession(sessionID) }
+                    hop { self?.endClaudeSession(sessionID, event: event) }
                 } else {
-                    let switches = event.switchesClaudeConversation
                     let arguments = claudeArguments.capture()
                     hop {
-                        self?.applyClaudeSessionID(sessionID, switchesConversation: switches)
+                        self?.applyClaudeSessionID(sessionID, event: event)
                         if let arguments { self?.applyClaudeLaunchArguments(arguments) }
                     }
                 }
@@ -416,18 +417,52 @@ final class TerminalSession {
     }
 
     /// Karar 94: kimlik taşıyan terminalde konuşma yalnız `SessionStart`'ta
-    /// değişir (`/clear`, claude içi `/resume`). Karar 140: kimliği olmayan
+    /// değişir (`/clear`, claude içi `/resume`, `/branch`); kaçırılmış bir dal
+    /// sonraki lider olayda transkriptten doğrulanır (karar 217). Karar 140: kimliği olmayan
     /// terminalde (elle yazılan `claude`) lider hook'un herhangi bir olayı
     /// kimliği öğretir; `isClaudeSessionAdopted` ile işaretlenir.
-    private func applyClaudeSessionID(_ sessionID: String, switchesConversation: Bool) {
-        guard !isTerminated, meta.claudeSessionID != sessionID else { return }
-        if meta.claudeSessionID == nil {
+    private func applyClaudeSessionID(_ sessionID: String, event: AgentHookEvent) {
+        guard !isTerminated else { return }
+        guard let current = meta.claudeSessionID else {
             guard adoptsClaudeSession else { return }
             meta.isClaudeSessionAdopted = true
-        } else if !switchesConversation {
+            switchClaudeConversation(to: sessionID)
             return
         }
+        guard current != sessionID else {
+            claudeConversation.noteCurrentSession()
+            return
+        }
+        switch claudeConversation.verdict(for: event, current: current) {
+        case .ignore: break
+        case .adopt: switchClaudeConversation(to: sessionID)
+        case .verifyBranch(let path): verifyClaudeBranch(sessionID, of: current, transcriptPath: path)
+        }
+    }
+
+    private func switchClaudeConversation(to sessionID: String) {
+        claudeConversation.noteSwitch(from: meta.claudeSessionID, to: sessionID)
         publishClaudeSessionID(sessionID)
+    }
+
+    /// Transkriptin başı PTY kuyruğunu bekletmeden okunur; o arada konuşma
+    /// değiştiyse sonuç düşer.
+    private func verifyClaudeBranch(_ sessionID: String, of current: String, transcriptPath: String) {
+        DispatchQueue.global(qos: .utility).async { [weak self, hop] in
+            guard ClaudeBranchLineage.isInteractiveBranch(
+                transcriptPath: transcriptPath, sessionID: sessionID, of: current
+            ) else { return }
+            hop {
+                guard let self, !self.isTerminated, self.meta.claudeSessionID == current else { return }
+                sessionLogger.log("claude branch recovered \(sessionID.prefix(8), privacy: .public)")
+                self.switchClaudeConversation(to: sessionID)
+            }
+        }
+    }
+
+    private func endClaudeSession(_ sessionID: String, event: AgentHookEvent) {
+        claudeConversation.noteSessionEnd(event, current: meta.claudeSessionID)
+        releaseAdoptedClaudeSession(sessionID)
     }
 
     /// Karar 140: claude çıktı (`SessionEnd`) — hook'tan öğrenilen kimlik
