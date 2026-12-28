@@ -19,7 +19,8 @@ struct TerminalChatModelPill: View {
     @State private var isOpen = false
 
     var body: some View {
-        Button { isOpen = true } label: {
+        // İkinci tık kapatır (popover düğmelerinin ortak davranışı).
+        Button { isOpen.toggle() } label: {
             HStack(spacing: Theme.Spacing.xs) {
                 Text(title)
                     .foregroundStyle(Theme.Chat.textPrimary)

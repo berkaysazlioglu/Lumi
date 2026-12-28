@@ -30,6 +30,7 @@ public extension TerminalChatStore {
         composer.effortTask = Task { [weak self, weak composer] in
             guard let self, let composer else { return }
             await settlePick(
+                "effort", in: id,
                 current: { composer.pickedEffortID },
                 send: { await self.pickEffort($0, in: id) },
                 isConfirmed: { self.modelState(for: id)?.currentEffortID == $0 }
@@ -48,6 +49,7 @@ public extension TerminalChatStore {
         composer.modelTask = Task { [weak self, weak composer] in
             guard let self, let composer else { return }
             await settlePick(
+                "model", in: id,
                 current: { composer.pickedModelID },
                 send: { await self.pickModel($0, in: id) },
                 isConfirmed: { self.modelState(for: id)?.currentModelID == $0 }
@@ -69,19 +71,34 @@ public extension TerminalChatStore {
     }
 
     /// Seçim durulunca gönderir, ajan bildirene kadar bekler; arada değişen
-    /// seçim yeniden gönderilir.
+    /// seçim yeniden gönderilir. Komut yazılamadıysa (oturma payında ajan
+    /// çalışmaya başladı, karar belirdi) seçim sessizce geri dönmez: nedeni yazılır.
     private func settlePick(
-        current: @MainActor () -> String?, send: @MainActor (String) async -> Void, isConfirmed: @MainActor (String) -> Bool
+        _ setting: String, in id: TerminalID,
+        current: @MainActor () -> String?, send: @MainActor (String) async -> Bool, isConfirmed: @MainActor (String) -> Bool
     ) async {
         var sent: String?
         while let target = current(), target != sent, !Task.isCancelled {
             try? await scheduler.sleep(Self.pickSettle)
             guard current() == target else { continue }
-            await send(target)
+            let noticeBefore = composers[id]?.notice
+            let isSent = await send(target)
             sent = target
+            guard isSent else {
+                notePickNotSent(setting, in: id, unless: noticeBefore)
+                continue
+            }
             for _ in 0..<Self.confirmAttempts where current() == target && !isConfirmed(target) {
                 try? await scheduler.sleep(Self.confirmPoll)
             }
         }
+    }
+
+    /// Gönderim kendi nedenini yazdıysa (ajan terminalde değil, ekran beklenmedik) o
+    /// kalır. Gönderim eski bildirimi silip neden yazmadan da dönebilir: boş kalan
+    /// bildirim de "neden yazılmadı" demektir.
+    internal func notePickNotSent(_ setting: String, in id: TerminalID, unless noticeBefore: String?) {
+        guard let composer = composers[id], composer.notice == nil || composer.notice == noticeBefore else { return }
+        composer.notice = "\(agentName(for: id)) wasn't ready, so the \(setting) wasn't changed — pick it again when it's idle."
     }
 }

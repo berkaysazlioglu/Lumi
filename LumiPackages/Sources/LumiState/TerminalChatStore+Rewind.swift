@@ -33,12 +33,77 @@ public extension TerminalChatStore {
             let texts = self?.sessions[id]?.popped.dropFirst(before) ?? []
             return texts.isEmpty ? nil : Array(texts)
         }
-        clearTerminalPrompt(id, holding: session.queue.joined(separator: "\n"))
         guard let popped else {
-            composer(for: id).notice = "Claude already picked up the queued message."
+            await recoverUnconfirmedPop(of: session.queue, in: id)
             return
         }
+        clearTerminalPrompt(id, holding: session.queue.joined(separator: "\n"))
         restore(popped, in: id)
+    }
+
+    /// Geri alınan mesajlar taslağa geldi ama transkript bunu doğrulamadı.
+    nonisolated static let unconfirmedPopNotice =
+        "Pulled back from the terminal, but Claude's transcript hasn't confirmed it — check it wasn't already delivered before sending again."
+    nonisolated static let deliveredQueueNotice = "Claude already picked up the queued message."
+
+    /// Transkript geri almayı doğrulamadı. İki ayrı durum vardır:
+    ///
+    /// - Mesajlar `pop` kaydı OLMADAN kuyruktan düştü: Claude onları teslim aldı.
+    ///   ↑ kuyruğu değil geçmişi getirmiştir — çoğu kez teslim edilen mesajın
+    ///   kendisini. Ekrana bakıp onu "geri alınmış kuyruk" saymak mesajı hem
+    ///   konuşmada hem taslakta bırakırdı. Kutu silinir, taslağa bir şey gelmez.
+    /// - Mesajlar transkripte göre hâlâ kuyrukta: transkript geride kalmıştır (yalnız
+    ///   chat ekrandayken izlenir; kullanıcı o arada sekme değiştirdi). ↑ kuyruğu
+    ///   kutuya almış olabilir; körlemesine silinirse mesajlar ne Claude'un
+    ///   kuyruğunda ne taslakta kalır. Kutu ekrandan okunur.
+    private func recoverUnconfirmedPop(of queued: [String], in id: TerminalID) async {
+        let live = sessions[id]?.queue ?? []
+        let stillQueued = queued.filter(live.contains)
+        guard !stillQueued.isEmpty else {
+            await discardRecalledPrompt(id, holding: queued)
+            return
+        }
+        await rescuePoppedPrompt(stillQueued, in: id)
+    }
+
+    /// Teslim edilmiş kuyruk: ↑'nın geçmişten getirdiği metin (çip dahil) silinir ki
+    /// sonraki gönderim onu kullanıcının taslağı sanmasın. Kutu boşsa ya da klavye
+    /// kutuda değilse hiçbir tuş yazılmaz. Gelen metnin uzunluğu bilinmez: okunabilen
+    /// kutu boşaldığı görülene dek silinir, okunamayana kuyruktakinin payı yazılır.
+    private func discardRecalledPrompt(_ id: TerminalID, holding queued: [String]) async {
+        switch promptLine(id) {
+        case .draft: _ = await emptyPromptLine(id)
+        case .unknown: clearTerminalPrompt(id, holding: queued.joined(separator: "\n"))
+        case .empty, .blocked: break
+        }
+        composer(for: id).notice = Self.deliveredQueueNotice
+    }
+
+    /// Kuyruk transkripte göre yerinde: kutudaki okunabilen metin silinmeden
+    /// taslağa alınır, okunamayan yerinde bırakılır.
+    private func rescuePoppedPrompt(_ queued: [String], in id: TerminalID) async {
+        let composer = composer(for: id)
+        switch promptLine(id) {
+        case .unknown:
+            // Ekran okunamıyor: ↑ eski bir mesajı getirmiş olabilir.
+            clearTerminalPrompt(id, holding: queued.joined(separator: "\n"))
+            composer.notice = Self.deliveredQueueNotice
+        case .empty:
+            composer.notice = Self.deliveredQueueNotice
+        case .blocked:
+            composer.notice = "Claude's screen changed — check the queued message in the terminal."
+        case .draft(_, isComplete: false):
+            composer.notice = "The queued message is in the terminal prompt now — edit or send it there."
+        case .draft(let text, isComplete: true):
+            let line = TerminalPromptLine.draft(text, isComplete: true)
+            guard await emptyPromptLine(id) else {
+                composer.notice = "The queued message is in the terminal prompt now — edit or send it there."
+                return
+            }
+            guard queued.allSatisfy(line.contains) else { return moveToDraft(text, in: id) }
+            restore(queued, in: id)
+            composer.notice = Self.unconfirmedPopNotice
+        }
     }
 
     /// Bekleyen kuyruk kartı geri sarma bitince gider (kart açıksa bekler).

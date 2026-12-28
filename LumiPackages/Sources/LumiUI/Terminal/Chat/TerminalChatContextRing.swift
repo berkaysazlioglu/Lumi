@@ -15,7 +15,7 @@ struct TerminalChatContextRing: View {
     @State private var isOpen = false
 
     var body: some View {
-        Button { isOpen = true } label: {
+        Button { isOpen.toggle() } label: {
             Group {
                 if let fraction = TerminalChatContextCard.fraction(tokens, of: window) {
                     ring(fraction).frame(width: Theme.Chat.Dock.iconSide)

@@ -173,6 +173,8 @@ struct TerminalChatRequestBlock: View {
         .padding(.vertical, Theme.Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.Chat.Dock.request, in: RoundedRectangle(cornerRadius: Theme.Chat.Dock.innerRadius))
+        // Sıradaki izin aynı görünümü yeniden kullanır: önceki isteğin açıklığı ona taşınmaz.
+        .onChange(of: text) { isExpanded = false }
     }
 
     private var request: some View {

@@ -35,6 +35,9 @@ public final class RemoteHubChat {
     private static let retryDelay: Duration = .seconds(2)
     private static let uploadChunk = 450 * 1024
     private static let sideQuestionTimeout: Duration = .seconds(300)
+    /// Hub yazımın hükmünü hemen bildirir (ekrana bakar, yazar ya da reddeder);
+    /// bu sürede gelmeyen cevap beklenmez.
+    private static let writeTimeout: Duration = .seconds(3)
 
     private let hubId: String
     private let link: Link
@@ -45,13 +48,20 @@ public final class RemoteHubChat {
 
     /// Store'ların kapanışlarla paylaştığı, kendisi store tutmayan yarı.
     @MainActor
-    private final class Link: TerminalScreenReading {
+    private final class Link: TerminalScreenReading, RemoteWriteConfirming {
         let hubId: String
         let service: any RemoteChatServicing
         let pacing = RemotePacing()
         var mirrors: [TerminalID: (mirror: any RemoteTerminalMirroring, tasks: [Task<Void, Never>])] = [:]
         var ready: Set<TerminalID> = []
         var provider: (TerminalID) -> AgentProvider? = { _ in nil }
+        /// Terminal başına yazım sırası; hükümler buradan sorulur.
+        var writes: [TerminalID: RemoteWriteLane] = [:]
+        /// Hub'ın yazım hükümleri bekleniyor mu. Biri süresinde gelmezse o akışın
+        /// kalanı beklemez: yazımlar eskisi gibi cevapsız gider, sonuç ekrandan
+        /// okunur. Tek bir yavaş cevap reddin haberini bütün oturumdan götürmesin
+        /// diye sıradaki akış yeniden sorar (`isAgentInForeground`).
+        var answersWrites = true
 
         init(hubId: String, service: any RemoteChatServicing) {
             self.hubId = hubId
@@ -74,19 +84,73 @@ public final class RemoteHubChat {
             return mirror.screen
         }
 
+        /// Yazımı sıraya koyar. Ayna hazır değilken (bağlantı koptu, ilk görüntü
+        /// gelmedi) ekran görülmüyordur; hub da reddederdi — yazım yola çıkmaz.
         func write(_ id: TerminalID, _ text: String) throws {
+            guard ready.contains(id), mirrors[id] != nil else { throw RemoteControllerError.notConnected }
             let seen = TerminalScreenGuard.read(screen(id), provider: provider(id))
-            try service.chatWrite(hubId: hubId, sessionId: id.description, text: text, expecting: seen)
+            lane(for: id).write(.init(text: text, expecting: seen))
         }
 
-        /// Ekran gelmeden yazım başlamaz; aynı istek gecikmeyi de ölçer.
+        func settleWrites(to id: TerminalID) async -> RemoteWriteVerdict {
+            await writes[id]?.settle() ?? .idle
+        }
+
+        private func lane(for id: TerminalID) -> RemoteWriteLane {
+            if let lane = writes[id] { return lane }
+            let lane = RemoteWriteLane { [weak self] write in
+                await self?.send(write, to: id) ?? .refused(RemoteWriteVerdict.notConnected)
+            }
+            writes[id] = lane
+            return lane
+        }
+
+        /// Hub `write` isteğine `command_result` ile cevap verir: tamam ya da
+        /// `screen_changed`. Cevap vermeyen hub'da eski yola (cevapsız yazım) dönülür.
+        ///
+        /// "Hiçbir şey gitmedi" yalnız istek yola ÇIKMADAN biliniyorsa söylenir. İstek
+        /// yoldayken kopan bağlantıda hub yazmış olabilir: ret sayılsaydı kullanıcı
+        /// aynı mesajı ikinci kez gönderirdi.
+        private func send(_ write: RemoteWriteLane.Write, to id: TerminalID) async -> RemoteWriteVerdict {
+            // Sırada beklerken bağlantı koptu.
+            guard ready.contains(id) else { return .refused(RemoteWriteVerdict.notConnected) }
+            guard answersWrites else {
+                do {
+                    try service.chatWrite(hubId: hubId, sessionId: id.description, text: write.text, expecting: write.expecting)
+                    return .unanswered
+                } catch {
+                    return .refused(RemoteWriteVerdict.notConnected)
+                }
+            }
+            do {
+                let request = RemoteChatRequest.write(text: write.text, expecting: write.expecting)
+                _ = try await self.request(id, request, timeout: RemoteHubChat.writeTimeout)
+                return .written
+            } catch RemoteControllerError.timedOut {
+                answersWrites = false
+                return .unanswered
+            } catch RemoteControllerError.failed(let reason) {
+                return .refused(reason)
+            } catch {
+                return .unanswered
+            }
+        }
+
+        func forgetWrites(to id: TerminalID) {
+            writes.removeValue(forKey: id)?.cancel()
+        }
+
+        /// Ekran gelmeden yazım başlamaz; aynı istek gecikmeyi de ölçer. Her akış
+        /// bununla başlar: hub süresinde cevap verebiliyorsa hükümleri yeniden beklenir.
         func isAgentInForeground(_ id: TerminalID, _ provider: AgentProvider) async -> Bool? {
             for _ in 0..<RemoteHubChat.readyTimeout where !ready.contains(id) {
                 try? await Task.sleep(for: RemoteHubChat.readyPoll)
             }
             let start = ContinuousClock.now
             guard case .flag(let isRunning)? = try? await request(id, .isAgentInForeground(provider)) else { return nil }
-            pacing.note(ContinuousClock.now - start)
+            let roundTrip = ContinuousClock.now - start
+            pacing.note(roundTrip)
+            if roundTrip < RemoteHubChat.writeTimeout { answersWrites = true }
             return isRunning
         }
     }
@@ -155,6 +219,7 @@ public final class RemoteHubChat {
         for meta in service.terminals where !alive.contains(meta.id.description) {
             service.terminals.removeAll { $0.id == meta.id }
             release(meta.id)
+            link.forgetWrites(to: meta.id)
             // Hub'daki kapanış burada hata değildir.
             terminals.apply(.exited(meta.id, code: 0))
         }
@@ -219,6 +284,15 @@ public final class RemoteHubChat {
         releaseIdle()
     }
 
+    /// Bu terminalin paneli gitti: yalnız HÂLÂ gösterilen oysa bırakılır. Aynı
+    /// hub'da A'dan B'ye geçerken eski panelin `onDisappear`'ı yeni panelin
+    /// `show(B)`'sinden SONRA koşabilir; koşulsuz bırakma B'nin aynasını ve hook
+    /// akışını düşürüyor, B'nin chat'i ekransız ve izin kartsız kalıyordu.
+    public func hide(_ id: TerminalID) {
+        guard shown == id else { return }
+        show(nil)
+    }
+
     /// Bekleyen mesajı olan terminal ekranda olmasa da izlenir: sırası gelince gider.
     private func releaseIdle() {
         for id in link.mirrors.keys where id != shown {
@@ -265,6 +339,7 @@ public final class RemoteHubChat {
         guard let entry = link.mirrors.removeValue(forKey: id) else { return }
         for task in entry.tasks { task.cancel() }
         link.ready.remove(id)
+        if link.writes[id]?.isIdle == true { link.forgetWrites(to: id) }
     }
 
     /// Aynanın fabrikası ve ham akışı `RemoteControllerStore`'dan gelir.
@@ -272,10 +347,15 @@ public final class RemoteHubChat {
     var makeMirror: () -> any RemoteTerminalMirroring = { fatalError("RemoteControllerStore bağlar") }
 
     /// Bağlantı koptu: eski ekrana bakıp yazılmasın; yeni anlık görüntü gelince açılır.
-    func linkLost() { link.ready = [] }
+    /// Yeni bağlantıda hub'ın yazım hükümleri yeniden beklenir.
+    func linkLost() {
+        link.ready = []
+        link.answersWrites = true
+    }
 
     func shutdown() {
         for id in link.mirrors.keys { release(id) }
+        for id in link.writes.keys { link.forgetWrites(to: id) }
         for composer in chat.composers.values { composer.cancelTasks() }
         let images = images
         Task { await images.clear() }

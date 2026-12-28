@@ -35,7 +35,11 @@ public extension TerminalChatStore {
               !composer.pendingDecisions.contains(where: { $0.id == decision.id }) else { return }
         composer.pendingDecisions.removeAll { decision.supersedes($0) }
         composer.pendingDecisions.append(decision)
+        // Aynı soru yeniden sorulabilir: eski deneme onun değildir.
+        if composer.hubAnswer?.decisionID == decision.id { composer.hubAnswer = nil }
         composer.isDecisionSettled = false
+        // Engellemeyen soru diyalog çizmez; beklenecek bir ekran yoktur.
+        if decision.isBlocking { composer.decisionWait.begin(at: currentDate()) }
     }
 
     private func noteClaudeHook(_ event: AgentHookEvent, in composer: TerminalChatComposer) {
@@ -52,7 +56,8 @@ public extension TerminalChatStore {
 
     /// Kartı ekranla eşitler. Görünüm, karar beklenirken düzenli çağırır:
     /// menü hook'tan sonra çizilir ve ardışık izinler sinyali değiştirmez.
-    func refreshDecision(_ id: TerminalID, now: Date = Date()) {
+    func refreshDecision(_ id: TerminalID, now moment: Date? = nil) {
+        let now = moment ?? currentDate()
         let composer = composer(for: id)
         guard provider(of: id) != .codex else {
             refreshCodexDecision(id, now: now)
@@ -75,8 +80,12 @@ public extension TerminalChatStore {
             pendingDecisionsChanged(id)
         }
         let isBusy = TerminalChatDecision.isPromptBusy(on: lines)
-        // Alt satırdaki mod yazısı yalnız prompt açıkken görünür.
+        if menu != nil || isBusy || showsDialog(id) { composer.decisionWait.noteDialog() }
+        // Alt satırdaki mod yazısı yalnız prompt açıkken görünür. Hook'u yeni
+        // gelen kararın diyaloğu henüz çizilmemiş olabilir: görülmeden kapanmış
+        // sayılmaz (`TerminalChatDecisionWait`).
         let isSettled = !isBusy && ClaudePermissionMode.onScreen(lines) != nil && promptLine(id) != .blocked
+            && composer.decisionWait.trustsPrompt(at: now)
         if composer.isTerminalPromptBusy != isBusy { composer.isTerminalPromptBusy = isBusy }
         // Üstteki sohbet satırlarında öteki isteklerin adı da yazar.
         let dialog = menu.map { [$0.title, $0.context] } ?? lines
@@ -115,6 +124,7 @@ public extension TerminalChatStore {
         if composer.isDecisionSettled { composer.isDecisionSettled = false }
         if composer.isTerminalPromptBusy { composer.isTerminalPromptBusy = false }
         if composer.isAnswering { composer.isAnswering = false }
+        composer.decisionWait.end()
     }
 
     /// İzin / plan kartının seçeneği. `text`: metin isteyen seçenekte (`Tell
@@ -140,6 +150,7 @@ public extension TerminalChatStore {
 
     /// Ajan çöktüyse rakam shell'e yazılırdı.
     internal func isAnsweringAgent(_ id: TerminalID) async -> Bool {
+        await discardHubVerdict(id)
         guard await terminals.isAgentInForeground(id, provider: provider(of: id) ?? .claude) == false else { return true }
         let composer = composer(for: id)
         composer.isAnswering = false
@@ -154,19 +165,25 @@ public extension TerminalChatStore {
             await answerCodexMenu(option, in: id)
             return
         }
+        // Hub'ın hükmü beklenirken kart ekranı izlemez: ilerlemiş ekran cevabın
+        // yazıldığını kanıtlamaz, reddedilen cevap kararı kapatırdı.
+        composer.isTypingAnswer = option.takesText || hubWrites != nil
+        defer { composer.isTypingAnswer = false }
         // `No` Claude'u durdurur ama hiçbir hook doğurmaz; sohbet "çalışıyor"da
         // kalırdı. Esc aynı reddir ve kesme çıkarımı (karar 104) turu kapatır.
         guard !option.isRejection else {
             terminals.press(.esc, in: id)
+            _ = await isAnswerStepWritten(id, isLast: true)
             return
         }
-        composer.isTypingAnswer = option.takesText
-        defer { composer.isTypingAnswer = false }
-        guard terminals.write(keys: String(option.number), to: id), option.takesText else { return }
+        let isPicked = terminals.write(keys: String(option.number), to: id)
+        guard await isAnswerStepWritten(id, isLast: !option.takesText), isPicked, option.takesText else { return }
         try? await scheduler.sleep(Self.answerStep)
-        guard terminals.paste(feedback, into: id) else { return }
+        let isPasted = terminals.paste(feedback, into: id)
+        guard await isAnswerStepWritten(id), isPasted else { return }
         try? await scheduler.sleep(Self.answerStep)
         terminals.press(.enter, in: id)
+        _ = await isAnswerStepWritten(id, isLast: true)
     }
 
     private func currentMenu(_ id: TerminalID) -> TerminalScreenMenu? {
@@ -206,13 +223,35 @@ public extension TerminalChatStore {
 
     private func write(_ groups: [KeyGroup], answering decision: TerminalChatDecision, in id: TerminalID) async {
         let composer = composer(for: id)
+        guard beginHubAnswer(to: decision, in: id) else { return }
+        // Her tuş ekranı değiştirir (kutu işaretlenir, sonraki soru gelir): görünümün
+        // tuşların arasına düşen yoklaması bunu "cevaplandı" sayıp kararı düşürürdü.
+        composer.isTypingAnswer = true
+        defer { composer.isTypingAnswer = false }
         for (index, group) in groups.enumerated() {
             if index > 0 { try? await scheduler.sleep(Self.answerStep) }
-            // Soru bu arada terminalden cevaplandıysa kalan tuşlar prompt'a düşerdi.
-            guard isAwaitingAnswer(id), composer.pendingDecisions.contains(where: { $0.id == decision.id }) else { return }
-            composer.answeredAt = Date()
+            guard isStillAsking(decision, in: id) else { return }
+            composer.answeredAt = currentDate()
             write(group, to: id)
+            guard await isAnswerStepWritten(id, of: decision, isLast: index == groups.count - 1) else { return }
         }
+    }
+
+    /// Soru hâlâ ekranda mı. Terminalden cevaplandıysa kalan tuşlar prompt'a, yerine
+    /// izin menüsü geldiyse ona düşerdi; kapanış haberi (hook) ekrandan geç gelebilir.
+    private func isStillAsking(_ decision: TerminalChatDecision, in id: TerminalID) -> Bool {
+        let pending = composer(for: id).pendingDecisions
+        let lines = screen(id)
+        guard isAwaitingAnswer(id), pending.contains(where: { $0.id == decision.id }),
+              !TerminalChatDecision.isPromptBusy(on: lines) else { return false }
+        if let menu = TerminalScreenMenu.parse(lines), case .questions(let questions) = decision.content {
+            let dialog = TerminalPromptLine.draft(menu.context + menu.title, isComplete: true)
+            if questions.contains(where: { dialog.contains($0.question) }) { return true }
+        }
+        // Soru metni okunamadı (dar kart, gönderim onayı): klavye kutuda değilse ve
+        // ekranı alabilecek başka karar yoksa ekrandaki odur.
+        guard promptLine(id) == .blocked || promptLine(id) == .unknown else { return false }
+        return !pending.contains { $0.isBlocking && $0.id != decision.id }
     }
 
     @discardableResult
@@ -239,12 +278,18 @@ public extension TerminalChatStore {
             return
         }
         beginAnswer(composer)
+        guard hubWrites == nil else {
+            Task { await composer.lane.run { await dismissOnHub(id) } }
+            return
+        }
         terminals.press(.esc, in: id)
     }
 
     internal func beginAnswer(_ composer: TerminalChatComposer) {
         composer.isAnswering = true
-        composer.answeredAt = Date()
+        composer.answeredAt = currentDate()
+        // Karttan cevaplanan karar: diyaloğu ekrandan gidince kapanmış sayılır.
+        composer.decisionWait.noteDialog()
     }
 }
 

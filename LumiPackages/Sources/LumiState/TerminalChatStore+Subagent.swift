@@ -90,6 +90,9 @@ extension TerminalChatStore {
         for thread in reader.threads.values {
             releaseConversation(thread.id)
             subagentOwners[thread.id] = nil
+            // Kaybolan görünümün geç gelen çağrısı (pin, açık satırlar) kaydı
+            // yeniden açmasın; kimlik bir daha kullanılmaz.
+            exitedTerminals.insert(thread.id)
         }
         reader.threads = [:]
     }

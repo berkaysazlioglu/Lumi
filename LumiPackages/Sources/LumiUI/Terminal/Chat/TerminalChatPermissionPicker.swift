@@ -13,7 +13,7 @@ struct TerminalChatPermissionPicker: View {
         TerminalChatIconButton(
             systemName: state.current.icon.isEmpty ? "hand.raised" : state.current.icon,
             label: "Permissions: \(state.current.title)", side: Theme.Chat.Dock.iconSide, size: .base
-        ) { isOpen = true }
+        ) { isOpen.toggle() }
             .popover(isPresented: $isOpen, arrowEdge: .top) {
                 TerminalChatPermissionList(state: state) {
                     isOpen = false

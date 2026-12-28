@@ -38,6 +38,17 @@ public final class TerminalViewRegistry: TerminalViewProviding {
     /// Chat görünümünün üstünü kapladığı terminaller (karar 214).
     private var coveredIDs: Set<TerminalID> = []
     public var onCoveredFocusRequest: ((TerminalID) -> Void)?
+    /// Sohbetin metnine basılı farenin bırakılmasını bekleyen yoklama. Sık yoklar:
+    /// klavye bırakışın hemen ardından devredilmeli ki çift tıkın ikinci basışı
+    /// devrin ortasına denk gelmesin (mesaj kutusunun odağı bir tur sonra oturur).
+    private var releaseWatch: (id: TerminalID, task: Task<Void, Never>)?
+    static let releasePoll: Duration = .milliseconds(16)
+    /// Bırakışı hiç görülmeyen basış (tuş durumu takılı kaldı) sonsuza dek
+    /// yoklanmasın: süre dolunca klavye metinde kalır.
+    var releaseTimeout: Duration = .seconds(5)
+    /// Sol tuş şu an basılı mı. Donanımdan okunur; sentetik olay onu değiştirmez,
+    /// testler ikame eder.
+    var isPrimaryMouseDown: @MainActor () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
 
     /// Karar 144: arama açıkken içerik değişip sayım yenilendi (`TerminalSearching`).
     public var onSearchResultsChanged: ((TerminalID, TerminalSearchSummary) -> Void)?
@@ -64,6 +75,7 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         entries[id]?.view.removeFromSuperview()
         entries.removeValue(forKey: id)
         coveredIDs.remove(id)
+        endReleaseWatch(for: id)
         if pendingKeyboardFocusID == id {
             pendingKeyboardFocusID = nil
         }
@@ -74,6 +86,9 @@ public final class TerminalViewRegistry: TerminalViewProviding {
     /// Terminalin NSView'ını first responder yapmayı ister. Kayıtlı değilse yok
     /// sayılır; pencerede değilse attach/pencereye giriş anına ertelenir.
     func requestKeyboardFocus(for id: TerminalID) {
+        // Yeni karar, bekleyen bırakışın yerini alır — hedef henüz pencerede
+        // değilse de (⌘T): yoksa bırakış klavyeyi eski sohbete verirdi.
+        endReleaseWatch()
         guard entries[id] != nil else { return }
         pendingKeyboardFocusID = id
         fulfillPendingKeyboardFocus()
@@ -81,6 +96,7 @@ public final class TerminalViewRegistry: TerminalViewProviding {
 
     /// Bekleyen isteği düşürür (`setFocused(nil)` — yüzey arka plana alındı).
     func cancelPendingKeyboardFocus() {
+        endReleaseWatch()
         pendingKeyboardFocusID = nil
     }
 
@@ -90,10 +106,19 @@ public final class TerminalViewRegistry: TerminalViewProviding {
               let window = view.window else { return }
         guard !coveredIDs.contains(id) else {
             pendingKeyboardFocusID = nil
-            // Önceki kart odakta kalmaz: seçim ona ait değil. Klavye zaten bu
-            // sohbetteyse (composer, karar kartı) olduğu yerde kalır.
-            if !Self.isKeyboardOver(view, in: window) { window.makeFirstResponder(nil) }
-            onCoveredFocusRequest?(id)
+            switch Self.keyboardPlace(over: view, in: window) {
+            case .engaged:
+                // Klavye bu sohbette iş görüyor (mesaj kutusu, arama alanı,
+                // seçili metin, karar kartı): olduğu yerde kalır — kart, kullanıcı
+                // tam oraya bastığı için seçilmiştir. Sohbete devretmek odağı
+                // mesaj kutusuna çeker; arama alanı yazılamaz, seçim düşerdi.
+                return
+            case .resting where isPrimaryMouseDown():
+                // Fare hâlâ basılı: bir sürükleme seçimi başlıyor olabilir.
+                handOverOnRelease(id)
+            case .resting, .elsewhere:
+                handKeyboardToChat(id, in: window)
+            }
             return
         }
         if window.firstResponder === view || window.makeFirstResponder(view) {
@@ -101,16 +126,75 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         }
     }
 
+    // MARK: - Örtülü kartta klavye
+
+    /// Klavyenin, üstü sohbetle kaplı bir karta göre yeri.
+    private enum KeyboardPlace {
+        /// Başka bir kartta, pencerede ya da örtünün altındaki terminalde.
+        case elsewhere
+        /// Sohbetin bir alanında iş görüyor.
+        case engaged
+        /// Sohbetin salt okunur metnine basılmış, seçim yok. Seçilebilir metne tek
+        /// tık AppKit'in salt okunur alan editörünü odağa alır; yazılan harfler
+        /// orada düşer.
+        case resting
+    }
+
     /// İlk yanıtlayıcı terminalin host'unun üstünde mi — örtüsü terminalin kardeş
     /// görünümüdür, hiyerarşiden bulunmaz.
-    private static func isKeyboardOver(_ terminal: NSView, in window: NSWindow) -> Bool {
+    private static func keyboardPlace(over terminal: NSView, in window: NSWindow) -> KeyboardPlace {
         guard let responder = window.firstResponder as? NSView, responder !== window.contentView,
-              let host = terminal.superview else { return false }
+              // Örtünün altındaki terminal odaktaysa tuşlar görünmeyen prompt'a
+              // gider: sohbette sayılmaz, klavye kurtarılır.
+              !responder.isDescendant(of: terminal),
+              let host = terminal.superview else { return .elsewhere }
         // Kayan metin alanının ekrandaki parçası (`visibleRect` sınırların dışına
         // taşabilir); ölçülemiyorsa bütünü.
         let part = responder.visibleRect.intersection(responder.bounds)
         let visible = responder.convert(part.isEmpty ? responder.bounds : part, to: nil)
-        return host.convert(host.bounds, to: nil).contains(NSPoint(x: visible.midX, y: visible.midY))
+        guard host.convert(host.bounds, to: nil).contains(NSPoint(x: visible.midX, y: visible.midY)) else {
+            return .elsewhere
+        }
+        if let text = responder as? NSTextView, !text.isEditable, text.selectedRange().length == 0 { return .resting }
+        return .engaged
+    }
+
+    /// Önceki kart odakta kalmaz (seçim ona ait değil); klavyeyi sohbet alır.
+    private func handKeyboardToChat(_ id: TerminalID, in window: NSWindow) {
+        window.makeFirstResponder(nil)
+        onCoveredFocusRequest?(id)
+    }
+
+    /// Fare bırakılınca bakılır: seçim oluştuysa klavye metinde kalır (⌘C,
+    /// `Add to Chat`), oluşmadıysa sohbete geçer. Yoklama bloklamaz (karar 86).
+    private func handOverOnRelease(_ id: TerminalID) {
+        endReleaseWatch()
+        let deadline = ContinuousClock.now + releaseTimeout
+        let task = Task { @MainActor [weak self] in
+            while self?.isPrimaryMouseDown() == true {
+                guard ContinuousClock.now < deadline else { return }
+                try? await Task.sleep(for: Self.releasePoll)
+                // İptal edilen görevde uyku hemen döner: döngü ana thread'i kilitlemesin.
+                guard !Task.isCancelled else { return }
+            }
+            guard !Task.isCancelled else { return }
+            self?.settleRestingKeyboard(for: id)
+        }
+        releaseWatch = (id, task)
+    }
+
+    /// `id` verilirse yalnız o terminalin yoklaması biter.
+    private func endReleaseWatch(for id: TerminalID? = nil) {
+        guard id == nil || releaseWatch?.id == id else { return }
+        releaseWatch?.task.cancel()
+        releaseWatch = nil
+    }
+
+    private func settleRestingKeyboard(for id: TerminalID) {
+        // Bekleyen bir odak isteği varsa klavyenin sahibi bellidir.
+        guard pendingKeyboardFocusID == nil, coveredIDs.contains(id), let view = entries[id]?.view, let window = view.window,
+              Self.keyboardPlace(over: view, in: window) == .resting else { return }
+        handKeyboardToChat(id, in: window)
     }
 
     public func setOnscreen(_ isOnscreen: Bool, for id: TerminalID) {
@@ -120,6 +204,7 @@ public final class TerminalViewRegistry: TerminalViewProviding {
     public func setCovered(_ isCovered: Bool, for id: TerminalID) {
         guard let entry = entries[id] else { return }
         if isCovered { coveredIDs.insert(id) } else { coveredIDs.remove(id) }
+        if !isCovered { endReleaseWatch(for: id) }
         if isCovered, let window = entry.view.window, window.firstResponder === entry.view {
             window.makeFirstResponder(nil)
         }

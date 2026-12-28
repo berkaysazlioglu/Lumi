@@ -68,6 +68,9 @@ public final class TerminalListStore: StoreLifecycle {
     /// view'a katılır (store terminali tanımadan üyelik yazılmaz — kimlik
     /// eşlemesi onu ölü sayıp düşürürdü).
     @ObservationIgnored var pendingViewJoins: [TerminalID: CustomViewID] = [:]
+    /// Arka planda açılan (telefon, hub controller'ı, Lumi araçları) ve henüz
+    /// `.spawned` ile listeye girmemiş terminaller — `TerminalListStore+Selection`.
+    @ObservationIgnored var backgroundSpawnIDs: Set<TerminalID> = []
     /// Terminal yüzeyinin şu an hangi kapsam için önde olduğu (Faz 4.9; karar
     /// 103'te repo → kapsam). Tab/route geçişinde eski kapsamı arkaya almanın
     /// tek kaynağıdır; `activeTerminalID` bundan ayrıdır (yüzey gizliyken de
@@ -238,7 +241,8 @@ public final class TerminalListStore: StoreLifecycle {
         command: String? = nil,
         task: String? = nil,
         environment: [String: String] = [:],
-        joining view: CustomViewID? = nil
+        joining view: CustomViewID? = nil,
+        inBackground: Bool = false
     ) -> TerminalMeta? {
         var spawned: TerminalMeta?
         toasts.reporting {
@@ -249,6 +253,7 @@ public final class TerminalListStore: StoreLifecycle {
         if let view, let spawned {
             pendingViewJoins[spawned.id] = view
         }
+        if inBackground, let spawned { noteBackgroundSpawn(spawned.id) }
         return spawned
     }
 
@@ -514,9 +519,8 @@ public final class TerminalListStore: StoreLifecycle {
     /// Karar 103: indeks ekranda görünen kart sırasına vurur — All Terminals'ta
     /// o görünümün kendi sırası.
     public func focusIndex(_ index: Int, in scope: TerminalScope) {
-        let visible = visibleTerminals(in: scope)
-        guard visible.indices.contains(index) else { return }
-        focus(visible[index].id)
+        guard let id = terminalID(atVisibleIndex: index, in: scope) else { return }
+        focus(id)
     }
 
     public func focusNext(in scope: TerminalScope) {
@@ -528,15 +532,8 @@ public final class TerminalListStore: StoreLifecycle {
     }
 
     private func stepFocus(in scope: TerminalScope, offset: Int) {
-        let visible = visibleTerminals(in: scope)
-        guard !visible.isEmpty else { return }
-        guard let current = activeTerminalID,
-              let index = visible.firstIndex(where: { $0.id == current }) else {
-            focus(visible.first?.id)
-            return
-        }
-        let next = (index + offset + visible.count) % visible.count
-        focus(visible[next].id)
+        guard let id = visibleNeighbor(offset: offset, in: scope) else { return }
+        focus(id)
     }
 
     // MARK: - Karar 191: terminal başına Claude hesabı
@@ -653,8 +650,9 @@ public final class TerminalListStore: StoreLifecycle {
         switch event {
         case .spawned(let meta):
             terminals.append(meta)
-            // Spawn eden path açıkça odaklar (store sözleşmesi)
-            focus(meta.id)
+            // Spawn eden path açıkça odaklar (store sözleşmesi); arka planda
+            // açılan terminal seçili olanın yerini almaz.
+            if takesSelectionAtBirth(meta.id) { focus(meta.id) }
             onSpawned?(meta)
         case .exited(let id, let code):
             let name = meta(for: id)?.name ?? "Terminal"

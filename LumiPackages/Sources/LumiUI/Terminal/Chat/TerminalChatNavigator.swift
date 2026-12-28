@@ -25,30 +25,44 @@ final class TerminalChatNavigator {
         flash = topRequest
     }
 
+    /// Liste başka bir yoldan (arka plan görevi, cevap verilen mesaj) bu satıra
+    /// kaydı: geldiği yer kısa süre vurgulanır.
+    func highlight(_ entryID: String) {
+        serial += 1
+        flash = TerminalChatRevealRequest(entryID: entryID, serial: serial)
+    }
+
     func endFlash(_ request: TerminalChatRevealRequest) {
         if flash == request { flash = nil }
     }
 }
 
-/// Gidilen mesajın balonunun çevresinde kısa süre duran halka.
+/// Gidilen satırın çevresinde kısa süre duran halka: kullanıcı mesajında balonu,
+/// öteki satırlarda (araç, ajan, cevap) satırın kendisini sarar.
 struct TerminalChatFlashRing: View {
     let entryID: String
+    var radius: CGFloat = Theme.Chat.bubbleRadius
+    /// Halka satırın bu kadar dışından geçer (metne yapışmasın).
+    var outset: CGFloat = 0
 
     @Environment(\.chatNavigator) private var navigator
 
     var body: some View {
         if let flash = navigator?.flash, flash.entryID == entryID {
-            Ring { navigator?.endFlash(flash) }.id(flash.serial)
+            Ring(radius: radius, onEnd: { navigator?.endFlash(flash) })
+                .padding(-outset)
+                .id(flash.serial)
         }
     }
 
     private struct Ring: View {
+        let radius: CGFloat
         let onEnd: () -> Void
         @State private var isFading = false
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            RoundedRectangle(cornerRadius: Theme.Chat.bubbleRadius)
+            RoundedRectangle(cornerRadius: radius)
                 .stroke(Theme.Chat.flash, lineWidth: Theme.Chat.flashWidth)
                 .opacity(isFading ? 0 : 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: Theme.Motion.flashFade), value: isFading)

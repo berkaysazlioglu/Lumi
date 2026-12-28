@@ -182,7 +182,8 @@ public protocol TerminalViewProviding: AnyObject {
     func setCovered(_ isCovered: Bool, for id: TerminalID)
 
     /// Örtülü terminale odak istendi (kart seçimi, kısayol, yüzey geçişi):
-    /// klavye onun yerine üstündeki sohbete gider.
+    /// klavye onun yerine üstündeki sohbete gider. Klavye zaten o sohbetteyse
+    /// çağrılmaz — kullanıcının bastığı alan (arama, seçilen metin) odağı korur.
     var onCoveredFocusRequest: ((TerminalID) -> Void)? { get set }
 
     /// Bağlı TÜM view'ları tek çağrıda ayırır (Faz 4.4): route değişiminde

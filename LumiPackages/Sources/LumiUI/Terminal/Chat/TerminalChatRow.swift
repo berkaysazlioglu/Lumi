@@ -17,9 +17,20 @@ struct TerminalChatRow: View {
     let columnWidth: CGFloat
 
     var body: some View {
-        switch entry.kind {
-        case .message where entry.author == .user:
+        if entry.kind == .message, entry.author == .user {
+            // Balon halkasını kendi çizer.
             TerminalChatUserRow(entry: entry, highlight: tintedHighlight, documents: documents, columnWidth: columnWidth)
+        } else {
+            // Listenin gittiği satır (arka plan görevi, cevap verilen mesaj) kısa süre vurgulanır.
+            row.overlay {
+                TerminalChatFlashRing(entryID: entry.id, radius: Theme.Chat.rowRadius, outset: Theme.Spacing.sm)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var row: some View {
+        switch entry.kind {
         case .message:
             TerminalChatAnswerRow(entry: entry, answer: role.answer, highlight: tintedHighlight, documents: documents)
         case .tools where TerminalChatQuestionRow.question(in: entry) != nil:

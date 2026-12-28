@@ -1,4 +1,5 @@
 import AppKit
+import LumiKit
 import SwiftTerm
 
 /// Terminal alt sisteminin **tek** uygulama-seviyesi `NSEvent` monitörü (refactor 4.7).
@@ -22,17 +23,29 @@ import SwiftTerm
 /// referansı okunur.
 @MainActor
 public final class TerminalEventMonitor {
-    /// Klavye (doğal düzenleme eşlemesi), sol tık (kart odağı), tekerlek + hover
-    /// (alt-buffer scroll köprüsü), modifier değişimi (⌘'ye bağlı link vurgusu).
+    /// Klavye (doğal düzenleme eşlemesi), sol + sağ basış (kart seçimi), tekerlek +
+    /// hover (alt-buffer scroll köprüsü), modifier değişimi (⌘'ye bağlı link vurgusu).
     private static let eventMask: NSEvent.EventTypeMask = [
-        .keyDown, .leftMouseDown, .scrollWheel, .mouseMoved, .flagsChanged,
+        .keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel, .mouseMoved, .flagsChanged,
     ]
 
     /// AppKit monitörü kurulduğunda tutar; yalnız `removeMonitor` bırakır.
     private var monitor: Any?
     private var onViewFocused: ((NSView) -> Void)?
-    /// leftMouseDown'ın penceresi: first responder ancak dispatch sonrası değişir.
-    private weak var pendingFocusWindow: NSWindow?
+    private var onCardPressed: ((TerminalID) -> Void)?
+
+    /// Basışın çözümü dağıtımın sonrasına kalır (first responder o zaman
+    /// değişir); o tura taşınanlar. `NSEvent` taşınmaz.
+    private struct PendingPress {
+        weak var window: NSWindow?
+        /// Basış bir chat örtüsüne düştü: o kart.
+        let card: TerminalID?
+        /// Sağ basışın altındaki terminal — sağ tık first responder'ı değiştirmez.
+        weak var terminal: DropAwareTerminalView?
+        let isPrimary: Bool
+    }
+
+    private var pendingPress: PendingPress?
     /// Son hover'ın terminali — hover başka yere geçince link imleci bırakılsın.
     private weak var hoveredView: DropAwareTerminalView?
 
@@ -59,10 +72,15 @@ public final class TerminalEventMonitor {
 
     public var isRunning: Bool { monitor != nil }
 
-    /// Idempotent: zaten kuruluysa hiçbir şey yapmaz.
-    public func start(onViewFocused: @escaping (NSView) -> Void) {
+    /// Idempotent: zaten kuruluysa hiçbir şey yapmaz. `onViewFocused` basışın
+    /// düştüğü terminal view'ını, `onCardPressed` üstü chat'le kaplı kartı bildirir.
+    public func start(
+        onViewFocused: @escaping (NSView) -> Void,
+        onCardPressed: @escaping (TerminalID) -> Void = { _ in }
+    ) {
         guard monitor == nil else { return }
         self.onViewFocused = onViewFocused
+        self.onCardPressed = onCardPressed
         monitor = NSEvent.addLocalMonitorForEvents(matching: Self.eventMask) { [weak self] event in
             // AppKit local monitörleri main'de çağırır; synthetic event enjeksiyonu
             // edge case'ine karşı sigorta — trap'lemek yerine event'i geçir.
@@ -80,7 +98,8 @@ public final class TerminalEventMonitor {
         }
         monitor = nil
         onViewFocused = nil
-        pendingFocusWindow = nil
+        onCardPressed = nil
+        pendingPress = nil
         hoveredView?.clearLinkHover()
         hoveredView = nil
     }
@@ -94,8 +113,8 @@ public final class TerminalEventMonitor {
         switch event.type {
         case .keyDown:
             return routeKeyDown(event)
-        case .leftMouseDown:
-            noteFocusClick(in: event.window)
+        case .leftMouseDown, .rightMouseDown:
+            notePress(at: event.locationInWindow, in: event.window, isPrimary: event.type == .leftMouseDown)
             return false
         case .flagsChanged:
             // Yutulmaz: SwiftTerm'in kendi modifier takibi (kitty) sürsün.
@@ -187,19 +206,42 @@ public final class TerminalEventMonitor {
         hoveredView = view
     }
 
-    /// Karta tıklama → `TerminalEvent.viewFocused` (Electron `setActiveTerminal`
-    /// paritesi). First responder tıklama dispatch'inden SONRA değiştiği için
-    /// çözümleme bir runloop turu ertelenir.
-    func noteFocusClick(in window: NSWindow?) {
-        pendingFocusWindow = window
+    /// Karta basış → `TerminalEvent.viewFocused` (Electron `setActiveTerminal`
+    /// paritesi). Üç kaynak, öncelik sırasıyla:
+    ///
+    /// 1. Basış bir chat örtüsüne düştü (`TerminalPressSensorView`): o kart.
+    ///    Örtünün altındaki terminal first responder olamaz ve örtünün yüzeyleri
+    ///    fareyi kendileri tüketir; kimlik sensörden okunur.
+    /// 2. Sağ basış bir terminalin üstünde: o terminal. Sağ tık first responder'ı
+    ///    değiştirmediği için hit-test'le bulunur.
+    /// 3. Sol basıştan sonra first responder bir terminalse: o terminal.
+    ///
+    /// Kart olay ANINDA çözülür — tıkın kendisi görünümü değiştirebilir (düğme
+    /// chat'i kapatır, liste kayar). Yayın bir runloop turu ertelenir: first
+    /// responder tıklama dispatch'inden SONRA değişir ve seçimin klavye kararı
+    /// (`TerminalViewRegistry.fulfillPendingKeyboardFocus`) onu okur.
+    ///
+    /// Uygulama arkadayken gelen ilk tık da buradan geçer: kart seçilir, tıkın
+    /// altındaki görünüme ulaşıp ulaşmayacağına AppKit karar verir.
+    func notePress(at locationInWindow: NSPoint, in window: NSWindow?, isPrimary: Bool) {
+        let card = window.flatMap { TerminalPressSensorView.terminalID(at: locationInWindow, in: $0) }
+        let terminal = card == nil && !isPrimary
+            ? window.flatMap { Self.terminalView(at: locationInWindow, in: $0) } : nil
+        pendingPress = PendingPress(window: window, card: card, terminal: terminal, isPrimary: isPrimary)
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let window = self.pendingFocusWindow
-                self.pendingFocusWindow = nil
-                guard let view = window?.firstResponder as? DropAwareTerminalView else { return }
-                self.onViewFocused?(view)
-            }
+            MainActor.assumeIsolated { self?.resolvePendingPress() }
+        }
+    }
+
+    private func resolvePendingPress() {
+        guard let press = pendingPress else { return }
+        pendingPress = nil
+        if let card = press.card {
+            onCardPressed?(card)
+        } else if let terminal = press.terminal {
+            onViewFocused?(terminal)
+        } else if press.isPrimary, let view = press.window?.firstResponder as? DropAwareTerminalView {
+            onViewFocused?(view)
         }
     }
 

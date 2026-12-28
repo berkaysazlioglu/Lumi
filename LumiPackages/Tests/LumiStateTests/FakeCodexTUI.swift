@@ -32,6 +32,8 @@ final class FakeCodexTUI {
     var unknownCommands: Set<String> = []
     /// Enter'ı yutan TUI.
     var ignoresEnter = false
+    /// Effort ekranı `s session` sunuyor mu; sunmayan sürümde Enter varsayılanı yazar.
+    var offersSessionOnly = true
 
     private let permissionRows = ["Ask for approval", "Approve for me", "Full Access", "Read Only"]
     private let modelRows = ["GPT-6.3 Astra", "GPT-6 Astra", "GPT-6 Sol"]
@@ -152,7 +154,9 @@ final class FakeCodexTUI {
             return typed.isEmpty && footer == CodexScreens.footer ? CodexScreens.idle : CodexScreens.composer(typed, footer: footer)
         case .permissions: return picker("Update Model Permissions", permissionRows, footer: "enter select · esc back")
         case .models: return picker("Select Model and Effort", modelRows, footer: "enter select · esc back")
-        case .efforts: return picker("Select Reasoning Level for \(pickedModel)", effortRows, footer: "enter default · s session · esc back")
+        case .efforts:
+            let footer = offersSessionOnly ? "enter default · s session · esc back" : "enter default · esc back"
+            return picker("Select Reasoning Level for \(pickedModel)", effortRows, footer: footer)
         case .fullAccessWarning: return CodexScreens.fullAccessWarning
         case .question(let index): return CodexScreens.question(index + 1, title: questionTitles[index], typing: isTypingNote)
         case .submitUnanswered: return CodexScreens.submitUnanswered

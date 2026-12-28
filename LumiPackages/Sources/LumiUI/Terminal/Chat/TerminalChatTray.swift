@@ -24,7 +24,10 @@ struct TerminalChatTray: View {
     var body: some View {
         VStack(spacing: 0) {
             if let tasks = session.taskList, !tasks.items.isEmpty {
-                TerminalChatTasksDock(list: tasks)
+                TerminalChatTasksDock(
+                    list: tasks,
+                    isOpen: Binding(get: { composer.isTaskListOpen }, set: { composer.isTaskListOpen = $0 })
+                )
                 if showsQueue || showsAgentQueue { separator }
             }
             if showsAgentQueue {
@@ -73,8 +76,9 @@ struct TerminalChatTray: View {
 /// Ajanın görev listesi: `Tasks 2/5`, tıklayınca açılır.
 struct TerminalChatTasksDock: View {
     let list: TerminalChatTaskList
+    /// Composer'da durur. Kalıcıdır: Esc kapatmaz (ilk Esc turu durdurabilsin).
+    @Binding var isOpen: Bool
 
-    @State private var isOpen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -82,6 +86,7 @@ struct TerminalChatTasksDock: View {
             header
             if isOpen { items }
         }
+        .onDisappear { isOpen = false }
     }
 
     private var header: some View {

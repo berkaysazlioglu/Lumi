@@ -147,9 +147,15 @@ struct RemoteSessionPane: View {
     }
 
     /// Chat'in ekranı okuması için terminalin akışı açık tutulur; görünüm gidince bırakılır.
+    /// Panel yalnız KENDİ terminalini bırakır: terminal değişirken yeni panelin
+    /// göstermesi eskisinin gidişinden önce koşabilir.
     private func showChat(_ isShown: Bool) {
         guard let full = controller.fullChat(ref) else { return }
-        full.hub.show(isShown ? full.id : nil)
+        if isShown {
+            full.hub.show(full.id)
+        } else {
+            full.hub.hide(full.id)
+        }
     }
 
     private var session: RemoteSessionInfo? {

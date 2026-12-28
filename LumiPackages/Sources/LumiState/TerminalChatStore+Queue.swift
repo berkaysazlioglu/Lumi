@@ -205,6 +205,8 @@ public extension TerminalChatStore {
         switch event {
         case .statusChanged(let id, let status):
             statusChanged(status, of: id)
+        case .awaitingDecisionChanged(let id, true):
+            decisionRequested(id)
         case .awaitingDecisionChanged(let id, false):
             decisionClosed(id)
         case .providerChanged(let id, .some), .claudeSessionIDChanged(let id, _):
@@ -218,8 +220,7 @@ public extension TerminalChatStore {
         case .claudeAccountChanged(let id, _):
             pauseQueue(id, .stopped)
         case .exited(let id, _):
-            composers[id]?.cancelTasks()
-            composers[id] = nil
+            terminalExited(id)
         default:
             break
         }

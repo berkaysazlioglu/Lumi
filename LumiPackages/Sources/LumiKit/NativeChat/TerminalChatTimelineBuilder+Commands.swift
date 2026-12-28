@@ -141,10 +141,12 @@ extension TerminalChatTimelineBuilder {
     }
 
     /// Kuyruktaki KULLANICI mesajları; terminalden önce kuyruğa girmiş
-    /// olanları teslim edecek süreç artık yoktur.
+    /// olanları teslim edecek süreç artık yoktur. İçeriksiz kayıt (`/compact`
+    /// gibi bir komut ya da metni kuyruk kaydına yazılmayan görselli mesaj)
+    /// bildirimler gibi sıradaki yerini tutar ama gösterilecek metni yoktur.
     func queuedPrompts(liveSince: Date?) -> [String] {
         queue.filter { item in
-            if item.text.hasPrefix("<") { return false }
+            if item.text.isEmpty || item.text.hasPrefix("<") { return false }
             guard let liveSince, let queued = item.timestamp else { return true }
             return queued >= liveSince
         }.map(\.text)

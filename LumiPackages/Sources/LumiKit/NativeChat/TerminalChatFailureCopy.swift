@@ -18,6 +18,14 @@ public enum TerminalChatFailureCopy {
 
     /// Cümlede alıntılanan ham metnin üst sınırı; aşan yalnız `Details`'tadır.
     private static let quotedDetailLimit = 200
+    /// Güvenlik reddi cümlesinin ajan adından sonrası.
+    private static let safetyStopTail = " stopped this response after a safety check. Review your request and send again."
+
+    /// Kutu bir güvenlik reddi mi. Kutu nedenini taşımaz (kayıt biçimi
+    /// değişmesin diye); burada kurulan cümlesinden tanınır.
+    static func isSafetyStop(_ alert: TerminalChatAlert) -> Bool {
+        alert.text.hasSuffix(safetyStopTail)
+    }
 
     public static func alert(_ reason: Reason, agent: String, detail: String) -> TerminalChatAlert {
         let detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,7 +43,7 @@ public enum TerminalChatFailureCopy {
         case .overloaded:
             return "\(agent) couldn't respond because the service is busy. Pick another model, or wait a little and send again."
         case .safetyStop:
-            return "\(agent) stopped this response after a safety check. Review your request and send again."
+            return agent + safetyStopTail
         case .modelUnavailable(let model):
             return "\(agent) couldn't use \(model ?? "the selected model"). Pick another model and send again."
         case .notSignedIn:

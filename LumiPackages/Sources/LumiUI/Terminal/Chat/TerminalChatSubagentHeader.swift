@@ -44,7 +44,7 @@ struct TerminalChatSubagentHeader: View {
     // MARK: - Geçiş menüsü
 
     private var switcher: some View {
-        Button { isMenuOpen = true } label: {
+        Button { isMenuOpen.toggle() } label: {
             HStack(spacing: Theme.Spacing.xs) {
                 Text(run.map(TerminalChatSubagents.name) ?? "Subagent")
                     .font(Theme.Typography.ui(.base, weight: .medium))

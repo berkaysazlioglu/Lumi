@@ -19,32 +19,66 @@ enum CodexRolloutReader {
     /// son satır sonraki okumaya kalır.
     static func read(
         _ file: URL, sessionID: String, from position: Position, upTo end: UInt64? = nil,
-        decoder: inout CodexRolloutDecoder
+        decoder: inout CodexRolloutDecoder, log: TranscriptReadLog = .shared
     ) -> (records: [TerminalTranscriptRecord], position: Position) {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return ([], position) }
+        guard let handle = open(file, at: position.offset, log: log) else { return ([], position) }
         defer { try? handle.close() }
-        guard (try? handle.seek(toOffset: position.offset)) != nil else { return ([], position) }
         var assembler = CodexLineAssembler(file: file, sessionID: sessionID, position: position)
         var records: [TerminalTranscriptRecord] = []
         var remaining = end.map { $0 > position.offset ? $0 - position.offset : 0 } ?? .max
+        let unreadable = decoder.unreadableLines
         while remaining > 0 {
             let count = Int(min(UInt64(chunkSize), remaining))
             // JSON nesneleri parça başına bırakılır.
             let read = autoreleasepool { () -> Int in
-                guard let chunk = try? handle.read(upToCount: count) else { return 0 }
+                guard let chunk = nextChunk(of: handle, count: count, file: file, log: log) else { return 0 }
                 assembler.consume(chunk, decoder: &decoder, into: &records)
                 return chunk.count
             }
             guard read > 0 else { break }
             remaining -= UInt64(read)
         }
+        if decoder.unreadableLines > unreadable {
+            log.report(
+                TranscriptReadLog.lineKey(file),
+                "skipped \(decoder.unreadableLines - unreadable) rollout line(s) that are not JSON in \(file.lastPathComponent) after byte \(position.offset)"
+            )
+        }
         return (records, assembler.position)
+    }
+
+    /// Okuma arızası "dosya büyümedi" gibi görünür ve sohbet nedensiz donar:
+    /// dosya başına bir kez günlüğe yazılır, okuma düzelince kayıt bırakılır.
+    private static func open(_ file: URL, at offset: UInt64, log: TranscriptReadLog) -> FileHandle? {
+        do {
+            let handle = try FileHandle(forReadingFrom: file)
+            try handle.seek(toOffset: offset)
+            log.clear(TranscriptReadLog.fileKey(file))
+            return handle
+        } catch {
+            report(error, reading: file, log: log)
+            return nil
+        }
+    }
+
+    /// Dosya sonunda `nil` ya da boş döner; hata da öyle sayılır (davranış aynı).
+    private static func nextChunk(of handle: FileHandle, count: Int, file: URL, log: TranscriptReadLog) -> Data? {
+        do {
+            return try handle.read(upToCount: count)
+        } catch {
+            report(error, reading: file, log: log)
+            return nil
+        }
+    }
+
+    private static func report(_ error: Error, reading file: URL, log: TranscriptReadLog) {
+        log.report(TranscriptReadLog.fileKey(file), "cannot read rollout \(file.lastPathComponent): \(error.localizedDescription)")
     }
 
     /// Dosyanın ilk kaydı (`session_meta.payload`); satır tamamlanmadıysa `nil`,
     /// başka bir kayıtsa (eski biçim) boş.
-    static func header(of file: URL) -> [String: Any]? {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+    static func header(of file: URL, log: TranscriptReadLog = .shared) -> [String: Any]? {
+        guard let handle = open(file, at: 0, log: log) else { return nil }
         defer { try? handle.close() }
         var line = Data()
         while line.count < bodyLimit, let chunk = try? handle.read(upToCount: chunkSize), !chunk.isEmpty {

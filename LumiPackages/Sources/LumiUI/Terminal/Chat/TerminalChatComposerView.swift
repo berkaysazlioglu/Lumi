@@ -92,7 +92,7 @@ struct TerminalChatComposerView: View {
                 focusRequest: composer.focusRequest,
                 focusesWhenShown: isActiveCard,
                 onSubmit: { send(alternate: false) },
-                onEscape: escape,
+                onEscape: { store.escape(meta.id) },
                 onReturn: handleReturn,
                 onShiftArrow: { store.stepEffort(by: $0, in: meta.id) },
                 onImages: addImages,
@@ -215,7 +215,9 @@ struct TerminalChatComposerView: View {
     }
 
     /// Açık menü tuşu tüketir; menü yokken ↑ / ↓ önceki mesajlarda gezer.
+    /// Esc buraya uğramaz: sırası store'dadır (önce açık panel, sonra menü).
     private func handleKey(_ key: ComposerMenuKey) -> Bool {
+        guard key != .escape else { return false }
         if composer.mentionMenu != nil { return handleMentionKey(key) }
         if handleMenuKey(key) { return true }
         switch key {
@@ -232,12 +234,12 @@ struct TerminalChatComposerView: View {
         case .tab, .enter:
             guard let path = composer.mentionMenu?.selected else { return false }
             store.acceptMention(path, in: meta.id)
-        case .escape: store.dismissMentions(meta.id)
+        case .escape: return false
         }
         return true
     }
 
-    /// `/` menüsü: ↑↓ gezer, ↩ çalıştırır, ⇥ tamamlar, Esc kapatır.
+    /// `/` menüsü: ↑↓ gezer, ↩ çalıştırır, ⇥ tamamlar; Esc `store.escape` ile kapatır.
     private func handleMenuKey(_ key: ComposerMenuKey) -> Bool {
         guard let menu = store.slashMenu(for: meta.id) else { return false }
         switch key {
@@ -251,20 +253,8 @@ struct TerminalChatComposerView: View {
             guard let command = menu.selected else { return false }
             accept(command)
         case .escape:
-            store.dismissSlashMenu(meta.id)
+            return false
         }
-        return true
-    }
-
-    /// Esc sırayla: cevap şeridini kapatır, koşan turu keser. Boştayken tuş
-    /// sisteme kalır; karar beklenirken Esc "reddet" demek olurdu — gitmez.
-    private func escape() -> Bool {
-        if composer.reply != nil {
-            store.cancelReply(meta.id)
-            return true
-        }
-        guard isWorking else { return store.composerAvailability(meta.id) == .awaitingDecision }
-        store.stop(meta.id)
         return true
     }
 

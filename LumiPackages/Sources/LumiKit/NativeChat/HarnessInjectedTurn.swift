@@ -65,13 +65,63 @@ public enum HarnessInjectedTurn {
 
     /// Kullanıcı turu metni için chat'te gösterilecek hâl: `nil` = gizle,
     /// aksi hâlde gösterilecek metin (skill zarfı `/name args`'a çevrilir,
-    /// sıradan metin aynen döner).
+    /// yapıştırma zarfı sökülür, sıradan metin aynen döner).
     public static func displayText(forUserText text: String) -> String? {
         if let envelope = commandEnvelope(text) {
             let short = envelope.name.hasPrefix("/") ? String(envelope.name.dropFirst()) : envelope.name
             return builtInCommands.contains(short.lowercased()) ? nil : envelope.typedText
         }
-        return isInjected(text) ? nil : text
+        // Sınıflandırma özgün metne bakar: yapıştırılan içerik harness etiketiyle
+        // başlasa da kullanıcının mesajıdır.
+        guard !isInjected(text) else { return nil }
+        let shown = unwrappingPastedContent(text)
+        return shown.isEmpty ? nil : shown
+    }
+
+    // MARK: - Yapıştırılan metin
+
+    private static let pastedTagStart = "<pasted_content id=\""
+    private static let pastedOpening = try? NSRegularExpression(
+        pattern: #"^<pasted_content id="([0-9A-Za-z]{1,32})">$"#, options: .anchorsMatchLines
+    )
+
+    /// Claude Code uzun yapıştırmayı transkripte zarfla yazar — etiketler kendi
+    /// satırında, kapanış kimliği yineler:
+    /// `<pasted_content id="3f2a">` … `</pasted_content id="3f2a">`.
+    /// Zarf sökülür, içerik yerinde kalır. Yalnız bu biçim: metnin içinde anılan
+    /// ya da kapanmamış etiket olduğu gibi durur.
+    public static func unwrappingPastedContent(_ text: String) -> String {
+        guard text.contains(pastedTagStart), let pastedOpening else { return text }
+        var output = ""
+        var cursor = text.startIndex
+        var isUnwrapped = false
+        while let match = pastedOpening.firstMatch(in: text, range: NSRange(cursor..., in: text)),
+              let opening = Range(match.range, in: text), let id = Range(match.range(at: 1), in: text) {
+            guard let closing = pastedClosing(id: text[id], in: text, after: opening.upperBound) else {
+                output += text[cursor..<opening.upperBound]
+                cursor = opening.upperBound
+                continue
+            }
+            output += text[cursor..<opening.lowerBound]
+            // İçerik açılışın satır sonuyla başlar; boş yapıştırmada o da yoktur.
+            output += text[opening.upperBound..<closing.lowerBound].dropFirst()
+            cursor = closing.upperBound
+            isUnwrapped = true
+        }
+        guard isUnwrapped else { return text }
+        return (output + text[cursor...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Açılışla aynı kimliği taşıyan, kendi satırındaki kapanış. MB'larca
+    /// yapıştırmada desen eşleştirici taşmasın diye düz metin aranır.
+    private static func pastedClosing(id: Substring, in text: String, after start: String.Index) -> Range<String.Index>? {
+        let tag = "\n</pasted_content id=\"\(id)\">"
+        var search = start
+        while let found = text.range(of: tag, range: search..<text.endIndex) {
+            if found.upperBound == text.endIndex || text[found.upperBound].isNewline { return found }
+            search = found.upperBound
+        }
+        return nil
     }
 
     /// Yalnız gözlemlenmiş harness biçimleri için `true`.

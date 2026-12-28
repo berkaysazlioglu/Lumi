@@ -13,6 +13,9 @@ extension TerminalChatStore {
     private nonisolated static let submissionAttempts = 30
     /// Yeniden çizim sırasında kutu bir an görünmeyebilir (~1 sn).
     private nonisolated static let settleAttempts = 10
+    /// Uzakta ayna hazır değilken (bağlantı koptu) yapıştırmanın görünmesi bu kadar
+    /// yoklamadan sonra beklenmez; kısa bir yeniden abonelik mesajı düşürmesin.
+    private nonisolated static let unseenAttempts = 5
     /// Yeni başlatılan ajanın kutusunu çizmesi için (~8 sn).
     private nonisolated static let startupAttempts = 80
     private nonisolated static let clearRounds = 12
@@ -44,11 +47,44 @@ extension TerminalChatStore {
         return read(liveScreen(id))
     }
 
+    // MARK: - Ajan başka bir Mac'teyse (karar 215)
+
+    /// Yazımı hub yapıyorsa hükmünü bildiren uç; yerel terminalde `nil`. Uzakta
+    /// okunamayan ekran "kural uygulanmaz" değil "kutu görülmüyor" demektir:
+    /// görülmeden yazılmaz, görülmeden "gitti" de denmez.
+    var hubWrites: (any RemoteWriteConfirming)? { screens as? any RemoteWriteConfirming }
+
+    /// Hub'ın son yazımlar hakkındaki hükmü; reddettiyse nedeni `notice`'a yazılır.
+    /// `nil` = yerel terminal.
+    func settleHubWrites(_ id: TerminalID, toRetry action: String = "send") async -> RemoteWriteVerdict? {
+        guard let verdict = await hubWrites?.settleWrites(to: id) else { return nil }
+        if let notice = verdict.refusalNotice(agent: agentName(for: id), toRetry: action) { composer(for: id).notice = notice }
+        return verdict
+    }
+
+    /// Önceki akışın sorulmamış hükmü (seçici, izin modu) başlayan akışa yazılmasın.
+    func discardHubVerdict(_ id: TerminalID) async {
+        _ = await hubWrites?.settleWrites(to: id)
+    }
+
+    /// Ayna okunamıyorken Enter'ın yazıldığını yalnız hub'ın hükmü söyleyebilir.
+    private func didHubSubmit(_ verdict: RemoteWriteVerdict, in id: TerminalID) -> Bool {
+        guard verdict != .written else { return true }
+        composer(for: id).notice = RemoteWriteVerdict.unconfirmedNotice
+        return false
+    }
+
+    // MARK: - Mesaj kutusu
+
     /// Yazmaya hazır, boş bir kutu. `false` = yazılamaz; nedeni `notice`'ta.
     func preparePromptLine(_ id: TerminalID) async -> Bool {
         let composer = composer(for: id)
+        await discardHubVerdict(id)
         let line = await settledPromptLine(id)
         switch line {
+        case .unknown where hubWrites != nil:
+            composer.notice = RemoteWriteVerdict.unseenNotice(agent: agentName(for: id))
+            return false
         case .unknown, .empty:
             composer.unsentPaste = nil
             composer.pickedUpDraft = nil
@@ -106,7 +142,7 @@ extension TerminalChatStore {
 
     /// Kullanıcının (ya da ajanın kuyruktan geri koyduğu) metni taslağa gelir;
     /// aynı mesajın bekleyen balonu düşer.
-    private func moveToDraft(_ text: String, in id: TerminalID) {
+    func moveToDraft(_ text: String, in id: TerminalID) {
         let composer = composer(for: id)
         let line = TerminalPromptLine.draft(text, isComplete: true)
         sessions[id]?.pending.removeAll { line.contains($0.text) }
@@ -121,6 +157,7 @@ extension TerminalChatStore {
             + String(repeating: Self.killAfter, count: Self.clearPresses)
         for _ in 0..<Self.clearRounds {
             switch promptLine(id) {
+            case .unknown where hubWrites != nil: return false
             case .unknown, .empty: return true
             case .blocked: return false
             case .draft: break
@@ -132,12 +169,23 @@ extension TerminalChatStore {
     }
 
     /// Yazılan metin kutuya düştü mü: iki ardışık okumada aynı, dolu kutu.
-    /// Okunamayan ekranda beklenmez.
+    /// Yerelde okunamayan ekranda beklenmez; uzakta hub yapıştırmayı reddettiyse
+    /// hemen, ayna okunamıyorsa birkaç yoklamada "düşmedi" denir.
     func hasLanded(_ id: TerminalID) async -> Bool {
+        if case .refused? = await settleHubWrites(id) { return false }
+        let isRemote = hubWrites != nil
         var previous: String?
+        var unseen = 0
         for _ in 0..<Self.landingAttempts {
             guard composerAvailability(id).acceptsInput else { return false }
             switch promptLine(id) {
+            case .unknown where isRemote:
+                previous = nil
+                unseen += 1
+                guard unseen < Self.unseenAttempts else {
+                    composer(for: id).notice = RemoteWriteVerdict.unseenNotice(agent: agentName(for: id))
+                    return false
+                }
             case .unknown: return true
             case .draft(let text, _) where text == previous: return true
             case .draft(let text, _): previous = text
@@ -152,9 +200,14 @@ extension TerminalChatStore {
     /// kullanıcının taslağı sanmasın; boşalmadıysa mesaj gönderilmemiştir.
     /// Codex tanımadığı komutu da kutuda bırakır: o hemen silinir.
     func hasLeftPrompt(_ text: String, in id: TerminalID) async -> Bool {
+        // Hub Enter'ı reddettiyse mesaj gitmemiştir; kutudaki metin sonraki gönderimde silinir.
+        let verdict = await settleHubWrites(id)
+        if case .refused? = verdict { return false }
         let command = provider(of: id) == .codex ? TerminalChatSlashCommands.parse(text).map { "/" + $0.name } : nil
         for _ in 0..<Self.submissionAttempts {
-            guard case .draft = promptLine(id) else { return true }
+            let line = promptLine(id)
+            if line == .unknown, let verdict { return didHubSubmit(verdict, in: id) }
+            guard case .draft = line else { return true }
             if let command, CodexScreen.rejectedCommand(in: liveScreen(id), command) {
                 composer(for: id).notice = "Codex doesn't know \(command)."
                 _ = await emptyPromptLine(id)

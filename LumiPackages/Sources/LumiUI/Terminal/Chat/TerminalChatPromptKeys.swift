@@ -21,7 +21,13 @@ struct TerminalChatPromptKeys: NSViewRepresentable {
     let isActive: Bool
     /// Her artışta (metin alanından Esc ile dönüş) odak yeniden alınır.
     let focusRequest: Int
+    /// Klavye sohbete devredildi (mesaj metnine tık): mesaj kutusunun yerinde kart
+    /// durduğundan boştaki klavyeyi o alır. Her devirde artar.
+    let handover: Int
     let onKey: (Key, _ isRepeat: Bool) -> Void
+    /// Karta düşüp atılan yazı tuşu (harf, noktalama, silme): kart yazı alanı
+    /// değildir ama okur hâlâ yazıyordur.
+    let onStray: () -> Void
     /// Karta tık.
     let onEngage: () -> Void
 
@@ -29,25 +35,29 @@ struct TerminalChatPromptKeys: NSViewRepresentable {
 
     func updateNSView(_ view: KeyView, context: Context) {
         view.onKey = onKey
+        view.onStray = onStray
         view.onEngage = onEngage
-        view.update(isActive: isActive, focusRequest: focusRequest)
+        view.update(isActive: isActive, focusRequest: focusRequest, handover: handover)
     }
 
     final class KeyView: NSView {
         var onKey: ((Key, Bool) -> Void)?
+        var onStray: (() -> Void)?
         var onEngage: (() -> Void)?
         private var isActive = false
         private var focusRequest = 0
+        private var handover = 0
 
         override var acceptsFirstResponder: Bool { true }
 
-        func update(isActive: Bool, focusRequest: Int) {
+        func update(isActive: Bool, focusRequest: Int, handover: Int) {
             if focusRequest != self.focusRequest {
                 self.focusRequest = focusRequest
                 DispatchQueue.main.async { [weak self] in self.map { _ = $0.window?.makeFirstResponder($0) } }
             }
-            guard isActive != self.isActive else { return }
+            guard isActive != self.isActive || handover != self.handover else { return }
             self.isActive = isActive
+            self.handover = handover
             if isActive { takeFreeFocus() }
         }
 
@@ -57,12 +67,14 @@ struct TerminalChatPromptKeys: NSViewRepresentable {
         }
 
         /// Kart seçimi odağı bir tur sonra dağıtır (`reclaimKeyboard`); iki tur
-        /// beklenir ve odak yalnız sahipsizse alınır.
+        /// beklenir ve odak yalnız sahipsizse alınır. Üstünü bir modal kapladıysa
+        /// alınmaz: rakam görünmeyen bir izni verirdi.
         private func takeFreeFocus() {
             Task { [weak self] in
                 await Task.yield()
                 await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
-                guard let self, isActive, let window, window.firstResponder === window else { return }
+                guard let self, isActive, let window, window.firstResponder === window,
+                      !ModalKeyboardSink.defersKeyboard(of: self) else { return }
                 window.makeFirstResponder(self)
             }
         }
@@ -73,9 +85,14 @@ struct TerminalChatPromptKeys: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-            // Diğer harfler sessizce düşer: kart yazı alanı değildir, sistem sesi de çalmasın.
-            guard modifiers.isEmpty, let key = Self.key(for: event) else { return }
+            // Kısayol (⌘ / ⌃ / ⌥) yazı değildir: karta da gitmez.
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return }
+            // Diğer harfler sessizce düşer: kart yazı alanı değildir, sistem sesi de
+            // çalmasın. Ama yazıdırlar — rakamların uykusunu yenilerler.
+            guard let key = Self.key(for: event) else {
+                onStray?()
+                return
+            }
             onKey?(key, event.isARepeat)
         }
 

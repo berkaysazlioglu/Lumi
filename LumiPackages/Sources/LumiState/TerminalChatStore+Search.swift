@@ -56,12 +56,16 @@ extension TerminalChatStore {
         let count = search.matchIndices.count
         let current = search.current ?? (offset > 0 ? count - 1 : 0)
         sessions[id]?.search.current = (current + offset + count) % count
-        revealCurrentMatch(id, opensTurn: true)
+        revealCurrentMatch(id)
     }
 
-    /// Eşleşmeleri yeniden hesaplar. `keepingCurrent`: yeni mesaj geldiğinde
-    /// seçili balon aynı kalır; yeni sorguda en yeni eşleşme seçilir (kullanıcı
-    /// sohbetin sonundadır).
+    /// Eşleşmeleri yeniden hesaplar. `keepingCurrent`: satırlar okur bir şey
+    /// istemeden değişti (yeni mesaj, katlanan tur) — seçili balon aynı kalır
+    /// ve pencere TAŞINMAZ. Eskiden her yeni satır pencereyi seçili eşleşmeye
+    /// geri atıyordu: arama açıkken `Jump to latest` ile dibe inen okur, ajan
+    /// yazdıkça eski eşleşmenin sayfasına dönüyordu. Pencereyi yalnız okurun
+    /// adımı (`stepMatch`) ve yeni sorgu taşır; yeni sorguda en yeni eşleşme
+    /// seçilir (kullanıcı sohbetin sonundadır).
     func refreshMatches(for id: TerminalID, keepingCurrent: Bool) {
         guard let session = sessions[id], session.search.isOpen else { return }
         let previousEntry = session.search.current.flatMap { current in
@@ -69,23 +73,29 @@ extension TerminalChatStore {
         }
         let matches = session.search.query.matchIndices(in: session.rawEntries)
         sessions[id]?.search.matchIndices = matches
-        if keepingCurrent, let previousEntry, let kept = matches.firstIndex(of: previousEntry) {
-            sessions[id]?.search.current = kept
-            // Eşleşme değişmedi: okurun katladığı tur geri açılmaz.
-            revealCurrentMatch(id, opensTurn: false)
-        } else {
-            sessions[id]?.search.current = matches.isEmpty ? nil : matches.count - 1
-            revealCurrentMatch(id, opensTurn: true)
+        guard !keepingCurrent else {
+            // Seçili satır yerindeyse seçim kalır. Kaybolduysa (geri sarma) ya da
+            // hiç yoktuysa yalnız pencere taşınmadan gösterilebilen seçilir; yoksa
+            // seçim boş kalır — sayaç ekranda olmayan bir vurguyu göstermesin.
+            // Okurun ilk adımı (↩ / ⌘G) eşleşmeye götürür.
+            sessions[id]?.search.current = previousEntry.flatMap(matches.firstIndex(of:)) ?? newestDrawnMatch(matches, in: id)
+            return
         }
+        sessions[id]?.search.current = matches.isEmpty ? nil : matches.count - 1
+        revealCurrentMatch(id)
     }
 
-    /// Seçili eşleşme pencerenin dışındaysa pencere ona taşınır (karar 207).
-    private func revealCurrentMatch(_ id: TerminalID, opensTurn: Bool) {
-        guard let session = sessions[id], let entryID = session.currentMatchID else { return }
-        if opensTurn {
-            reveal(entryID: entryID, in: id)
-        } else if let index = session.entries.firstIndex(where: { $0.id == entryID }) {
-            revealEntry(at: index, in: id)
-        }
+    /// Çizilen aralıktaki en yeni eşleşme (`matches` içindeki sırası).
+    private func newestDrawnMatch(_ matches: [Int], in id: TerminalID) -> Int? {
+        guard !matches.isEmpty, let session = sessions[id] else { return nil }
+        let drawn = Set(session.visibleEntries.map(\.id))
+        return matches.lastIndex { session.rawEntries.indices.contains($0) && drawn.contains(session.rawEntries[$0].id) }
+    }
+
+    /// Seçili eşleşme pencerenin dışındaysa pencere ona taşınır (karar 207);
+    /// katlı bir turun içindeyse tur açılır (karar 214).
+    private func revealCurrentMatch(_ id: TerminalID) {
+        guard let entryID = sessions[id]?.currentMatchID else { return }
+        reveal(entryID: entryID, in: id)
     }
 }

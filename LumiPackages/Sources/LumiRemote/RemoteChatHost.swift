@@ -51,11 +51,17 @@ public final class RemoteChatHost {
     /// taşır ve tele girmez. Unutulan yer sohbeti baştan okutur, kayıp olmaz.
     private var cursors: [UInt64: (reference: TerminalChatTranscriptReference, cursor: TerminalChatTranscriptCursor)] = [:]
     private var cursorOrder: [UInt64] = []
+    /// Controller'ın açtırdığı dal terminali hub'ın başındaki kullanıcının seçimini almaz.
+    private let onBackgroundSpawn: @MainActor (TerminalID) -> Void
 
-    init(terminal: any TerminalServicing, services: Services, uploads: RemoteChatUploads = RemoteChatUploads()) {
+    init(
+        terminal: any TerminalServicing, services: Services, uploads: RemoteChatUploads = RemoteChatUploads(),
+        onBackgroundSpawn: @escaping @MainActor (TerminalID) -> Void = { _ in }
+    ) {
         self.terminal = terminal
         self.services = services
         self.uploads = uploads
+        self.onBackgroundSpawn = onBackgroundSpawn
     }
 
     // MARK: - İstekler
@@ -170,6 +176,7 @@ public final class RemoteChatHost {
               ) else { throw RemoteControllerError.failed(RemoteChatError.failed) }
         let forked = try terminal.spawn(
             repoPath: meta.repoPath, task: nil, command: command, environment: TerminalChatForkCommand.environment(for: meta))
+        onBackgroundSpawn(forked.id)
         return .text(forked.id.description)
     }
 

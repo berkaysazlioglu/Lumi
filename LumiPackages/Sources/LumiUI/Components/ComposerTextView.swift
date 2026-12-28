@@ -197,6 +197,12 @@ final class ComposerNSTextView: NSTextView {
 
     private static let returnKeyCodes: Set<UInt16> = [36, 76]
 
+    /// Tab, açık bir modalın altındaki kutuya geçmesin: yazılan görünmeyen
+    /// taslağa gider, ↩ onu ajana yollardı.
+    override var canBecomeKeyView: Bool {
+        super.canBecomeKeyView && !ModalKeyboardSink.isOpen(over: self)
+    }
+
     /// `nil` = ↩ değil ya da IME kompozisyonu sürüyor (↩ adayı onaylar).
     private func returnKey(_ event: NSEvent) -> TerminalChatReturnKey? {
         guard onReturn != nil, Self.returnKeyCodes.contains(event.keyCode), !hasMarkedText() else { return nil }
@@ -366,9 +372,18 @@ final class ComposerScrollView: LumiScrollView {
     }
 
     /// Bir tur sonra odaklan — aynı turda kart seçimi terminale odak isteyebilir.
+    /// O arada durum değişmiş olabilir; oturmadan önce yeniden bakılır:
+    /// - Üstünü bir modal kapladıysa (dosya görüntüleyici, Settings) klavye modalda
+    ///   kalır, kapanınca buraya gelir: ↩ görünmeyen taslağı ajana yollamasın.
+    /// - Kullanıcı istekten SONRA bir metne bastıysa (çift tıkın ikinci basışı)
+    ///   istek bayattır, seçim düşmesin. İstekten önce duran seçim onu durdurmaz
+    ///   (`Add to Chat`).
     func focusSoon() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.window else { return }
+        let holder = window?.firstResponder
+        DispatchQueue.main.async { [weak self, weak holder] in
+            guard let self, let window = self.window,
+                  !ModalKeyboardSink.defersKeyboard(of: self.textView) else { return }
+            if let text = window.firstResponder as? NSTextView, !text.isEditable, text !== holder { return }
             window.makeFirstResponder(self.textView)
         }
     }

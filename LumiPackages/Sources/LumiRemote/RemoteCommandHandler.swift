@@ -48,14 +48,19 @@ final class RemoteCommandHandler {
     private let config: any ConfigServicing
 
     private let pastedImagesDirectory: URL
+    /// Uzaktan açılan terminal Mac'in başındaki kullanıcının seçimini almaz:
+    /// spawn'dan hemen sonra, aynı turda bildirilir (`TerminalListStore.noteBackgroundSpawn`).
+    private let onBackgroundSpawn: @MainActor (TerminalID) -> Void
 
     init(terminal: any TerminalServicing, trust: any ClaudeWorkspaceTrusting,
          chatSessions: any ChatSessionServicing = NoopChatSessionService(),
          repos: any RepoServicing = NoopRepoServicing(),
          workspaces: any WorkspaceServicing = NoopWorkspaceServicing(),
          config: any ConfigServicing,
-         pastedImagesDirectory: URL = RemotePastedImages.defaultDirectory) {
+         pastedImagesDirectory: URL = RemotePastedImages.defaultDirectory,
+         onBackgroundSpawn: @escaping @MainActor (TerminalID) -> Void = { _ in }) {
         self.pastedImagesDirectory = pastedImagesDirectory
+        self.onBackgroundSpawn = onBackgroundSpawn
         self.terminal = terminal
         self.trust = trust
         self.chatSessions = chatSessions
@@ -140,7 +145,7 @@ final class RemoteCommandHandler {
             // Mac controller'ın `New Bash`'i (docs/design/08) — additive; telefon göndermez.
             // Düz shell açılır ve controller yeni terminali seçebilsin diye kimliği döner.
             do {
-                let meta = try terminal.spawn(repoPath: repoPath, task: nil, command: nil)
+                let meta = try spawnInBackground(repoPath: repoPath, command: nil)
                 return .ok(commandId, sessionId: meta.id.description)
             } catch {
                 return .failure(commandId, "\(error)")
@@ -179,7 +184,7 @@ final class RemoteCommandHandler {
             let command = prompt.isEmpty ? launch : launch + " " + shellQuoted(prompt)
             do {
                 // sessionId = spawn edilen terminalin id'si → telefon subscribeChat için.
-                let meta = try terminal.spawn(repoPath: chatRepoPath, task: nil, command: command)
+                let meta = try spawnInBackground(repoPath: chatRepoPath, command: command)
                 return .ok(commandId, sessionId: meta.id.description)
             } catch {
                 return .failure(commandId, "\(error)")
@@ -193,11 +198,19 @@ final class RemoteCommandHandler {
             // menüyü göremez → transcript yazılmaz → chat "yükleniyor"da kalır).
             trust.markTrusted(repoPath: repoPath)
             let command = prompt.isEmpty ? launch : launch + " " + shellQuoted(prompt)
-            _ = try terminal.spawn(repoPath: repoPath, task: nil, command: command)
+            _ = try spawnInBackground(repoPath: repoPath, command: command)
             return .ok(commandId)
         } catch {
             return .failure(commandId, "\(error)")
         }
+    }
+
+    /// Telefonun / controller'ın açtığı terminal. Bildirim spawn ile aynı turda
+    /// olmalı: `.spawned` olayı store'a sonraki turda işlenir.
+    private func spawnInBackground(repoPath: String, command: String?) throws -> TerminalMeta {
+        let meta = try terminal.spawn(repoPath: repoPath, task: nil, command: command)
+        onBackgroundSpawn(meta.id)
+        return meta
     }
 
     private func repoFor(_ path: String) async -> Repo? {

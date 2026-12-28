@@ -60,6 +60,11 @@ enum ClaudeToolResultDecoding {
     private static func shellChange(_ file: [String: Any]) -> TerminalChatFileChange? {
         guard let path = file["filePath"] as? String, !path.isEmpty else { return nil }
         let diff = TerminalChatDiff.result(["structuredPatch": file["hunks"] ?? []])
+        // `rm` / `git rm` / `mv`'nin eski yolu: satırları bilinmese de (ikili
+        // dosya) dosya gitmiştir — "düzenlendi" diye gösterilmez.
+        if file["deleted"] as? Bool == true {
+            return TerminalChatFileChange(path: path, kind: .deleted, diff: diff)
+        }
         let isNew = file["created"] as? Bool == true
         guard isNew || diff != nil else { return nil }
         return TerminalChatFileChange(path: path, kind: isNew ? .added : .edited, diff: diff)

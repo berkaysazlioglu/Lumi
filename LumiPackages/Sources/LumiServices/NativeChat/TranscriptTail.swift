@@ -15,11 +15,10 @@ struct TranscriptLine: Sendable {
 enum TranscriptTail {
     /// `offset`'ten itibaren tam satırlar; yarım son satır sonraki okumaya kalır.
     /// Boş satırlar atlanır ve sayılmaz (önceki `split` davranışı).
-    static func readLines(_ file: URL, from offset: UInt64, index: Int) -> (lines: [TranscriptLine], offset: UInt64, index: Int) {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return ([], offset, index) }
-        defer { try? handle.close() }
-        do { try handle.seek(toOffset: offset) } catch { return ([], offset, index) }
-        guard let data = try? handle.readToEnd(), !data.isEmpty,
+    static func readLines(
+        _ file: URL, from offset: UInt64, index: Int, log: TranscriptReadLog = .shared
+    ) -> (lines: [TranscriptLine], offset: UInt64, index: Int) {
+        guard let data = readTail(of: file, from: offset, log: log), !data.isEmpty,
               let lastNewline = data.lastIndex(of: 0x0A) else { return ([], offset, index) }
         var lines: [TranscriptLine] = []
         var nextIndex = index
@@ -36,6 +35,25 @@ enum TranscriptTail {
             start = data.index(after: end)
         }
         return (lines, offset + UInt64(data.index(after: lastNewline) - data.startIndex), nextIndex)
+    }
+
+    /// `offset`'ten dosya sonuna kadarki baytlar; okunamıyorsa `nil`. Dosyanın
+    /// henüz olmaması olağandır; başka her arıza (izin, G/Ç) günlüğe yazılır —
+    /// yoksa sohbet nedensiz boş görünür.
+    private static func readTail(of file: URL, from offset: UInt64, log: TranscriptReadLog) -> Data? {
+        let key = TranscriptReadLog.fileKey(file)
+        do {
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            try handle.seek(toOffset: offset)
+            let data = try handle.readToEnd()
+            log.clear(key)
+            return data
+        } catch {
+            guard !TranscriptReadLog.isMissingFile(error) else { return nil }
+            log.report(key, "cannot read transcript \(file.lastPathComponent) at byte \(offset): \(error.localizedDescription)")
+            return nil
+        }
     }
 
     /// Dosyada kalınan yer: okunmuş son tam satırın ardı + satır sayacı.

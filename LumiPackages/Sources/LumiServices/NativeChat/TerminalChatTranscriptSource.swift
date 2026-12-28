@@ -95,10 +95,15 @@ public struct TerminalChatTranscriptSource: TerminalChatTranscriptSourcing {
     }
 
     static func decode(
-        _ lines: [TranscriptLine], file: URL, sessionID: String, repoPath: String, includesSidechain: Bool = false
+        _ lines: [TranscriptLine], file: URL, sessionID: String, repoPath: String, includesSidechain: Bool = false,
+        log: TranscriptReadLog = .shared
     ) -> [TerminalTranscriptRecord] {
-        lines.compactMap { line in
-            guard let record = (try? JSONSerialization.jsonObject(with: line.data)) as? [String: Any] else { return nil }
+        var unreadable: TranscriptLine?
+        let records = lines.compactMap { line -> TerminalTranscriptRecord? in
+            guard let record = (try? JSONSerialization.jsonObject(with: line.data)) as? [String: Any] else {
+                unreadable = unreadable ?? line
+                return nil
+            }
             let location = TranscriptLineLocation(
                 transcriptPath: file.path, sessionID: sessionID, offset: line.offset, length: line.data.count
             )
@@ -106,5 +111,14 @@ public struct TerminalChatTranscriptSource: TerminalChatTranscriptSourcing {
                 record, index: line.index, line: location, fallbackCwd: repoPath, includesSidechain: includesSidechain
             )
         }
+        // JSON olmayan satır atlanır (davranış aynı); ilki dosya başına bir kez
+        // günlüğe düşer. Satırın içeriği yazılmaz.
+        if let unreadable {
+            log.report(
+                TranscriptReadLog.lineKey(file),
+                "skipped a transcript line that is not JSON in \(file.lastPathComponent) at byte \(unreadable.offset) (\(unreadable.data.count) bytes)"
+            )
+        }
+        return records
     }
 }

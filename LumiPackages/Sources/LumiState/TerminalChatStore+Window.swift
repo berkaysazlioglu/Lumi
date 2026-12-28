@@ -74,6 +74,7 @@ public extension TerminalChatStore {
     /// Görünüm bildirir: liste dibe sabit mi. Kuyruk penceresinin kırpması
     /// yalnız dipteyken yapılır (okunan yerin üstü kaybolmasın).
     func setPinnedToBottom(_ pinned: Bool, for id: TerminalID) {
+        guard !exitedTerminals.contains(id) else { return }
         pinnedToBottom[id] = pinned
     }
 }

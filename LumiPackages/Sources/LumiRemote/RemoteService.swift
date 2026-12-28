@@ -133,7 +133,8 @@ public final class RemoteService: RemoteServicing {
         chatSessions: any ChatSessionServicing = NoopChatSessionService(),
         workspaces: any WorkspaceServicing = NoopWorkspaceServicing(),
         config: any ConfigServicing,
-        chatHost: RemoteChatHost.Services? = nil
+        chatHost: RemoteChatHost.Services? = nil,
+        onBackgroundSpawn: @escaping @MainActor (TerminalID) -> Void = { _ in }
     ) {
         self.configService = RemoteConfigService(paths: paths)
         self.appConfig = config
@@ -145,7 +146,7 @@ public final class RemoteService: RemoteServicing {
         self.hubSecrets = hubSecrets
         self.commandHandler = RemoteCommandHandler(
             terminal: terminal, trust: trust, chatSessions: chatSessions,
-            repos: repos, workspaces: workspaces, config: config)
+            repos: repos, workspaces: workspaces, config: config, onBackgroundSpawn: onBackgroundSpawn)
         self.chatSource = chatSource
         self.hookEvents = hookEvents
         self.turnClock = turnClock
@@ -153,7 +154,9 @@ public final class RemoteService: RemoteServicing {
         self.transcriptLocator = transcriptLocator
         self.locatorRetryDelay = locatorRetryDelay
         self.chatSessions = chatSessions
-        self.chatHost = chatHost.map { RemoteChatHost(terminal: terminal, services: $0) }
+        self.chatHost = chatHost.map {
+            RemoteChatHost(terminal: terminal, services: $0, onBackgroundSpawn: onBackgroundSpawn)
+        }
     }
 
     public func events() -> AsyncStream<RemoteEvent> { broadcaster.stream() }

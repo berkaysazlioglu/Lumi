@@ -19,6 +19,8 @@ import SwiftUI
 /// - Pencereden çıkınca odağı önceki sahibine (terminal) geri verir — ama
 ///   yalnız odak hâlâ modala aitse; kapanış sırasında başka bir görünüm
 ///   odağı aldıysa ona dokunmaz.
+/// - Açıkken altındaki bir alan klavyeyi isterse (`defersKeyboard`) odak
+///   verilmez, kapanışa ertelenir.
 struct ModalKeyboardSink: NSViewRepresentable {
     let onEscape: () -> Void
 
@@ -37,6 +39,35 @@ struct ModalKeyboardSink: NSViewRepresentable {
         nsView.relinquishFocus()
     }
 
+    // MARK: - Modalın altındaki alanlar
+
+    /// `view`'ın penceresinde klavyeyi devralan bir modal açık mı. Modal pencereyi
+    /// bütünüyle kapladığı için onun dışındaki her alan örtülüdür; ölçüye
+    /// (hit-test) bakılmaz — kaydırma dışındaki ya da üstüne toast binmiş bir
+    /// kart örtülü sayılmamalı.
+    static func isOpen(over view: NSView) -> Bool {
+        openSink(in: view.window?.contentView) != nil
+    }
+
+    /// Klavye isteyen, modalın altındaki alan için: modal açıksa `true` döner ve
+    /// istek kapanışa ertelenir. Son isteyen kazanır — modal açıkken seçilen
+    /// kartın kutusu, klavyeyi modaldan önce tutanın yerini alır.
+    static func defersKeyboard(of view: NSView) -> Bool {
+        guard let sink = openSink(in: view.window?.contentView) else { return false }
+        sink.returnFocus(to: view)
+        return true
+    }
+
+    /// Üst üste iki modalda alttaki: klavye en son o kapanınca geri döner.
+    private static func openSink(in view: NSView?) -> SinkView? {
+        guard let view else { return nil }
+        if let sink = view as? SinkView { return sink.isOpen ? sink : nil }
+        for subview in view.subviews {
+            if let sink = openSink(in: subview) { return sink }
+        }
+        return nil
+    }
+
     final class SinkView: NSView {
         var onEscape: () -> Void = {}
         private weak var previousResponder: NSResponder?
@@ -45,6 +76,8 @@ struct ModalKeyboardSink: NSViewRepresentable {
         /// dokunulmaz — pencere dealloc olurken de çağrılır.
         private weak var hostWindow: NSWindow?
         private var monitor: Any?
+        /// Pencerede ve kapanmamış.
+        fileprivate var isOpen: Bool { monitor != nil }
 
         override var acceptsFirstResponder: Bool { true }
 
@@ -80,6 +113,14 @@ struct ModalKeyboardSink: NSViewRepresentable {
             guard let window, window.firstResponder !== self else { return }
             if Self.isFieldEditor(window.firstResponder) { return }
             previousResponder = window.firstResponder
+            window.makeFirstResponder(self)
+        }
+
+        /// Kapanışta odak `view`'a verilsin. İstek yolda klavyeyi boşa düşürmüş
+        /// olabilir (kart seçimi önceki alanı bırakır): boştaki klavye modalındır.
+        fileprivate func returnFocus(to view: NSView) {
+            previousResponder = view
+            guard let window, window.firstResponder === window else { return }
             window.makeFirstResponder(self)
         }
 

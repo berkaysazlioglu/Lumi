@@ -62,7 +62,8 @@ public enum TerminalTranscriptRecordDecoder {
                 cwd: record["cwd"] as? String ?? fallbackCwd,
                 sessionID: record["sessionId"] as? String ?? line.sessionID
             ),
-            pasteNumbers: record["imagePasteIds"] as? [Int] ?? []
+            // Tur ortasında teslim edilen mesajda numaralar ekin içindedir.
+            pasteNumbers: (record["imagePasteIds"] ?? attachment?["imagePasteIds"]) as? [Int] ?? []
         )
         let role: TerminalTranscriptRecord.Role
         let parts: [TerminalTranscriptRecord.Part]
@@ -115,6 +116,10 @@ public enum TerminalTranscriptRecordDecoder {
             case "turn_duration":
                 role = .system
                 parts = [.turn(.ended(outcome: .completed, durationMs: record["durationMs"] as? Int))]
+            case "informational":
+                guard let stopped = ClaudeFailureDecoding.safetyNoticeParts(record) else { return nil }
+                role = .system
+                parts = stopped
             default:
                 return nil
             }
@@ -137,7 +142,9 @@ public enum TerminalTranscriptRecordDecoder {
         case "call-started":
             return (record["toolUseId"] as? String).map { .toolStarted(id: $0) }
         case "queue-operation":
-            let content = record["content"] as? String ?? ""
+            // Kuyruk mesajı kullanıcı kaydındaki zarfla yazar; ekleme ve çıkarma
+            // aynı metinle eşleşsin diye ikisi de zarfsız okunur.
+            let content = HarnessInjectedTurn.unwrappingPastedContent(record["content"] as? String ?? "")
             switch record["operation"] as? String {
             case "enqueue": return .queue(.enqueue(content))
             case "dequeue": return .queue(.dequeue)
@@ -261,7 +268,8 @@ public enum TerminalTranscriptRecordDecoder {
             return [.turn(.ended(outcome: .interrupted, durationMs: nil))]
         }
         if let special = TerminalTranscriptHarnessDecoding.part(forUserText: text) { return [special] }
-        return HarnessInjectedTurn.displayText(forUserText: text).map { [.text($0)] } ?? []
+        // Yapıştırma zarfı sökülünce geriye yalnız boşluk kalabilir.
+        return HarnessInjectedTurn.displayText(forUserText: text).flatMap(trimmedText).map { [.text($0)] } ?? []
     }
 
     /// Araç sonucu (+ `TaskStop` ise durdurulan görevin haberi).

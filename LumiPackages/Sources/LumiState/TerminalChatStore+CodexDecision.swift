@@ -57,10 +57,15 @@ extension TerminalChatStore {
         trackScreenMenu(line: line, isAwaiting: isAwaiting, in: id)
         let asyncQuestion = composer.pendingDecisions.last { !$0.isBlocking }
         let isLive = line != .blocked && line != .unknown
+        if isAwaiting, !isLive, menu != nil || CodexScreen.question(in: screen) != nil || CodexScreen.showsDialog(screen) {
+            composer.decisionWait.noteDialog()
+        }
         let decision = isLive || !isAwaiting ? asyncQuestion : shownDecision(menu: menu, screen: screen, in: composer)
         // Soru ekranının seçenekleri de numaralıdır; kart onları sorudan çizer.
         let cardMenu = decision.map(\.isQuestion) == true ? nil : menu.flatMap { CodexScreen.isAnswerable($0) ? $0 : nil }
-        show(decision, menu: cardMenu, isSettled: isLive && asyncQuestion == nil, in: composer, now: now)
+        // Hook'u yeni gelen onayın menüsü henüz çizilmemiş olabilir (`TerminalChatDecisionWait`).
+        let isSettled = isLive && asyncQuestion == nil && composer.decisionWait.trustsPrompt(at: now)
+        show(decision, menu: cardMenu, isSettled: isSettled, in: composer, now: now)
     }
 
     /// Hiçbir hook'un bildirmediği menü: plan onayı, tam erişim uyarısı, açılış.
@@ -96,7 +101,14 @@ extension TerminalChatStore {
         let isAwaiting = isAwaitingAnswer(id)
         // Görünüm bu arada kartı ekrandaki YENİ menüye çevirebilir.
         let answered = composer.decisionMenu
-        guard terminals.write(keys: String(option.number), to: id), !isAwaiting else { return }
+        let isPicked = terminals.write(keys: String(option.number), to: id)
+        // Tam erişim onayının arkasından izin ekranı da kapatılır: rakam son adım değildir.
+        guard await isAnswerStepWritten(id, isLast: composer.pendingPermission == nil) else {
+            // Uyarı gitti ama kimin kapattığı bilinmiyor: seçilmiş gibi gösterilmez.
+            if CodexScreen.menu(in: liveScreen(id)) != answered { composer.pendingPermission = nil }
+            return
+        }
+        guard isPicked, !isAwaiting else { return }
         composer.awaitsPlanMenu = false
         _ = await waitForLiveScreen(id) { CodexScreen.menu(in: $0) == answered ? nil : true }
         if composer.pendingPermission != nil {
@@ -121,7 +133,7 @@ extension TerminalChatStore {
         composer.isTypingAnswer = true
         let isDone = await composer.lane.run {
             guard await isAnsweringAgent(id) else { return false }
-            return await type(answers, to: questions, in: id)
+            return await type(answers, to: questions, of: decision, in: id)
         }
         composer.isTypingAnswer = false
         composer.isAnswering = isDone
@@ -130,20 +142,29 @@ extension TerminalChatStore {
     }
 
     /// Her sorunun ekranı görülmeden tuş basılmaz.
-    private func type(_ answers: [AskSelection], to questions: [ChatPromptQuestion], in id: TerminalID) async -> Bool {
+    private func type(
+        _ answers: [AskSelection], to questions: [ChatPromptQuestion], of decision: TerminalChatDecision, in id: TerminalID
+    ) async -> Bool {
         let composer = composer(for: id)
+        guard beginHubAnswer(to: decision, in: id) else { return false }
+        let hasUnanswered = answers.contains { !$0.isAnswered }
         for (index, question) in questions.enumerated() {
             let isLast = index == questions.count - 1
             guard await waitForQuestion(index + 1, question.question, in: id) else { return false }
-            for (step, group) in codexAnswerKeys(for: question.asKeyInput, answers[index], isLast: isLast).enumerated() {
+            let groups = codexAnswerKeys(for: question.asKeyInput, answers[index], isLast: isLast)
+            for (step, group) in groups.enumerated() {
                 if step > 0 { try? await scheduler.sleep(Self.codexStep) }
-                guard CodexScreen.question(in: liveScreen(id))?.index == index + 1, write(group, to: id) else { return false }
-                composer.answeredAt = Date()
+                guard CodexScreen.question(in: liveScreen(id))?.index == index + 1 else { return false }
+                let isTyped = write(group, to: id)
+                let isEnd = isLast && step == groups.count - 1 && !hasUnanswered
+                guard await isAnswerStepWritten(id, of: decision, isLast: isEnd), isTyped else { return false }
+                composer.answeredAt = currentDate()
             }
         }
-        guard answers.contains(where: { !$0.isAnswered }) else { return true }
+        guard hasUnanswered else { return true }
         guard await waitForLiveScreen(id, { CodexScreen.asksToSubmitUnanswered($0) ? true : nil }) != nil else { return false }
-        return terminals.press(.enter, in: id)
+        let isSubmitted = terminals.press(.enter, in: id)
+        return await isAnswerStepWritten(id, of: decision, isLast: true) && isSubmitted
     }
 
     private func waitForQuestion(_ number: Int, _ text: String, in id: TerminalID) async -> Bool {
