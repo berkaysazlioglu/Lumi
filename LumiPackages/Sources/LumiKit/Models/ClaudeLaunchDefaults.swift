@@ -1,6 +1,6 @@
 /// Claude Code'un `--effort` seviyeleri (karar 208). Değerler CLI'ın kabul
 /// ettikleridir; tanımadığı değerde claude uyarıp kendi varsayılanına düşer.
-public enum ClaudeEffortLevel: String, Sendable, Equatable, CaseIterable {
+public enum ClaudeEffortLevel: String, Codable, Sendable, Equatable, CaseIterable {
     // Sıra seçicilerin sırasıdır.
     case low
     case medium

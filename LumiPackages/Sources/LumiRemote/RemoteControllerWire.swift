@@ -28,8 +28,20 @@ enum RemoteControllerWire {
                 status: raw["status"] as? String ?? "idle",
                 provider: (raw["provider"] as? String).flatMap(AgentProvider.init(rawValue:)),
                 awaitingDecision: raw["awaitingDecision"] as? Bool ?? false,
-                lastActivityAt: date(fromMillis: raw["lastActivityAt"]))
+                lastActivityAt: date(fromMillis: raw["lastActivityAt"]),
+                chat: chatDescriptor(raw["chat"]))
         }
+    }
+
+    /// Karar 215: alan yoksa ya da başka sürümdense `nil` — sade chat kullanılır.
+    private static func chatDescriptor(_ raw: Any?) -> RemoteChatDescriptor? {
+        guard let raw, JSONSerialization.isValidJSONObject(raw), let data = try? JSONSerialization.data(withJSONObject: raw),
+              let descriptor = try? JSONDecoder().decode(RemoteChatDescriptor.self, from: data) else { return nil }
+        return descriptor.isSupported ? descriptor : nil
+    }
+
+    static func chatRequestCommand(commandId: String, sessionId: String, body: String) -> [String: Any] {
+        ["commandId": commandId, "action": RemoteChatHost.action, "sessionId": sessionId, "body": body]
     }
 
     /// `projects` frame'inin (ya da `welcome`'ın) proje ağacı ve Other grupları.
@@ -81,6 +93,8 @@ enum RemoteControllerWire {
         let error: String?
         let sessionId: String?
         var data: [String: String] = [:]
+        /// Parçalardan toplanmış, hâlâ sıkışık `chat_rpc` gövdesi.
+        var packed: Data?
     }
 
     static func commandReply(_ payload: [String: Any]) -> CommandReply? {

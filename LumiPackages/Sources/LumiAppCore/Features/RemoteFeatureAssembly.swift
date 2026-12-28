@@ -46,16 +46,35 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
             transcriptLocator: TranscriptLocator(),
             chatSessions: services.chatSessions,
             workspaces: services.workspaces,
-            config: services.config
+            config: services.config,
+            chatHost: RemoteChatHost.Services(
+                screens: services.terminalScreens,
+                transcripts: services.terminalChatSource,
+                images: services.terminalChatImages,
+                sideQuestions: services.sideQuestions,
+                codexCatalog: services.codexChatCatalog,
+                submitKeys: ClaudeKeybindingsFile(),
+                // Serbest terminalin dizini ev dizini olabilir; taranmaz (karar 108).
+                files: { [navigation = shared.navigation, repo = services.repo] path in
+                    navigation.isLooseTerminalPath(path) ? [] : await repo.fileTree(repoPath: path)
+                }
+            )
         )
         remoteStore = RemoteStore(service: remoteService)
         controllerService = RemoteControllerService(keychain: services.remoteKeychain)
-        controllerStore = RemoteControllerStore(service: controllerService)
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? services.paths.tempDir
+        controllerStore = RemoteControllerStore(service: controllerService, chat: RemoteChatEnvironment(
+            service: controllerService,
+            mirrors: RemoteTerminalMirrorFactory(),
+            images: services.terminalChatImages,
+            toasts: shared.toasts,
+            cacheDirectory: caches.appendingPathComponent("com.lumi.app/remote-chat-images", isDirectory: true)))
     }
 
     func start() async {
         // store event köprüsü (senkron); servis bağlantısı ayrı Task'ta (bloke etmez).
         // config.enabled=false ise start() içi no-op.
+        controllerStore.applyChatPreferences(await services.config.config().chat)
         remoteStore.start()
         controllerStore.start()
         // Controller sunucuyu (adres + token, karar 146) RemoteService'in config'inden alır;
@@ -106,6 +125,17 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
     /// Claude terminallerinin `remote_*` araçları (karar 143 Faz 5; sunucu karar 155'te
     /// `LumiToolsFeatureAssembly`'ye taşındı) controller servisini buradan alır.
     var controller: any RemoteControllerServicing { controllerService }
+
+    /// Karar 215: Settings ▸ Chat uzak chat'lerde de geçerlidir.
+    func configDidChange(old: AppConfig, new: AppConfig) {
+        if old.chat != new.chat { controllerStore.applyChatPreferences(new.chat) }
+    }
+
+    /// ⇧⌘J ve ⌘F: Remote route'u açıkken seçili uzak terminalin chat'i.
+    func selectedChat(route: WorkspaceRoute) -> (hub: RemoteHubChat, id: TerminalID)? {
+        guard route == .content(TasksPanelSection.remote.routeID) else { return nil }
+        return controllerStore?.selectedFullChat
+    }
 
     /// ⌘T: Remote route'u açıkken seçili uzak terminalin projesinde yeni terminal.
     func newTerminalOnRemoteRoute(route: WorkspaceRoute) -> Bool {

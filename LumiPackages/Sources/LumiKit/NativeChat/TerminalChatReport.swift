@@ -7,7 +7,7 @@ import Foundation
 /// tabloları (`isMeta` bir user kaydı). Chat ikincisini gösterir; ızgara
 /// renksiz ve oransal yazıda okunmaz. Yalnız ızgaranın altında yazan
 /// öneriler karta eklenir.
-public struct TerminalChatReport: Sendable, Equatable {
+public struct TerminalChatReport: Codable, Sendable, Equatable {
     /// Her zaman görünen kısım: toplamlar, kategori tablosu ve öneriler.
     public let overview: String
     /// Uzun listeler (araçlar, skill'ler…); yoksa boş.

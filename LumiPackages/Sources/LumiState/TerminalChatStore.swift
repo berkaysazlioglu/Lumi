@@ -247,6 +247,8 @@ public final class TerminalChatStore {
     @ObservationIgnored let submitKeys: (any ClaudeSubmitKeyReading)?
     /// `@dosya` araması; yalnız proje checkout'larında (ev dizini taranmaz).
     @ObservationIgnored let files: TerminalChatFileIndex?
+    /// Ajan başka bir Mac'teyse eki önce ona taşır ve oradaki yolu döner (karar 215).
+    @ObservationIgnored let uploadAttachment: (@MainActor (TerminalID, String) async throws -> String)?
     /// Karar 195: `claudeChatViewByDefault` ayarının aynası.
     @ObservationIgnored private var opensByDefault = false
 
@@ -259,7 +261,8 @@ public final class TerminalChatStore {
         sideQuestions: (any ClaudeSideQuestioning)? = nil,
         files: TerminalChatFileIndex? = nil,
         codexCatalog: (any CodexChatCataloging)? = nil,
-        submitKeys: (any ClaudeSubmitKeyReading)? = nil
+        submitKeys: (any ClaudeSubmitKeyReading)? = nil,
+        uploadAttachment: (@MainActor (TerminalID, String) async throws -> String)? = nil
     ) {
         self.source = source
         self.terminals = terminals
@@ -270,6 +273,7 @@ public final class TerminalChatStore {
         self.files = files
         self.codexCatalog = codexCatalog
         self.submitKeys = submitKeys
+        self.uploadAttachment = uploadAttachment
     }
 
     public func session(for id: TerminalID) -> Session? {
@@ -300,7 +304,13 @@ public final class TerminalChatStore {
     /// kullanıcının o terminal için verdiği karar ezilmez. Klavyeyi görünüm
     /// alır — yalnız kart aktifse.
     public func terminalSpawned(_ meta: TerminalMeta) {
-        guard opensInChat(meta), sessions[meta.id] == nil else { return }
+        guard opensInChat(meta) else { return }
+        openAtBirth(meta)
+    }
+
+    /// Odak istemeden, chat görünümüyle açık doğar (karar 215: uzak terminaller hep böyle).
+    func openAtBirth(_ meta: TerminalMeta) {
+        guard sessions[meta.id] == nil else { return }
         pruneClosedTerminals()
         var session = Session()
         session.isOpen = true

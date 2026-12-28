@@ -2,7 +2,7 @@ import Foundation
 
 /// Claude Code'un izin modu (karar 211). Ham değerler hook gövdesinin ve
 /// transkriptin `permission_mode` alanıdır.
-public enum ClaudePermissionMode: String, Sendable, Equatable, CaseIterable {
+public enum ClaudePermissionMode: String, Codable, Sendable, Equatable, CaseIterable {
     case manual = "default"
     case acceptEdits
     case plan

@@ -9,6 +9,7 @@ public extension ShellContext {
     /// Yeni terminal aynı checkout'ta, aynı hesapla doğar; açık Custom View'ın
     /// üyesinden dallanıyorsa o view'a katılır.
     func forkChat(_ meta: TerminalMeta) {
+        if let remoteChat { return remoteChat.fork(meta.id) }
         guard let provider = meta.chatProvider, let sessionID = meta.chatSessionID,
               let command = TerminalChatForkCommand.command(
                   provider: provider, sessionID: sessionID,

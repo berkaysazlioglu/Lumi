@@ -1,7 +1,7 @@
 import Foundation
 
 /// Codex'in izin ayarı (karar 214): `/permissions` ekranının satırları.
-public enum CodexPermissionMode: String, Sendable, Equatable, CaseIterable {
+public enum CodexPermissionMode: String, Codable, Sendable, Equatable, CaseIterable {
     case ask
     /// Onay isteklerini Codex'in kendi gözden geçiricisi karara bağlar.
     case autoReview

@@ -120,7 +120,12 @@ struct RemoteSessionPane: View {
             ZStack {
                 switch mode {
                 case .chat:
-                    RemoteChatView(chat: controller.chatSession(ref), style: RemoteChatStyle(family: fontFamily))
+                    if let full = controller.fullChat(ref) {
+                        RemoteFullChatView(ref: ref, hub: full.hub, id: full.id, controller: controller)
+                    } else {
+                        // Tam chat'i bilmeyen eski hub (karar 215).
+                        RemoteChatView(chat: controller.chatSession(ref), style: RemoteChatStyle(family: fontFamily))
+                    }
                 case .terminal:
                     RemoteMirrorBody(
                         ref: ref, controller: controller, mirrors: mirrors,
@@ -134,6 +139,15 @@ struct RemoteSessionPane: View {
                 }
             }
         }
+        // Tam chat, terminal hub'da doğduktan bir an sonra tanınabilir.
+        .onChange(of: controller.fullChat(ref) != nil && mode == .chat, initial: true) { _, isShown in showChat(isShown) }
+        .onDisappear { showChat(false) }
+    }
+
+    /// Chat'in ekranı okuması için terminalin akışı açık tutulur; görünüm gidince bırakılır.
+    private func showChat(_ isShown: Bool) {
+        guard let full = controller.fullChat(ref) else { return }
+        full.hub.show(isShown ? full.id : nil)
     }
 
     private var session: RemoteSessionInfo? {
@@ -158,13 +172,13 @@ struct RemoteSessionPane: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: Theme.Spacing.md)
-            if session?.provider == .claude {
+            if session?.provider == .claude || controller.fullChat(ref) != nil {
                 SegmentedModeSwitch(
                     options: [RemoteSessionViewMode.chat, .terminal],
                     selection: Binding(get: { mode }, set: { controller.setViewMode($0, for: ref) }),
                     title: { $0 == .chat ? "Chat" : "Terminal" },
                     help: { $0 == .chat
-                        ? "Claude's conversation, laid out for this window"
+                        ? "The agent's conversation, as in a local chat"
                         : "The hub's raw terminal (menus, trust prompts, /model)" },
                     accessibilityLabel: "View")
                     .frame(width: Self.switchWidth)

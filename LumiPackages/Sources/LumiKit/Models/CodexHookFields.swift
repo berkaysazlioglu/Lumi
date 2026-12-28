@@ -2,7 +2,7 @@ import Foundation
 
 /// Codex `request_user_input_async` cevabındaki tek öğe: hangi çağrının kaçıncı
 /// sorusu cevaplandı (karar 189).
-public struct CodexAsyncQuestionReply: Sendable, Equatable, Hashable {
+public struct CodexAsyncQuestionReply: Codable, Sendable, Equatable, Hashable {
     public let callID: String
     public let index: Int
 

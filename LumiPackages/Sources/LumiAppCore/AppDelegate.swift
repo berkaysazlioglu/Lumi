@@ -87,6 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return nil }
                 return isTerminalSurfaceCovered ? nil : composition.shell.context.terminalSearch
             },
+            remoteChat: { [weak self] in
+                guard let self, !isTerminalSurfaceCovered else { return nil }
+                return composition.remote.selectedChat(route: shared.navigation.activeRoute)
+            },
             terminalChat: { [weak self] in
                 guard let self else { return nil }
                 return isTerminalSurfaceCovered ? nil : composition.shell.context.terminalChat

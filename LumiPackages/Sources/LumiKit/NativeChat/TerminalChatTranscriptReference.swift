@@ -3,7 +3,7 @@ import Foundation
 /// Chat görünümünün okuduğu konuşma: hangi ajan, hangi oturum, nerede
 /// (karar 214). Claude transkripti `~/.claude/projects/<repo>/<oturum>.jsonl`,
 /// Codex rollout'u `<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-…-<thread>.jsonl`.
-public struct TerminalChatTranscriptReference: Sendable, Hashable {
+public struct TerminalChatTranscriptReference: Codable, Sendable, Hashable {
     public let provider: AgentProvider
     /// Claude oturum kimliği ya da Codex thread kimliği.
     public let sessionID: String

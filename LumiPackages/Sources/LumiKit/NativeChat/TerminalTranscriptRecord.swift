@@ -5,15 +5,15 @@ import Foundation
 /// Telefon chat'inin `ChatMessage`'ından bilinçli olarak ayrı bir tiptir:
 /// görsel konumlarını, araç çağrısı kimliklerini ve kuyruktaki prompt'ları
 /// taşır. Telefona giden payload bu tipten hiç beslenmez — base64 tele giremez.
-public struct TerminalTranscriptRecord: Sendable, Equatable {
-    public enum Role: Sendable, Equatable {
+public struct TerminalTranscriptRecord: Codable, Sendable, Equatable {
+    public enum Role: Codable, Sendable, Equatable {
         case user
         case assistant
         /// Harness kaydı (sıkıştırma sınırı, skill listesi) — kimsenin mesajı değil.
         case system
     }
 
-    public enum Part: Sendable, Equatable {
+    public enum Part: Codable, Sendable, Equatable {
         case text(String)
         /// Kullanıcının prompt'a yapıştırdığı görsel.
         case image(TerminalChatImage)
@@ -103,7 +103,7 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
 }
 
 /// `queue-operation` kaydı: Claude çalışırken yazılan mesajların kuyruğu.
-public enum TerminalChatQueueOperation: Sendable, Equatable {
+public enum TerminalChatQueueOperation: Codable, Sendable, Equatable {
     case enqueue(String)
     /// Baştaki mesaj teslim edildi.
     case dequeue
@@ -116,7 +116,7 @@ public enum TerminalChatQueueOperation: Sendable, Equatable {
 /// Bir chat görseli. Pikselleri TAŞIMAZ: önce `candidatePaths`'teki özgün
 /// dosyaya bakılır, yoksa `location`'daki transkript satırı yeniden okunup
 /// base64'ü önbelleğe yazılır (`TerminalChatImageServicing`).
-public struct TerminalChatImage: Sendable, Hashable, Identifiable {
+public struct TerminalChatImage: Codable, Sendable, Hashable, Identifiable {
     /// Kayıt kimliği + blok yolu — oturum içinde benzersiz, önbellek adıdır.
     public let id: String
     /// Claude'un `[Image #N]` numarası (yalnız kullanıcı ekinde).
@@ -151,7 +151,7 @@ public struct TerminalChatImage: Sendable, Hashable, Identifiable {
 
 /// Transkriptte bir satırın yeri — görselin base64'ü tembel çözülürken yalnız
 /// bu satır yeniden okunur.
-public struct TranscriptLineLocation: Sendable, Hashable {
+public struct TranscriptLineLocation: Codable, Sendable, Hashable {
     public let transcriptPath: String
     public let sessionID: String
     public let offset: UInt64
@@ -166,7 +166,7 @@ public struct TranscriptLineLocation: Sendable, Hashable {
 }
 
 /// JSON kaydında bir değere giden yol (`message.content[1]` gibi).
-public enum TranscriptJSONPathStep: Sendable, Hashable {
+public enum TranscriptJSONPathStep: Codable, Sendable, Hashable {
     case key(String)
     case index(Int)
     /// Dizideki N'inci görsel bloğu — yeri satır ayrıştırılmadan bilinmeyen
@@ -174,7 +174,7 @@ public enum TranscriptJSONPathStep: Sendable, Hashable {
     case image(Int)
 }
 
-public struct TranscriptImageLocation: Sendable, Hashable {
+public struct TranscriptImageLocation: Codable, Sendable, Hashable {
     public let line: TranscriptLineLocation
     /// Kayıt kökünden `{type:"image", source:{…}}` bloğuna giden yol.
     public let path: [TranscriptJSONPathStep]
@@ -187,7 +187,7 @@ public struct TranscriptImageLocation: Sendable, Hashable {
 
 /// Tek araç çağrısı: chat'te soluk araç satırında görünen ad + kısa argüman;
 /// satır açılınca tam girdi (`detail`) ve çıktı (`output`) görünür (karar 196).
-public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
+public struct TerminalChatToolCall: Codable, Sendable, Equatable, Identifiable {
     /// `tool_use.id` — sonucu çağrıya bağlar.
     public let id: String
     /// Gösterilen ad (MCP öneki kırpılmış).

@@ -48,6 +48,10 @@ public extension TerminalChatStore {
     func send(_ id: TerminalID, alternate: Bool = false) async {
         let composer = composer(for: id)
         guard composer.hasContent else { return }
+        guard composer.uploads == 0 else {
+            composer.notice = "Still copying the attachment to the hub — send again in a moment."
+            return
+        }
         let availability = composerAvailability(id)
         guard availability != .agentNotRunning else { return }
         if isSideQuestion(composer.draft, in: id) {
@@ -219,12 +223,32 @@ public extension TerminalChatStore {
     func addAttachments(paths: [String], to id: TerminalID) {
         let composer = composer(for: id)
         let room = TerminalChatComposer.maxAttachments - composer.attachments.count
-        let accepted = paths.prefix(max(0, room)).map { TerminalChatComposer.Attachment(path: $0) }
-        composer.attachments.append(contentsOf: accepted)
+        let accepted = Array(paths.prefix(max(0, room)))
+        if let uploadAttachment {
+            Task { await upload(accepted, to: id, with: uploadAttachment) }
+        } else {
+            composer.attachments.append(contentsOf: accepted.map { TerminalChatComposer.Attachment(path: $0) })
+        }
         if accepted.count < paths.count {
             composer.notice = "Up to \(TerminalChatComposer.maxAttachments) files per message."
         }
         composer.requestFocus()
+    }
+
+    /// Karar 215: ek, ajanın Mac'ine taşınınca listeye girer; o ana dek gönderilmez.
+    private func upload(
+        _ paths: [String], to id: TerminalID, with transfer: @MainActor (TerminalID, String) async throws -> String
+    ) async {
+        let composer = composer(for: id)
+        composer.uploads += 1
+        defer { composer.uploads -= 1 }
+        for path in paths {
+            do {
+                composer.attachments.append(TerminalChatComposer.Attachment(path: try await transfer(id, path)))
+            } catch {
+                composer.notice = "\((path as NSString).lastPathComponent) couldn't be copied to the hub: \(RemoteControllerStore.describe(error))"
+            }
+        }
     }
 
     /// ⌘V: panodaki görsel Lumi'nin geçici dizinine yazılıp eklenir.

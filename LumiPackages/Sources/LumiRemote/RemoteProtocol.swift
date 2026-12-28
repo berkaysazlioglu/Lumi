@@ -17,12 +17,14 @@ struct SessionMeta {
     let lastActivityAt: Double?
     /// Karar 105: telefon "karar bekliyor"u (izin/soru promptu) "bitti"den ayırır.
     let awaitingDecision: Bool
+    /// Karar 215 (additive): controller'daki tam chat'in tanımı.
+    let chat: RemoteChatDescriptor?
 
     init(id: String, repoName: String, status: String,
          title: String? = nil, model: String? = nil,
          cols: Int, rows: Int, kind: String? = nil,
          provider: String? = nil, lastActivityAt: Double? = nil,
-         awaitingDecision: Bool = false) {
+         awaitingDecision: Bool = false, chat: RemoteChatDescriptor? = nil) {
         self.id = id
         self.repoName = repoName
         self.status = status
@@ -34,6 +36,7 @@ struct SessionMeta {
         self.provider = provider
         self.lastActivityAt = lastActivityAt
         self.awaitingDecision = awaitingDecision
+        self.chat = chat
     }
 
     func toDict() -> [String: Any] {
@@ -50,6 +53,9 @@ struct SessionMeta {
         if let model { d["model"] = model }
         if let provider { d["provider"] = provider }
         if let lastActivityAt { d["lastActivityAt"] = lastActivityAt }
+        if let chat, let data = try? JSONEncoder().encode(chat), let object = try? JSONSerialization.jsonObject(with: data) {
+            d["chat"] = object
+        }
         return d
     }
 }

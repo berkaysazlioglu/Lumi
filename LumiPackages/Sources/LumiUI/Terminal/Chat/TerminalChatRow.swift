@@ -78,7 +78,8 @@ struct TerminalChatAnswerRow: View {
 
     var body: some View {
         let blocks = documents.document(for: entry, parser: shell.markdownParser).blocks
-        let candidates = TerminalChatPathCandidates.candidates(in: blocks)
+        // Hub'daki yollar bu Mac'in diskinde aranmaz (karar 215).
+        let candidates = shell.remoteChat == nil ? TerminalChatPathCandidates.candidates(in: blocks) : []
         VStack(alignment: .leading, spacing: 0) {
             if !entry.images.isEmpty {
                 TerminalChatImageStrip(images: entry.images).padding(.bottom, Theme.Spacing.md)

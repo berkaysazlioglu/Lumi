@@ -43,8 +43,14 @@ public final class RemoteControllerStore {
     private var consumeTask: Task<Void, Never>?
     @ObservationIgnored private var chatSessions: [RemoteSessionRef: RemoteChatSession] = [:]
 
-    public init(service: any RemoteControllerServicing) {
+    /// Hub başına tam chat (karar 215); eski hub'larda boş kalır.
+    private var chatHubs: [String: RemoteHubChat] = [:]
+    @ObservationIgnored private let chatEnvironment: RemoteChatEnvironment?
+    @ObservationIgnored private var chatPreferences = TerminalChatPreferences()
+
+    public init(service: any RemoteControllerServicing, chat: RemoteChatEnvironment? = nil) {
         self.service = service
+        chatEnvironment = chat
         directoryState = service.directoryState
         hubs = service.hubs
     }
@@ -173,6 +179,7 @@ public final class RemoteControllerStore {
     }
 
     public func viewMode(_ ref: RemoteSessionRef) -> RemoteSessionViewMode {
+        if let full = fullChat(ref) { return full.hub.chat.isOpen(full.id) ? .chat : .terminal }
         if let chosen = viewModes[ref] { return chosen }
         // Claude terminali chat'te açılır (kullanıcı kararı 2026-11-09 — 11-06'daki ham
         // ayna varsayılanını geri aldı); diğerleri ham aynadır, chat'leri yoktur.
@@ -180,6 +187,10 @@ public final class RemoteControllerStore {
     }
 
     public func setViewMode(_ mode: RemoteSessionViewMode, for ref: RemoteSessionRef) {
+        if let full = fullChat(ref) {
+            if full.hub.chat.isOpen(full.id) != (mode == .chat) { full.hub.chat.toggle(full.id) }
+            return
+        }
         viewModes[ref] = mode
     }
 
@@ -190,6 +201,53 @@ public final class RemoteControllerStore {
         let session = RemoteChatSession(ref: ref, service: service)
         chatSessions[ref] = session
         return session
+    }
+
+    // MARK: - Tam chat (karar 215)
+
+    /// Terminalin yerel chat'le aynı store'u; hub bunu sunmuyorsa `nil` (sade chat).
+    public func fullChat(_ ref: RemoteSessionRef) -> (hub: RemoteHubChat, id: TerminalID)? {
+        guard let hub = chatHubs[ref.hubId], let raw = UUID(uuidString: ref.sessionId) else { return nil }
+        let id = TerminalID(raw: raw)
+        return hub.terminals.meta(for: id) == nil ? nil : (hub, id)
+    }
+
+    /// Seçili terminalin tam chat'i — ⇧⌘J ve ⌘F'in Remote route'undaki hedefi.
+    public var selectedFullChat: (hub: RemoteHubChat, id: TerminalID)? {
+        guard let ref = selectedSession, linkState(ref.hubId).isConnected else { return nil }
+        return fullChat(ref)
+    }
+
+    public func applyChatPreferences(_ preferences: TerminalChatPreferences) {
+        chatPreferences = preferences
+        for hub in chatHubs.values { hub.chat.applyPreferences(preferences) }
+    }
+
+    /// `Fork`: kopya hub'da yeni bir terminalde açılır ve seçilir.
+    public func forkChat(_ ref: RemoteSessionRef) async {
+        guard let full = fullChat(ref) else { return }
+        lastError = nil
+        do {
+            let forked = try await full.hub.fork(full.id)
+            select(RemoteSessionRef(hubId: ref.hubId, sessionId: forked))
+        } catch {
+            lastError = Self.describe(error)
+        }
+    }
+
+    private func syncChat(_ hubId: String, _ snapshot: RemoteHubSnapshot) {
+        if chatHubs[hubId] == nil {
+            guard let chatEnvironment, snapshot.sessions.contains(where: { $0.chat != nil }) else { return }
+            let hub = RemoteHubChat(hubId: hubId, environment: chatEnvironment, preferences: chatPreferences) { [weak self] id in
+                Task { await self?.closeSession(RemoteSessionRef(hubId: hubId, sessionId: id.description)) }
+            }
+            hub.mirrorOutput = { [weak self] id in
+                self?.terminalOutput(RemoteSessionRef(hubId: hubId, sessionId: id.description)) ?? AsyncStream { $0.finish() }
+            }
+            hub.makeMirror = { chatEnvironment.mirrors.makeMirror() }
+            chatHubs[hubId] = hub
+        }
+        chatHubs[hubId]?.sync(snapshot)
     }
 
     public func dismissError() {
@@ -208,13 +266,16 @@ public final class RemoteControllerStore {
             hubs = list
         case .linkChanged(let hubId, let state):
             links[hubId] = state
+            if !state.isConnected { chatHubs[hubId]?.linkLost() }
             if state == .disconnected {
+                chatHubs.removeValue(forKey: hubId)?.shutdown()
                 snapshots[hubId] = nil
                 dropChatSessions { $0.hubId == hubId }
             }
         case .snapshotChanged(let hubId, let snapshot):
             snapshots[hubId] = snapshot
             if links[hubId] == .connected {
+                syncChat(hubId, snapshot)
                 dropChatSessions { $0.hubId == hubId && snapshot.session($0.sessionId) == nil }
             }
             // Seçili terminal hub'da kapandıysa seçimi bırak.

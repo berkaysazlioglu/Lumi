@@ -78,6 +78,8 @@ public final class RemoteTerminalMirror: NSView, RemoteTerminalMirroring, @preco
         if chunk.isSnapshot { repaint() }
     }
 
+    public var screen: TerminalScreen { TerminalLiveRegion.read(terminalView.getTerminal()) }
+
     private var currentGrid: TerminalGrid? { grid.map { TerminalGrid(cols: $0.cols, rows: $0.rows) } }
 
     /// Aynanın kendi fontuyla (ölçeksiz) sığdığı ızgara; kabul aralığının dışındaysa nil.

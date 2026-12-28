@@ -2,7 +2,7 @@ import Foundation
 
 /// Araç çağrısının türü (karar 214): araç satırının ikonu ve "Read 3 files and
 /// ran 1 command" cümlesi buna göre kurulur. Claude ve Codex aynı kümeye iner.
-public enum TerminalChatToolCategory: Sendable, Equatable, Hashable, CaseIterable {
+public enum TerminalChatToolCategory: Codable, Sendable, Equatable, Hashable, CaseIterable {
     case read
     case search
     case listFiles
@@ -19,8 +19,8 @@ public enum TerminalChatToolCategory: Sendable, Equatable, Hashable, CaseIterabl
 
 /// Bir çağrının değiştirdiği tek dosya. Codex `apply_patch` tek çağrıda birden
 /// çok dosya taşır; Claude düzenlemeleri hep bir dosyadır.
-public struct TerminalChatFileChange: Sendable, Equatable, Identifiable {
-    public enum Kind: Sendable, Equatable {
+public struct TerminalChatFileChange: Codable, Sendable, Equatable, Identifiable {
+    public enum Kind: Codable, Sendable, Equatable {
         case added
         case edited
         case deleted
@@ -48,7 +48,7 @@ public struct TerminalChatFileChange: Sendable, Equatable, Identifiable {
 }
 
 /// Web aramasının bulduğu sayfa.
-public struct TerminalChatWebHit: Sendable, Equatable {
+public struct TerminalChatWebHit: Codable, Sendable, Equatable {
     public let title: String
     public let url: String
 
@@ -59,7 +59,7 @@ public struct TerminalChatWebHit: Sendable, Equatable {
 }
 
 /// Ajanın düşüncesi (Claude `thinking`, Codex `Reasoning` özeti).
-public struct TerminalChatReasoning: Sendable, Equatable, Identifiable {
+public struct TerminalChatReasoning: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let text: String
     /// İkisi de biliniyorsa "Thought for 12s".
@@ -75,8 +75,8 @@ public struct TerminalChatReasoning: Sendable, Equatable, Identifiable {
 }
 
 /// Ajanın görev listesi (Claude `TodoWrite` / `Task*`, Codex `update_plan`).
-public struct TerminalChatTaskList: Sendable, Equatable {
-    public enum Status: Sendable, Equatable {
+public struct TerminalChatTaskList: Codable, Sendable, Equatable {
+    public enum Status: Codable, Sendable, Equatable {
         case pending
         case inProgress
         case completed
@@ -92,7 +92,7 @@ public struct TerminalChatTaskList: Sendable, Equatable {
         }
     }
 
-    public struct Item: Sendable, Equatable, Identifiable {
+    public struct Item: Codable, Sendable, Equatable, Identifiable {
         /// Listede sabit kimlik (Claude görev kimliği; yoksa metin + sıra).
         public let id: String
         public let text: String

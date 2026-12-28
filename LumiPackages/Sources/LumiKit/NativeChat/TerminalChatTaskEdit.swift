@@ -3,7 +3,7 @@ import Foundation
 /// Görev listesinde tek değişiklik (karar 214): Claude'un `TaskCreate` ve
 /// `TaskUpdate` araçları listenin tamamını değil yalnız değişeni yazar; liste
 /// zaman çizelgesinde birikir.
-public enum TerminalChatTaskEdit: Sendable, Equatable {
+public enum TerminalChatTaskEdit: Codable, Sendable, Equatable {
     /// Kimliği sonuç verir (`TerminalChatToolResult.createdTaskID`).
     case create(text: String, activeText: String?)
     /// `nil` alan değişmedi demektir.

@@ -69,6 +69,9 @@ extension ShellContext {
         switch TerminalChatLinkTarget.resolve(url, workingDirectory: workingDirectory) {
         case .external(let url):
             actions.openURL(url)
+        case .file(let path) where remoteChat != nil:
+            // Aynı yol bu Mac'te de olabilir ama o başka bir dosyadır.
+            toasts.show(.error, title: "This file is on \(remoteChat?.hubName ?? "the hub")", message: path)
         case .file(let path):
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {

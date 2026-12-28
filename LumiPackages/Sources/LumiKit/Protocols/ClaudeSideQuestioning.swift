@@ -2,8 +2,8 @@ import Foundation
 
 /// Chat'ten sorulan yan soru (karar 211, `/btw`): cevap oturumun
 /// konuşmasından verilir ama konuşmaya yazılmaz.
-public struct ClaudeSideQuestionRequest: Sendable, Equatable {
-    public struct Exchange: Sendable, Equatable {
+public struct ClaudeSideQuestionRequest: Codable, Sendable, Equatable {
+    public struct Exchange: Codable, Sendable, Equatable {
         public let question: String
         public let answer: String
 

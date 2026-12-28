@@ -240,6 +240,8 @@ public final class RemoteControllerService: RemoteControllerServicing {
 
     // MARK: - Yardımcılar
 
+    func link(_ hubId: String) -> RemoteHubLink? { links[hubId] }
+
     private func makeLink(_ hubId: String) -> RemoteHubLink {
         let link = RemoteHubLink(hubId: hubId, connection: makeConnection()) { [weak self] link in
             self?.linkDidChange(link)

@@ -33,7 +33,7 @@ public struct AgentHookEndpoint: Sendable, Equatable {
 /// Claude Code / Codex hook event adlarının tipli karşılığı. Bilinmeyen adlar
 /// düşürülmez — `unknown` olarak taşınır ki yeni bir event sessizce kaybolmasın
 /// (trace/log için) ama durum makinesini de etkilemesin.
-public enum AgentHookEventKind: Sendable, Equatable, Hashable {
+public enum AgentHookEventKind: Codable, Sendable, Equatable, Hashable {
     case sessionStart
     case sessionEnd
     case userPromptSubmit
@@ -75,7 +75,7 @@ public enum AgentHookEventKind: Sendable, Equatable, Hashable {
 /// Hook script'inin ilettiği tek olay — ham JSON'dan yalnız durum çıkarımı için
 /// gereken alanlar süzülür (karar 45). Prompt metni gibi büyük alanlar
 /// taşınmaz; UI'ya ham hook gövdesi sızmaz.
-public struct AgentHookEvent: Sendable, Equatable {
+public struct AgentHookEvent: Codable, Sendable, Equatable {
     public let provider: AgentProvider
     public let terminalID: TerminalID
     public let kind: AgentHookEventKind

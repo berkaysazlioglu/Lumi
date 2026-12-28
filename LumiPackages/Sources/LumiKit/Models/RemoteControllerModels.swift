@@ -30,10 +30,13 @@ public struct RemoteSessionInfo: Sendable, Equatable, Identifiable {
     public var provider: AgentProvider?
     public var awaitingDecision: Bool
     public var lastActivityAt: Date?
+    /// Hub tam chat'i sunuyor (karar 215); eski hub'da `nil`.
+    public var chat: RemoteChatDescriptor?
 
     public init(
         id: String, title: String? = nil, repoName: String, status: String,
-        provider: AgentProvider? = nil, awaitingDecision: Bool = false, lastActivityAt: Date? = nil
+        provider: AgentProvider? = nil, awaitingDecision: Bool = false, lastActivityAt: Date? = nil,
+        chat: RemoteChatDescriptor? = nil
     ) {
         self.id = id
         self.title = title
@@ -42,6 +45,7 @@ public struct RemoteSessionInfo: Sendable, Equatable, Identifiable {
         self.provider = provider
         self.awaitingDecision = awaitingDecision
         self.lastActivityAt = lastActivityAt
+        self.chat = chat
     }
 }
 

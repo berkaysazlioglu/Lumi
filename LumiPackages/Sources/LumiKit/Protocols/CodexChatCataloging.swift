@@ -1,7 +1,7 @@
 import Foundation
 
 /// Codex'in bu makinede sunduğu model (karar 214): `models_cache.json`.
-public struct CodexModel: Sendable, Equatable, Identifiable {
+public struct CodexModel: Codable, Sendable, Equatable, Identifiable {
     /// `gpt-6.3-astra`
     public let id: String
     public let displayName: String

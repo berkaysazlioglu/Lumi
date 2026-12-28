@@ -85,6 +85,9 @@ public final class ShellContext {
     /// kısa bir süre parlayıp nabız atar. Oturumluk.
     public internal(set) var highlightedCustomView: CustomViewID?
 
+    /// Bu kabuk bir hub'ın terminalini çiziyor (karar 215); yerel kabukta `nil`.
+    @ObservationIgnored var remoteChat: RemoteChatShellActions?
+
     // MARK: - Köprüler
 
     @ObservationIgnored public let viewProvider: any TerminalViewProviding

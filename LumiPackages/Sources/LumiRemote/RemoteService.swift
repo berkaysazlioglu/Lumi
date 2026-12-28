@@ -54,6 +54,8 @@ public final class RemoteService: RemoteServicing {
     private let chatSource: any ChatTranscriptSourcing
     /// Faz 2: Chat oturumu servisi (journal köprüsü için).
     private let chatSessions: any ChatSessionServicing
+    /// Controller'daki tam chat (karar 215); yoksa controller sade chat'e düşer.
+    private let chatHost: RemoteChatHost?
     /// Session başına chat tail task'ı (mode=chat aboneliği).
     private var chatSubscriptions: [TerminalID: Task<Void, Never>] = [:]
     /// Chat köprüsü diff durumu — oturum başına son yayınlanan mesaj id'leri ve akış bilgisi.
@@ -124,7 +126,8 @@ public final class RemoteService: RemoteServicing {
         locatorRetryDelay: Duration = .milliseconds(500),
         chatSessions: any ChatSessionServicing = NoopChatSessionService(),
         workspaces: any WorkspaceServicing = NoopWorkspaceServicing(),
-        config: any ConfigServicing
+        config: any ConfigServicing,
+        chatHost: RemoteChatHost.Services? = nil
     ) {
         self.configService = RemoteConfigService(paths: paths)
         self.appConfig = config
@@ -143,6 +146,7 @@ public final class RemoteService: RemoteServicing {
         self.transcriptLocator = transcriptLocator
         self.locatorRetryDelay = locatorRetryDelay
         self.chatSessions = chatSessions
+        self.chatHost = chatHost.map { RemoteChatHost(terminal: terminal, services: $0) }
     }
 
     public func events() -> AsyncStream<RemoteEvent> { broadcaster.stream() }
@@ -271,6 +275,7 @@ public final class RemoteService: RemoteServicing {
         seqCounters.removeAll()
         awaitingDecision.removeAll()
         subscribers.removeAll()
+        chatHost?.stop()
         hubInboundTask?.cancel(); hubInboundTask = nil
         let wasMobile = mobileActive, wasHub = hubActive
         mobileActive = false
@@ -365,6 +370,16 @@ public final class RemoteService: RemoteServicing {
                 handlePromptRespond(payload)
             case "chat_send":
                 await handleChatSend(payload)
+            case "command" where payload["action"] as? String == RemoteChatHost.action:
+                // Yalnız hub kanalı (karar 215): telefon bu isteği gönderemez.
+                guard channel != .mobile, let from, let chatHost else {
+                    await reply(type: "command_result", payload: CommandResult.failure(
+                        payload["commandId"] as? String, "unknown_action").payload, to: from, on: channel)
+                    return
+                }
+                await chatHost.handle(payload, from: from) { [weak self] frame in
+                    await self?.reply(type: "command_result", payload: frame.payload, to: from, on: channel)
+                }
             case "command":
                 let result = await commandHandler.handle(payload)
                 let createdChatSession = result.sessionId != nil
@@ -385,6 +400,7 @@ public final class RemoteService: RemoteServicing {
         switch event {
         case .spawned, .exited, .statusChanged:
             if case let .exited(id, _) = event {
+                chatHost?.terminalExited(id)
                 subscribers.remove(id)
                 chatModeTerminals.remove(id)
                 cancelSubscription(id)
@@ -401,15 +417,20 @@ public final class RemoteService: RemoteServicing {
         case .interruptInferred(let id):
             // Karar 104: düz non-working status DEĞİL — art arda Stop→UserPromptSubmit
             // yarışında yeni turn'ü düşürürdü; yalnız gerçek kesme çıkarımı kapatır.
+            chatHost?.noteInterrupt(id)
             await settleInterruptIfNeeded(id: id)
         case .claudeSessionIDChanged(let id, let sessionID):
             // Karar 140: `nil` = claude çıktı; izlenen transcript zaten bitti.
             if let sessionID { await retargetChat(id: id, sessionID: sessionID) }
+            // Karar 215: controller'daki tam chat yeni konuşmanın kimliğini buradan öğrenir.
+            await sendSessions()
+        case .codexSessionIDChanged, .providerChanged:
+            await sendSessions()
         case .awaitingDecisionChanged(let id, let awaiting):
             // Karar 105: telefon "karar bekliyor"u "bitti"den ayırır.
             let changed = awaiting ? awaitingDecision.insert(id).inserted : awaitingDecision.remove(id) != nil
             if changed { await sendSessions() }
-        case .titleChanged, .bell, .providerChanged, .codexSessionIDChanged, .claudeLaunchArgumentsChanged, .claudeAccountChanged,
+        case .titleChanged, .bell, .claudeLaunchArgumentsChanged, .claudeAccountChanged,
              .writeFailed, .stalled,
              .viewFocused, .linkActivated:
             break
@@ -478,7 +499,8 @@ public final class RemoteService: RemoteServicing {
                 kind: meta.provider == .claude ? "chat" : nil,
                 provider: meta.provider?.rawValue,
                 lastActivityAt: meta.lastActivityAt.timeIntervalSince1970 * 1000,
-                awaitingDecision: awaitingDecision.contains(meta.id)
+                awaitingDecision: awaitingDecision.contains(meta.id),
+                chat: chatHost == nil ? nil : meta.chatProvider.map { RemoteChatDescriptor(meta: meta, provider: $0) }
             )
         }
         // Stream-json chat oturumları (Faz 2): kind:"chat" ile listeye eklenir —
@@ -883,6 +905,7 @@ public final class RemoteService: RemoteServicing {
     }
 
     private func handleHookEvent(_ event: AgentHookEvent) async {
+        chatHost?.note(event)
         let id = event.terminalID
         let reducer = turnReducers[id] ?? {
             let r = TurnStatusReducer(now: turnClock)
@@ -1157,6 +1180,7 @@ public final class RemoteService: RemoteServicing {
     /// Ayrılan controller'ları listeden ve izleyicilerden düşürür; sahipsiz kalan akışları kapatır.
     func dropHubControllers(where matches: (String) -> Bool) {
         setHubControllers(hubControllers.filter { !matches($0.id) })
+        chatHost?.drop(where: matches)
         let orphaned = subscribers.removeSubscribers { key in
             RemoteSubscribers.hubConnection(of: key).map(matches) ?? false
         }

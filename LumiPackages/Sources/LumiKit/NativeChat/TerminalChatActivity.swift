@@ -2,8 +2,8 @@ import Foundation
 
 /// Claude'un başlattığı alt ajan (`Agent` / `Task` aracı) — chat'te kendi
 /// kartında görünür (karar 196).
-public struct TerminalChatAgentRun: Sendable, Equatable {
-    public enum Status: Sendable, Equatable {
+public struct TerminalChatAgentRun: Codable, Sendable, Equatable {
+    public enum Status: Codable, Sendable, Equatable {
         /// Çağrıldı, sonucu henüz yok (ön planda koşuyor).
         case running
         /// Arka planda başlatıldı; bitişi görev bildirimiyle gelir.
@@ -60,8 +60,8 @@ public struct TerminalChatAgentRun: Sendable, Equatable {
 }
 
 /// Arka planda koşan shell komutu (`Bash` + `run_in_background`).
-public struct TerminalChatShellRun: Sendable, Equatable {
-    public enum Status: Sendable, Equatable {
+public struct TerminalChatShellRun: Codable, Sendable, Equatable {
+    public enum Status: Codable, Sendable, Equatable {
         case running
         case completed
         case failed
@@ -82,8 +82,8 @@ public struct TerminalChatShellRun: Sendable, Equatable {
 
 /// `/compact` (ya da otomatik sıkıştırma) sınırı: ne kadar bağlam bırakıldığı
 /// ve Claude'un devraldığı özet.
-public struct TerminalChatCompaction: Sendable, Equatable {
-    public enum Trigger: Sendable, Equatable {
+public struct TerminalChatCompaction: Codable, Sendable, Equatable {
+    public enum Trigger: Codable, Sendable, Equatable {
         case manual
         case automatic
     }
@@ -104,8 +104,8 @@ public struct TerminalChatCompaction: Sendable, Equatable {
 
 /// Arka plan görevinin (ajan / shell) sonradan gelen haberi: görev bildirimi,
 /// `TaskStop` sonucu ya da alt ajanın teslim ettiği rapor.
-public struct TerminalChatTaskUpdate: Sendable, Equatable {
-    public enum Outcome: Sendable, Equatable {
+public struct TerminalChatTaskUpdate: Codable, Sendable, Equatable {
+    public enum Outcome: Codable, Sendable, Equatable {
         case completed
         case failed
         case stopped
@@ -145,8 +145,8 @@ public struct TerminalChatTaskUpdate: Sendable, Equatable {
 /// Araç sonucu: metni kırpılmış taşınır (yalnız araç satırı açılınca görünür),
 /// görseller yerleriyle. Arka plan başlatmaları ve ajan sonuçları yapısal
 /// alanlardan (`toolUseResult`) okunur.
-public struct TerminalChatToolResult: Sendable, Equatable {
-    public struct AgentOutcome: Sendable, Equatable {
+public struct TerminalChatToolResult: Codable, Sendable, Equatable {
+    public struct AgentOutcome: Codable, Sendable, Equatable {
         public let agentID: String?
         /// Arka planda başlatıldı — sonuç değil, yalnız başlatma onayı.
         public let isLaunch: Bool
@@ -243,9 +243,9 @@ public struct TerminalChatBackgroundTask: Sendable, Equatable, Identifiable {
 }
 
 /// Oturumun bildirdiği skill / özel komut (`skill_listing` kaydı).
-public struct TerminalChatSkill: Sendable, Equatable {
+public struct TerminalChatSkill: Codable, Sendable, Equatable {
     /// Skill'in geldiği yer (menüdeki etiket).
-    public enum Scope: Sendable, Equatable {
+    public enum Scope: Codable, Sendable, Equatable {
         case project
         case personal
         case builtIn

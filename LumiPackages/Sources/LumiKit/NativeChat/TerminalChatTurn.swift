@@ -3,7 +3,7 @@ import Foundation
 /// Bir tur (karar 214): kullanıcının mesajı + ajanın durulana dek yaptığı her
 /// şey. Biten tur cevabına katlanır; "Worked for 2m 14s" çubuğu açar.
 public struct TerminalChatTurn: Sendable, Equatable, Identifiable {
-    public enum Outcome: Sendable, Equatable {
+    public enum Outcome: Codable, Sendable, Equatable {
         case running
         case completed
         /// Kullanıcı durdurdu (Esc) ya da konuşma yarıda kaldı.
@@ -55,14 +55,14 @@ public struct TerminalChatTurn: Sendable, Equatable, Identifiable {
 
 /// Transkriptin tur sınırı haberi. Codex `task_started` / `task_complete` /
 /// `turn_aborted`, Claude `system/turn_duration` ve kesme notu.
-public enum TerminalChatTurnEvent: Sendable, Equatable {
+public enum TerminalChatTurnEvent: Codable, Sendable, Equatable {
     case started
     case ended(outcome: TerminalChatTurn.Outcome, durationMs: Int?)
 }
 
 /// Kutulu bildirim satırı: hata, uyarı, bilgi.
-public struct TerminalChatAlert: Sendable, Equatable {
-    public enum Tone: Sendable, Equatable {
+public struct TerminalChatAlert: Codable, Sendable, Equatable {
+    public enum Tone: Codable, Sendable, Equatable {
         case error
         case warning
         case info
@@ -83,7 +83,7 @@ public struct TerminalChatAlert: Sendable, Equatable {
     }
 }
 
-public struct TerminalChatUsageLimit: Sendable, Equatable {
+public struct TerminalChatUsageLimit: Codable, Sendable, Equatable {
     /// Limitin adı (`session`, `weekly`…); bilinmiyorsa `nil`.
     public let name: String?
     public let resetsAt: Date?

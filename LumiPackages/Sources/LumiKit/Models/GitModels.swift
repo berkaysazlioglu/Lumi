@@ -6,7 +6,7 @@ import Foundation
 /// KISA biçimdir (`main`, `origin/main`, `v1.0`); `refs/heads/` gibi önekler
 /// `kind` bilgisine dönüşür.
 public struct GitRef: Sendable, Equatable, Identifiable {
-    public enum Kind: Sendable, Equatable {
+    public enum Kind: Codable, Sendable, Equatable {
         /// Detached HEAD'in çıplak `HEAD` dekorasyonu.
         case head
         case localBranch
@@ -212,7 +212,7 @@ public struct UnifiedDiff: Sendable, Equatable {
     public var isEmpty: Bool { hunks.isEmpty && !isBinary }
 }
 
-public struct DiffHunk: Sendable, Equatable {
+public struct DiffHunk: Codable, Sendable, Equatable {
     public let header: String
     public let lines: [DiffLine]
 
@@ -222,8 +222,8 @@ public struct DiffHunk: Sendable, Equatable {
     }
 }
 
-public struct DiffLine: Sendable, Equatable {
-    public enum Kind: Sendable, Equatable {
+public struct DiffLine: Codable, Sendable, Equatable {
+    public enum Kind: Codable, Sendable, Equatable {
         case context
         case addition
         case deletion
@@ -268,8 +268,8 @@ public struct ImagePreview: Sendable, Equatable {
 
 // MARK: - File tree
 
-public struct FileTreeNode: Sendable, Equatable, Identifiable {
-    public enum NodeType: Sendable, Equatable {
+public struct FileTreeNode: Codable, Sendable, Equatable, Identifiable {
+    public enum NodeType: Codable, Sendable, Equatable {
         case file
         case folder
     }

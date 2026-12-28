@@ -17,9 +17,9 @@ final class RemoteHubLink {
     private let connection: any RelayConnecting
     private let onChange: @MainActor (RemoteHubLink) -> Void
     private var inboundTask: Task<Void, Never>?
-    /// Açık aynalar — oturum kimliği → (ayna kimliği, akış). Kimlik, eski aynanın geç gelen
-    /// bitişinin aynı oturuma açılmış yeni aynayı kapatmasını önler.
-    private var terminalSinks: [String: (token: UUID, continuation: AsyncStream<RemoteTerminalChunk>.Continuation)] = [:]
+    /// Açık aynalar — oturum kimliği → ayna kimliği → akış. Bir oturumu hem görünen ayna hem
+    /// chat'in ekran okuyucusu izleyebilir (karar 215); abonelik sonuncusu gidince bırakılır.
+    private var terminalSinks: [String: [UUID: AsyncStream<RemoteTerminalChunk>.Continuation]] = [:]
     /// Açık chat görünümleri (Claude terminalleri) — aynalarla aynı kimlik kuralı.
     private var chatSinks: [String: (token: UUID, continuation: AsyncStream<RemoteChatEvent>.Continuation)] = [:]
     /// Giden frame'ler tek tüketicili kuyruktan sırayla gider (tuş vuruşlarının sırası korunur).
@@ -30,6 +30,9 @@ final class RemoteHubLink {
     private var transcriptWaiters: [String: CheckedContinuation<[ChatMessage]?, Never>] = [:]
     private var screenWaiters: [String: CheckedContinuation<RemoteTerminalChunk?, Never>] = [:]
     private var commandSeq = 0
+    /// Tam chat'in akışları (karar 215): akış kimliği → hâlâ sıkışık gövdeler.
+    private var chatStreams: [String: AsyncStream<Data>.Continuation] = [:]
+    private var assemblers: [String: RemoteChatAssembler] = [:]
 
     init(hubId: String, connection: any RelayConnecting, onChange: @escaping @MainActor (RemoteHubLink) -> Void) {
         self.hubId = hubId
@@ -79,7 +82,7 @@ final class RemoteHubLink {
     /// Kullanıcı bağlantıyı bitirdi: aynalar da kapanır.
     func shutdown() async {
         await close(forgetPassword: true)
-        for sink in terminalSinks.values { sink.continuation.finish() }
+        for sink in terminalSinks.values.flatMap(\.values) { sink.finish() }
         terminalSinks.removeAll()
         for sink in chatSinks.values { sink.continuation.finish() }
         chatSinks.removeAll()
@@ -92,9 +95,7 @@ final class RemoteHubLink {
     func terminalOutput(sessionId: String) -> AsyncStream<RemoteTerminalChunk> {
         let (stream, continuation) = AsyncStream.makeStream(of: RemoteTerminalChunk.self)
         let token = UUID()
-        let previous = terminalSinks[sessionId]
-        terminalSinks[sessionId] = (token, continuation)
-        previous?.continuation.finish()
+        terminalSinks[sessionId, default: [:]][token] = continuation
         continuation.onTermination = { [weak self] _ in
             Task { @MainActor in self?.releaseTerminal(sessionId, token: token) }
         }
@@ -176,13 +177,15 @@ final class RemoteHubLink {
     }
 
     /// Komut gönderir ve `command_result`'ı bekler (en fazla `commandTimeout`).
-    func command(_ build: (String) -> [String: Any]) async throws -> RemoteControllerWire.CommandReply {
+    func command(
+        timeout limit: Duration = commandTimeout, _ build: (String) -> [String: Any]
+    ) async throws -> RemoteControllerWire.CommandReply {
         guard state.isConnected else { throw RemoteControllerError.notConnected }
         commandSeq += 1
         let commandId = "\(hubId.prefix(8))-\(commandSeq)"
         send(type: "command", payload: build(commandId))
         let timeout = Task { [weak self] in
-            try? await Task.sleep(for: Self.commandTimeout)
+            try? await Task.sleep(for: limit)
             self?.resolveCommand(commandId, reply: nil)
         }
         let reply = await withCheckedContinuation { pendingCommands[commandId] = $0 }
@@ -190,6 +193,85 @@ final class RemoteHubLink {
         guard let reply else { throw state.isConnected ? RemoteControllerError.timedOut : .notConnected }
         guard reply.ok else { throw RemoteControllerError.failed(reply.error ?? "failed") }
         return reply
+    }
+
+    // MARK: - Tam chat (karar 215)
+
+    func chatRequest(sessionId: String, _ request: RemoteChatRequest, timeout: Duration) async throws -> RemoteChatReply {
+        let body = try Self.encoded(request)
+        let reply = try await command(timeout: timeout) {
+            RemoteControllerWire.chatRequestCommand(commandId: $0, sessionId: sessionId, body: body)
+        }
+        guard let packed = reply.packed else { return .done }
+        return try await Task.detached { try RemoteChatFrames.decode(RemoteChatReply.self, from: packed) }.value
+    }
+
+    /// Cevabı beklenmeyen istek; giden kuyruktaki sırası korunur.
+    func postChat(sessionId: String, _ request: RemoteChatRequest) throws {
+        guard state.isConnected else { throw RemoteControllerError.notConnected }
+        commandSeq += 1
+        send(type: "command", payload: RemoteControllerWire.chatRequestCommand(
+            commandId: "\(hubId.prefix(8))-\(commandSeq)", sessionId: sessionId, body: try Self.encoded(request)))
+    }
+
+    /// Gövdeler main dışında, geliş sırasıyla çözülür (büyük bir sohbetin ilk görüntüsü MB'larcadır).
+    func chatStream(sessionId: String, _ make: (String) -> RemoteChatRequest) -> AsyncStream<RemoteChatPush> {
+        let streamID = UUID().uuidString
+        let (bodies, continuation) = AsyncStream.makeStream(of: Data.self)
+        chatStreams[streamID] = continuation
+        do { try postChat(sessionId: sessionId, make(streamID)) } catch {
+            chatStreams[streamID] = nil
+            return AsyncStream { $0.finish() }
+        }
+        let end: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in self?.endChatStream(streamID, sessionId: sessionId) }
+        }
+        return AsyncStream { output in
+            let task = Task.detached(priority: .userInitiated) {
+                for await body in bodies {
+                    guard let push = try? RemoteChatFrames.decode(RemoteChatPush.self, from: body) else { continue }
+                    if push == .ended { break }
+                    output.yield(push)
+                }
+                output.finish()
+            }
+            output.onTermination = { _ in
+                task.cancel()
+                end()
+            }
+        }
+    }
+
+    private func endChatStream(_ streamID: String, sessionId: String) {
+        assemblers[RemoteChatHost.streamPrefix + streamID] = nil
+        guard chatStreams.removeValue(forKey: streamID) != nil else { return }
+        try? postChat(sessionId: sessionId, .unfollow(streamID: streamID))
+    }
+
+    private static func encoded(_ request: RemoteChatRequest) throws -> String {
+        String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+    }
+
+    /// Parçalı gövdeyi toplar. `nil`: parça bekleniyor ya da akışa ait.
+    private func assembled(_ reply: RemoteControllerWire.CommandReply) -> RemoteControllerWire.CommandReply? {
+        guard reply.data["part"] != nil else { return reply }
+        let id = reply.commandId
+        let isStream = id.hasPrefix(RemoteChatHost.streamPrefix)
+        let streamID = String(id.dropFirst(RemoteChatHost.streamPrefix.count))
+        // Bırakılmış akışın / süresi dolmuş isteğin geç gelen parçaları toplanmaz.
+        guard isStream ? chatStreams[streamID] != nil : pendingCommands[id] != nil else {
+            assemblers[id] = nil
+            return nil
+        }
+        guard let packed = assemblers[id, default: RemoteChatAssembler()].append(reply.data) else { return nil }
+        assemblers[id] = nil
+        if isStream {
+            chatStreams[streamID]?.yield(packed)
+            return nil
+        }
+        var complete = reply
+        complete.packed = packed
+        return complete
     }
 
     // MARK: - Gelen frame'ler
@@ -259,7 +341,7 @@ final class RemoteHubLink {
             onChange(self)
         case "scrollback", "data":
             guard let (sessionId, chunk) = RemoteControllerWire.terminalChunk(type: type, payload: payload) else { return }
-            terminalSinks[sessionId]?.continuation.yield(chunk)
+            for sink in (terminalSinks[sessionId] ?? [:]).values { sink.yield(chunk) }
             if chunk.isSnapshot { screenWaiters.removeValue(forKey: sessionId)?.resume(returning: chunk) }
         case "chat", "chat_append", "chat_status", "prompt":
             guard let (sessionId, event) = RemoteControllerWire.chatEvent(type: type, payload: payload) else { return }
@@ -268,7 +350,7 @@ final class RemoteHubLink {
                 transcriptWaiters.removeValue(forKey: sessionId)?.resume(returning: messages)
             }
         case "command_result":
-            guard let reply = RemoteControllerWire.commandReply(payload) else { return }
+            guard let reply = RemoteControllerWire.commandReply(payload).flatMap(assembled) else { return }
             resolveCommand(reply.commandId, reply: reply)
         default:
             break
@@ -282,8 +364,9 @@ final class RemoteHubLink {
     }
 
     private func releaseTerminal(_ sessionId: String, token: UUID) {
-        // Aynı oturuma yeni bir ayna açıldıysa eskisinin bitişi onu kapatmamalı.
-        guard terminalSinks[sessionId]?.token == token else { return }
+        guard terminalSinks[sessionId]?.removeValue(forKey: token) != nil else { return }
+        // Aynı oturumu izleyen başka bir ayna varsa abonelik sürer.
+        guard terminalSinks[sessionId]?.isEmpty == true else { return }
         terminalSinks[sessionId] = nil
         if state.isConnected { send(type: "unsubscribe", payload: ["sessionId": sessionId, "mode": "terminal"]) }
     }
@@ -309,6 +392,10 @@ final class RemoteHubLink {
         let pending = pendingCommands
         pendingCommands.removeAll()
         for continuation in pending.values { continuation.resume(returning: nil) }
+        assemblers.removeAll()
+        let streams = chatStreams
+        chatStreams.removeAll()
+        for stream in streams.values { stream.finish() }
         let transcripts = transcriptWaiters, screens = screenWaiters
         transcriptWaiters.removeAll()
         screenWaiters.removeAll()

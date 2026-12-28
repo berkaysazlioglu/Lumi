@@ -3,7 +3,7 @@ import Foundation
 /// Bir dosya düzenlemesinin chat'te gösterilen farkı (karar 211): araç
 /// satırında (transkriptin `structuredPatch`'i) ve izin kartında (henüz
 /// uygulanmamış `old_string` → `new_string`).
-public struct TerminalChatDiff: Sendable, Equatable {
+public struct TerminalChatDiff: Codable, Sendable, Equatable {
     public let hunks: [DiffHunk]
     public let additions: Int
     public let deletions: Int

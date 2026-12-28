@@ -72,6 +72,8 @@ public final class TerminalChatComposer {
     public internal(set) var focusRequest = 0
     /// Son gönderim/ek hatası — kullanıcıya composer'ın üstünde gösterilir.
     public internal(set) var notice: String?
+    /// Hub'a taşınmakta olan ek grubu sayısı (karar 215).
+    public internal(set) var uploads = 0
 
     // MARK: Karar 211
 

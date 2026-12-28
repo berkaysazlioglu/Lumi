@@ -21,6 +21,7 @@ enum AppMenuCommands {
         newRemoteTerminal: @escaping () -> Bool = { false },
         closeRemoteTerminal: @escaping () -> Bool = { false },
         terminalSearch: @escaping () -> TerminalSearchStore? = { nil },
+        remoteChat: @escaping () -> (hub: RemoteHubChat, id: TerminalID)? = { nil },
         terminalChat: @escaping () -> TerminalChatStore? = { nil }
     ) {
         // Karar 103/108: ⌘T aktif terminal YÜZEYİNE vurur — repo route'unda o
@@ -89,12 +90,13 @@ enum AppMenuCommands {
             shared.layout.toggleMaximize(id, in: scope)
         }
         dispatcher.register(.toggleChatView) {
+            if let (hub, id) = remoteChat() { return hub.chat.toggle(id) }
             guard shared.navigation.activeRoute.terminalScope != nil, let chat = terminalChat(),
                   let id = shared.terminals.activeTerminalID, !shared.terminals.isMinimized(id),
                   let meta = shared.terminals.meta(for: id), meta.supportsChat || chat.isOpen(id) else { return }
             chat.toggle(id)
         }
-        registerTerminalSearch(in: dispatcher, shared: shared, store: terminalSearch, chat: terminalChat)
+        registerTerminalSearch(in: dispatcher, shared: shared, store: terminalSearch, chat: terminalChat, remoteChat: remoteChat)
         dispatcher.register(.toggleLeftSidebar) { shared.layout.toggleSlot(.left) }
         dispatcher.register(.toggleRightSidebar) { shared.layout.toggleSlot(.right) }
         dispatcher.register(.toggleFocusMode) { shared.layout.toggleFocusMode() }
@@ -113,8 +115,14 @@ enum AppMenuCommands {
         in dispatcher: MenuActionDispatcher,
         shared: SharedStores,
         store: @escaping () -> TerminalSearchStore?,
-        chat: @escaping () -> TerminalChatStore?
+        chat: @escaping () -> TerminalChatStore?,
+        remoteChat: @escaping () -> (hub: RemoteHubChat, id: TerminalID)?
     ) {
+        /// Karar 215: Remote route'unda seçili uzak chat; ham aynada arama yoktur.
+        func remoteTarget() -> (chat: TerminalChatStore, id: TerminalID)? {
+            guard let (hub, id) = remoteChat(), hub.chat.isOpen(id) else { return nil }
+            return (hub.chat, hub.chat.shownConversation(id))
+        }
         /// Karar 152: kart chat görünümündeyse aynı tuşlar chat aramasına gider.
         func chatTarget(_ id: TerminalID) -> TerminalChatStore? {
             guard let chat = chat(), chat.isOpen(id) else { return nil }
@@ -127,17 +135,20 @@ enum AppMenuCommands {
             return id
         }
         dispatcher.register(.findInTerminal) {
+            if let remote = remoteTarget() { return remote.chat.openSearch(remote.id) }
             guard let id = target() else { return }
             // Alt ajan görünümü açıksa arama onundur (karar 214).
             if let chat = chatTarget(id) { return chat.openSearch(chat.shownConversation(id)) }
             store()?.open(id)
         }
         dispatcher.register(.findNextInTerminal) {
+            if let remote = remoteTarget() { return remote.chat.nextMatch(remote.id) }
             guard let id = target() else { return }
             if let chat = chatTarget(id) { return chat.nextMatch(chat.shownConversation(id)) }
             store()?.navigateFromShortcut(id, forward: true)
         }
         dispatcher.register(.findPreviousInTerminal) {
+            if let remote = remoteTarget() { return remote.chat.previousMatch(remote.id) }
             guard let id = target() else { return }
             if let chat = chatTarget(id) { return chat.previousMatch(chat.shownConversation(id)) }
             store()?.navigateFromShortcut(id, forward: false)
