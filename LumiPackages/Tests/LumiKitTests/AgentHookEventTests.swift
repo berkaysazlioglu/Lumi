@@ -10,6 +10,15 @@ final class AgentHookEventTests: XCTestCase {
         AgentHookEvent.parse(provider: provider, terminalID: terminal, body: Data(json.utf8))
     }
 
+    /// Karar 217: claude 2.1.358'in `/branch` olayları.
+    func testBranchEventsCarryReasonAndForkSource() throws {
+        let end = try XCTUnwrap(parse(#"{"hook_event_name":"SessionEnd","session_id":"a","reason":"resume"}"#))
+        XCTAssertEqual(end.reason, "resume")
+        let start = try XCTUnwrap(parse(#"{"hook_event_name":"SessionStart","session_id":"b","source":"fork"}"#))
+        XCTAssertTrue(start.isClaudeForkStart)
+        XCTAssertFalse(start.switchesClaudeConversation, "iç içe --fork-session de aynı kaynağı bildirir")
+    }
+
     func testParsesCoreFields() throws {
         let event = try XCTUnwrap(parse("""
         {"hook_event_name":"PreToolUse","session_id":"s1","agent_id":"a-1",

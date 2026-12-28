@@ -87,8 +87,10 @@ public struct AgentHookEvent: Codable, Sendable, Equatable {
     /// `TeammateIdle` yalnız `teammate_name` taşır.
     public let teammateName: String?
     public let toolName: String?
-    /// `SessionStart.source` (`startup` / `resume` / `clear` / `compact`).
+    /// `SessionStart.source` (`startup` / `resume` / `clear` / `compact` / `fork`).
     public let source: String?
+    /// `SessionEnd.reason` (`clear` / `resume` / `prompt_input_exit` / `other`…).
+    public let reason: String?
     /// `PostCompact.trigger` (`manual` / `auto`).
     public let trigger: String?
     /// `Stop.is_interrupt` — kullanıcı turn'ü kesti.
@@ -131,6 +133,7 @@ public struct AgentHookEvent: Codable, Sendable, Equatable {
         teammateName: String? = nil,
         toolName: String? = nil,
         source: String? = nil,
+        reason: String? = nil,
         trigger: String? = nil,
         isInterrupt: Bool = false,
         promptHead: String? = nil,
@@ -154,6 +157,7 @@ public struct AgentHookEvent: Codable, Sendable, Equatable {
         self.teammateName = teammateName
         self.toolName = toolName
         self.source = source
+        self.reason = reason
         self.trigger = trigger
         self.isInterrupt = isInterrupt
         self.promptHead = promptHead
@@ -173,8 +177,9 @@ public struct AgentHookEvent: Codable, Sendable, Equatable {
     /// Lider (ana ajan) olayı mı — alt ajan kimliği taşımayan.
     public var isLead: Bool { agentID == nil }
 
-    /// Karar 94: Claude terminalinin izlediği oturumu değiştirebilen TEK olay —
-    /// lider `SessionStart`, kaynağı `/clear` ya da `/resume`. Diğer olayların
+    /// Karar 94: Claude terminalinin izlediği oturumu tek başına değiştirebilen
+    /// olay — lider `SessionStart`, kaynağı `/clear` ya da `/resume` (`/branch`
+    /// ek kanıt ister: `isClaudeForkStart`). Diğer olayların
     /// farklı `session_id`'si yok sayılır: hook env'i alt süreçlere miras kalır,
     /// Bash aracında koşan iç içe bir `claude -p` da "lider" olay üretir ve
     /// kimliği ele geçirirdi; `/clear`'ın eski kimlikli `SessionEnd`'i geç
@@ -182,6 +187,13 @@ public struct AgentHookEvent: Codable, Sendable, Equatable {
     public var switchesClaudeConversation: Bool {
         provider == .claude && isLead && kind == .sessionStart
             && (source == "clear" || source == "resume")
+    }
+
+    /// Karar 217: `/branch` konuşmayı yeni bir oturuma kopyaladı. İç içe
+    /// `claude -p --resume … --fork-session` de aynı kaynağı bildirdiği için
+    /// tek başına kimliği değiştirmez (`ClaudeConversationTracker`).
+    public var isClaudeForkStart: Bool {
+        provider == .claude && isLead && kind == .sessionStart && source == "fork"
     }
 
     /// Orca `isAskUserQuestionTool`: Claude `AskUserQuestion`, Codex
@@ -229,6 +241,7 @@ extension AgentHookEvent {
             // Codex bazı sürümlerde `name` kullanır (Orca `extractCodexToolFields`).
             toolName: toolName,
             source: string(dict["source"]),
+            reason: string(dict["reason"]),
             trigger: string(dict["trigger"]),
             isInterrupt: dict["is_interrupt"] as? Bool ?? false,
             promptHead: string(dict["prompt"]).map { String($0.prefix(promptHeadLimit)) },
