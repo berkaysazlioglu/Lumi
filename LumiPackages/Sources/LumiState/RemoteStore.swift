@@ -12,6 +12,9 @@ public final class RemoteStore {
     /// Sunucunun kalıcı reddi (karar 146).
     public private(set) var serverIssue: RemoteServerIssue?
 
+    /// Yerel ağ dinleyicisi (karar 216).
+    public private(set) var directStatus = RemoteDirectStatus()
+
     private let service: any RemoteServicing
     private var consumeTask: Task<Void, Never>?
 
@@ -20,6 +23,7 @@ public final class RemoteStore {
         self.state = service.state
         self.config = service.currentConfig
         self.serverIssue = service.serverIssue
+        self.directStatus = service.directStatus
     }
 
     public func start() {
@@ -35,6 +39,8 @@ public final class RemoteStore {
                     self.hubState = newState
                 case .hubControllersChanged(let controllers):
                     self.hubControllers = controllers
+                case .directStatusChanged(let status):
+                    self.directStatus = status
                 case .configChanged:
                     break
                 case .serverIssueChanged(let issue):
@@ -79,6 +85,11 @@ public final class RemoteStore {
 
     public func setHubName(_ name: String) async {
         await service.setHubName(name)
+        refresh()
+    }
+
+    public func setDirectSharing(enabled: Bool, port: UInt16) async {
+        await service.setDirectSharing(enabled: enabled, port: port)
         refresh()
     }
 

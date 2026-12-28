@@ -11,18 +11,22 @@ struct RemoteThisMacSection: View {
     @State private var passwordDraft = ""
     @State private var confirmDraft = ""
     @State private var passwordError: String?
-    /// Şifre formu paylaşmayı açmak için mi açıldı (kaydedince paylaşım da açılır).
-    @State private var shareAfterPassword = false
+    /// Şifre formu bir paylaşımı açmak için açıldıysa kaydedince o da açılır.
+    @State private var afterPassword: AfterPassword?
+
+    private enum AfterPassword { case shareOnServer, allowDirect }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             RemoteSectionHeader(title: "This Mac", trailing: statusLabel)
-            LumiToggleRow(
-                title: "Share This Mac",
-                hint: "Other Macs on this server can open and drive terminals here with the password.",
-                // Method referansı (`set: setSharing`) Swift 6.2.3 release IRGen'ini
-                // çökertiyordu (@isolated(any) Binding<Bool> thunk'ı) — closure şart.
-                isOn: Binding(get: { remote.config.hubEnabled }, set: { setSharing($0) }))
+            if remote.hasServer {
+                LumiToggleRow(
+                    title: "Share This Mac",
+                    hint: "Other Macs on this server can open and drive terminals here with the password.",
+                    // Method referansı (`set: setSharing`) Swift 6.2.3 release IRGen'ini
+                    // çökertiyordu (@isolated(any) Binding<Bool> thunk'ı) — closure şart.
+                    isOn: Binding(get: { remote.config.hubEnabled }, set: { setSharing($0) }))
+            }
             HStack(spacing: Theme.Spacing.md) {
                 LumiTextInput(text: $nameDraft, placeholder: remote.hubDisplayName, onSubmit: saveName)
                 LumiActionButton(title: "Rename", action: saveName)
@@ -33,7 +37,7 @@ struct RemoteThisMacSection: View {
             } else {
                 HStack(spacing: Theme.Spacing.md) {
                     LumiActionButton(title: remote.hasHubPassword ? "Change Password…" : "Set Password…") {
-                        shareAfterPassword = false
+                        afterPassword = nil
                         isEditingPassword = true
                     }
                     if remote.hasHubPassword {
@@ -46,12 +50,17 @@ struct RemoteThisMacSection: View {
             if !remote.hubControllers.isEmpty {
                 controllers
             }
+            RemoteDirectSection(remote: remote) {
+                afterPassword = .allowDirect
+                isEditingPassword = true
+            }
+            .padding(.top, Theme.Spacing.lg)
         }
         .onAppear { nameDraft = remote.config.hubName }
     }
 
     private var statusLabel: String? {
-        guard remote.config.hubEnabled else { return nil }
+        guard remote.hasServer, remote.config.hubEnabled else { return nil }
         switch remote.hubState {
         case .connected: return "sharing"
         case .connecting: return "connecting…"
@@ -61,7 +70,7 @@ struct RemoteThisMacSection: View {
 
     private var passwordForm: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            Text(shareAfterPassword ? "Set a password to share this Mac." : "Changing the password disconnects everyone.")
+            Text(afterPassword != nil ? "Set a password to share this Mac." : "Changing the password disconnects everyone.")
                 .modifier(RemoteHintStyle())
             LumiTextInput(text: $passwordDraft, placeholder: "Password", autofocus: true, isSecure: true)
             LumiTextInput(text: $confirmDraft, placeholder: "Repeat password", isSecure: true, onSubmit: savePassword)
@@ -69,7 +78,7 @@ struct RemoteThisMacSection: View {
                 Text(passwordError).font(Theme.Typography.labelMono).foregroundStyle(Theme.error)
             }
             HStack(spacing: Theme.Spacing.md) {
-                LumiActionButton(title: shareAfterPassword ? "Save & Share" : "Save", kind: .primary, action: savePassword)
+                LumiActionButton(title: afterPassword != nil ? "Save & Share" : "Save", kind: .primary, action: savePassword)
                 LumiActionButton(title: "Cancel") { resetPasswordForm() }
             }
         }
@@ -102,7 +111,7 @@ struct RemoteThisMacSection: View {
             Task { await remote.setHubEnabled(enabled) }
             return
         }
-        shareAfterPassword = true
+        afterPassword = .shareOnServer
         isEditingPassword = true
     }
 
@@ -115,11 +124,15 @@ struct RemoteThisMacSection: View {
     private func savePassword() {
         guard !passwordDraft.isEmpty else { passwordError = "Enter a password."; return }
         guard passwordDraft == confirmDraft else { passwordError = "The passwords don't match."; return }
-        let password = passwordDraft, share = shareAfterPassword
+        let password = passwordDraft, next = afterPassword
         Task {
             do {
                 try await remote.setHubPassword(password)
-                if share { await remote.setHubEnabled(true) }
+                switch next {
+                case .shareOnServer: await remote.setHubEnabled(true)
+                case .allowDirect: await remote.setDirectSharing(enabled: true, port: remote.config.directPort)
+                case nil: break
+                }
                 resetPasswordForm()
             } catch {
                 passwordError = "Couldn't save the password to the Keychain."
@@ -129,7 +142,7 @@ struct RemoteThisMacSection: View {
 
     private func resetPasswordForm() {
         isEditingPassword = false
-        shareAfterPassword = false
+        afterPassword = nil
         passwordDraft = ""
         confirmDraft = ""
         passwordError = nil

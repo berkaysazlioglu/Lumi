@@ -2,10 +2,12 @@ import Foundation
 import LumiKit
 
 /// Relay'deki iki kanal: telefonun token'lı odası ve Mac'ten Mac'e hub kanalı (docs/design/08).
-/// İkisi de aynı sunucuya aynı server token'ıyla bağlanır (karar 146).
+/// İkisi de aynı sunucuya aynı server token'ıyla bağlanır (karar 146). `direct` sunucusuzdur:
+/// yerel ağdaki controller'lar bu Mac'in kendi dinleyicisine bağlanır (karar 216).
 enum RemoteChannel: String, Sendable {
     case mobile
     case hub
+    case direct
 }
 
 /// Bu Mac'in hub olarak paylaşılması (docs/design/08-mac-remote.md, "Hub tarafı").
@@ -37,7 +39,7 @@ extension RemoteService {
     }
 
     /// Relay'in ilettiği bağlanma isteğini şifreyle doğrulayıp `attach_result` döner.
-    func handleAttachRequest(_ payload: [String: Any]) async {
+    func handleAttachRequest(_ payload: [String: Any], on channel: RemoteChannel = .hub) async {
         guard let requestId = payload["requestId"] as? String,
               let connectionId = payload["connectionId"] as? String else { return }
         let controllerId = payload["controllerId"] as? String ?? connectionId
@@ -47,7 +49,7 @@ extension RemoteService {
         var result: [String: Any] = ["requestId": requestId, "ok": error == nil]
         if let error { result["error"] = error }
         rlog("hub: attach \(error == nil ? "kabul" : "ret (\(error!))") controller=\(name)")
-        await sendOnHub(type: "attach_result", payload: result)
+        await send(type: "attach_result", payload: result, on: channel)
         guard error == nil else { return }
         setHubControllers(hubControllers.filter { $0.id != connectionId }
             + [RemoteHubController(id: connectionId, name: name)])
@@ -85,7 +87,10 @@ extension RemoteService {
         guard let hubSecrets else { throw RemoteHubError.notConfigured }
         await revokeControllers()
         try await hubSecrets.removePassword()
-        await updateConfig { $0.hubEnabled = false }
+        await updateConfig { 
+            $0.hubEnabled = false
+            $0.directEnabled = false
+        }
         await restart()
     }
 
@@ -114,7 +119,9 @@ extension RemoteService {
     }
 
     private func revokeControllers() async {
-        await sendOnHub(type: "revoke_controllers", payload: [:])
+        for channel in activeControllerChannels {
+            await send(type: "revoke_controllers", payload: [:], on: channel)
+        }
         dropHubControllers(where: { _ in true })
     }
 }

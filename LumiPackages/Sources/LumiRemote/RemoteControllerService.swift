@@ -23,18 +23,36 @@ public final class RemoteControllerService: RemoteControllerServicing {
     }
 
     private let makeConnection: @MainActor () -> any RelayConnecting
-    private let keychain: any KeychainAccessing
+    let keychain: any KeychainAccessing
     private let broadcaster = EventBroadcaster<RemoteControllerEvent>()
     private var settings: Settings?
     private var directory: (any RelayConnecting)?
     private var directoryTask: Task<Void, Never>?
-    private var links: [String: RemoteHubLink] = [:]
+    private(set) var links: [String: RemoteHubLink] = [:]
+    /// Sunucunun directory'sindeki hub'lar; `hubs` bunlar + adresle eklenenlerdir.
+    private var directoryHubs: [RemoteHubInfo] = []
+    /// Bu Mac'in adı ve kimliği; sunucu yokken de doğrudan bağlantılar kullanır.
+    private var identity: RemoteControllerIdentity?
+
+    // Adresle eklenen hub'lar (karar 216, `+Direct`).
+    var directHubs: [DirectHub] = []
+    var hasLoadedDirectHubs = false
+    /// Son denemede ulaşılabilen hub'lar.
+    var reachableDirectHubs: Set<String> = []
+    var directRetries: [String: Task<Void, Never>] = [:]
+    var directBackoffs: [String: ReconnectBackoff] = [:]
+    var networkTask: Task<Void, Never>?
+    let network: any NetworkPathSignaling
+    /// Liste değişti — `remote.json`'a yazan bağlar.
+    public var onDirectHubsChanged: @MainActor ([DirectHub]) -> Void = { _ in }
 
     public init(
         keychain: any KeychainAccessing,
+        network: any NetworkPathSignaling = NetworkPathSignal.shared,
         makeConnection: (@MainActor () -> any RelayConnecting)? = nil
     ) {
         self.keychain = keychain
+        self.network = network
         self.makeConnection = makeConnection ?? { RelayConnection() }
     }
 
@@ -51,6 +69,7 @@ public final class RemoteControllerService: RemoteControllerServicing {
     // MARK: - Directory
 
     public func configure(endpoint: RelayEndpoint?, identity: RemoteControllerIdentity) {
+        self.identity = identity
         let next = endpoint.map { Settings(endpoint: $0, identity: identity) }
         guard next != settings else { return }
         let serverChanged = next?.endpoint != settings?.endpoint
@@ -60,6 +79,9 @@ public final class RemoteControllerService: RemoteControllerServicing {
 
     public func stop() {
         settings = nil
+        networkTask?.cancel()
+        networkTask = nil
+        for hub in directHubs { disconnect(hubId: hub.id) }
         Task { await self.reopenDirectory(dropLinks: true) }
     }
 
@@ -69,9 +91,10 @@ public final class RemoteControllerService: RemoteControllerServicing {
         if let directory { await directory.stop() }
         directory = nil
         if dropLinks {
-            let all = links.values
-            links.removeAll()
-            for link in all { await link.shutdown() }
+            // Yalnız sunucudan geçen bağlantılar düşer (karar 216).
+            let relayed = links.filter { !isDirect($0.key) }
+            for hubId in relayed.keys { links[hubId] = nil }
+            for link in relayed.values { await link.shutdown() }
         }
         setHubs([])
         setDirectoryIssue(nil)
@@ -112,8 +135,8 @@ public final class RemoteControllerService: RemoteControllerServicing {
 
     /// Bekleyen bağlantılardan hub'ı yeniden çevrimiçi olanları açar.
     private func reconnectReturningHubs() {
-        for hub in hubs where hub.isOnline {
-            guard let link = links[hub.id], link.state == .waitingForHub, let password = link.password else { continue }
+        for hub in directoryHubs where hub.isOnline {
+            guard !isDirect(hub.id), let link = links[hub.id], link.state == .waitingForHub, let password = link.password else { continue }
             Task { await self.open(link, password: password) }
         }
     }
@@ -143,9 +166,12 @@ public final class RemoteControllerService: RemoteControllerServicing {
     }
 
     public func disconnect(hubId: String) {
+        cancelDirectRetry(hubId)
+        directBackoffs[hubId] = nil
         guard let link = links.removeValue(forKey: hubId) else { return }
         Task {
             await link.shutdown()
+            self.publishHubs()
             self.notify(hubId: hubId, state: .disconnected)
         }
     }
@@ -241,14 +267,17 @@ public final class RemoteControllerService: RemoteControllerServicing {
     // MARK: - Yardımcılar
 
     private func makeLink(_ hubId: String) -> RemoteHubLink {
-        let link = RemoteHubLink(hubId: hubId, connection: makeConnection()) { [weak self] link in
+        let link = RemoteHubLink(hubId: hubId, connection: directHubs.first { $0.id == hubId }.map(makeDirectConnection) ?? makeConnection()) { [weak self] link in
             self?.linkDidChange(link)
         }
         links[hubId] = link
         return link
     }
 
-    private func open(_ link: RemoteHubLink, password: String) async {
+    func open(_ link: RemoteHubLink, password: String) async {
+        if let hub = directHubs.first(where: { $0.id == link.hubId }), let identity {
+            return await link.open(endpoint: Self.directEndpoint(hub), identity: identity, password: password)
+        }
         guard let settings else {
             notify(hubId: link.hubId, state: .rejected(reason: "no_server"))
             return
@@ -262,6 +291,7 @@ public final class RemoteControllerService: RemoteControllerServicing {
             let hubId = link.hubId
             Task { try? await self.keychain.deletePassword(service: Self.keychainService, account: hubId) }
         }
+        if links[link.hubId] === link, isDirect(link.hubId) { directLinkChanged(link) }
         broadcaster.send(.linkChanged(hubId: link.hubId, link.state))
         broadcaster.send(.snapshotChanged(hubId: link.hubId, link.snapshot))
     }
@@ -271,6 +301,14 @@ public final class RemoteControllerService: RemoteControllerServicing {
     }
 
     private func setHubs(_ list: [RemoteHubInfo]) {
+        directoryHubs = list
+        publishHubs()
+    }
+
+    /// Aynı Mac hem sunucuda hem yerel ağda görünebilir: iki ayrı yoldur, iki satır kalır ve
+    /// yerel olanı adresiyle ayırt edilir.
+    func publishHubs() {
+        let list = directHubs.map(info) + directoryHubs
         guard hubs != list else { return }
         hubs = list
         broadcaster.send(.hubsChanged(list))

@@ -106,3 +106,21 @@ Ham ayna hub'ın `cols×rows` ızgarasına bağlıdır; farklı boyuttaki pencer
 - **Arayüz (LumiUI).** `RemoteChatView`: Claude Code TUI dili (`> prompt` bantlı, `● metin`, `● Araç(arg)` + `⎿` katlı çıktı, tıklayınca açılır), Mac'in terminal fontu, metin seçilebilir, dipteyken yeni çıktıyı izler (`Jump to bottom`), `Load earlier messages`, `Syncing…`; altta turn şeridi (`Working Ns`, araç, `Stop`), bekleyen kart (`RemoteChatPromptCard` — onay seçenekleri, tek/çoklu seçim, serbest metin, gruplu sorular) ve mesaj kutusu (`RemoteChatComposer` — sarılmış `NSTextView`; ↩ gönderir, ⇧↩ / ⌥↩ yeni satır, ⌘A tümünü seçer, Esc keser; taslak oturumdaki `composerDraft`'tadır ve yalnız kutu okur — terminal değişince kaybolmaz, tuş vuruşu listeyi çizdirmez). Görünüm seçimi terminal başına `RemoteControllerStore.viewModes`'tadır (oturumluk).
 - **Sınırlar.** Chat'te Claude'un TUI menüleri (trust ekranı, `/model` picker, slash komut listeleri) görünmez — onlar için `Terminal`. Düşünce blokları transcript decoder'ında atıldığı için chat'te yoktur (telefonla aynı).
 
+
+## Doğrudan bağlantı — yerel ağ (karar 216)
+
+Controller, relay sunucusu olmadan hub'ın kendi TCP dinleyicisine bağlanır. Uygulama protokolü relay'dekiyle aynıdır (`hello{attach}` → `welcome`, sonra aynı frame'ler), bu yüzden `RemoteHubLink` ve `RemoteService` iki yolu ayırt etmez; ikisi de `RelayConnecting` dikişinin arkasındadır.
+
+**Çerçeve:** 4 bayt büyük uçlu uzunluk + gövde. El sıkışma:
+
+1. Controller → hub: `"lumi-direct-v1"` + geçici X25519 açık anahtarı (32).
+2. Hub → controller: geçici X25519 (32) + kalıcı Ed25519 açık anahtarı (32) + imza (64). İmza `SHA256("lumi-direct-v1" + 1. mesaj + iki anahtar)` üzerindedir.
+3. Oturum anahtarları: HKDF-SHA256 (tuz = aynı özet), yön başına ayrı. Sonraki her çerçeve ChaCha20-Poly1305 ile mühürlüdür; nonce artan sayaçtır.
+4. Hub (şifreli): `identity{hubId, name}`. Controller anahtarı sabitlenenle karşılaştırır; uymuyorsa ya da henüz sabitlenmemişse şifreyi göndermeden kapatır.
+5. Controller (şifreli): `hello{role:"controller", controllerId, name, attach:{password}}`. Hub `attach_request` → `attach_result` yolundan doğrular ve `welcome` döner. Ret, `close{code, reason}` zarfıyla söylenir (kodlar relay'inkiler).
+
+**Kimlikler.** Hub bağlantı kimlikleri `direct-` ile başlar (`RemoteChannel.owning`). Controller'da hub kimliği yereldir (`lan-<uuid>`): Keychain'deki şifre ve `remote.json` kaydı buna bağlıdır, adres hub'ın kimliği değildir.
+
+**Yaşam döngüsü.** `DirectHubConnection` tek denemedir; kopunca `4004` yayınlar ve zamanlamayı `RemoteControllerService+Direct` yapar. TCP keepalive uyuyan karşı tarafı ~25 sn'de fark eder; 32 MB okunmamış veri biriken bağlantı kesilir.
+
+**Yer.** `LumiRemote/Direct/*`, `LumiKit/Models/DirectHubModels`, `LumiState/Remote/RemoteControllerStore+Direct`, `LumiUI/Remote/RemoteDirectSection`.

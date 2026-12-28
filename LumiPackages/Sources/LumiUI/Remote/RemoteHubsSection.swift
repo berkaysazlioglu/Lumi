@@ -5,6 +5,7 @@ import SwiftUI
 /// Ağdaki hub'lar ve bağlı hub'ın `Proje → Checkout → Ajan` ağacı (docs/design/08).
 struct RemoteHubsSection: View {
     let controller: RemoteControllerStore
+    let hasServer: Bool
     /// Sidebar daraltılmış: yalnız ikonlar.
     let isCollapsed: Bool
     /// Sağda terminal sayfası açık mı (seçili terminal yalnız o zaman vurgulanır).
@@ -19,21 +20,27 @@ struct RemoteHubsSection: View {
             if !isCollapsed {
                 RemoteSectionHeader(title: "Hubs", trailing: directoryLabel)
                 if controller.hubs.isEmpty {
-                    Text(controller.directoryState == .connected
-                         ? "No other Mac is sharing on this server."
-                         : "Connecting to the relay…")
-                        .modifier(RemoteHintStyle())
+                    Text(emptyText).modifier(RemoteHintStyle())
                 }
             }
             ForEach(controller.hubs) { hub in
                 RemoteHubRow(hub: hub, controller: controller, isCollapsed: isCollapsed,
                              isTerminalPage: isTerminalPage, expand: expand, showTerminal: showTerminal)
             }
+            if !isCollapsed { RemoteAddDirectHub(controller: controller) }
         }
     }
 
+    private var emptyText: String {
+        guard hasServer else { return "Connect to a server in This Mac, or add a hub on your network." }
+        return controller.directoryState == .connected
+            ? "No other Mac is sharing on this server."
+            : "Connecting to the relay…"
+    }
+
     private var directoryLabel: String? {
-        controller.directoryState == .connected ? nil : controller.directoryState.rawValue
+        guard hasServer else { return nil }
+        return controller.directoryState == .connected ? nil : controller.directoryState.rawValue
     }
 }
 
@@ -49,6 +56,8 @@ private struct RemoteHubRow: View {
     @State private var isAskingPassword = false
     @State private var passwordDraft = ""
     @State private var remember = true
+    @State private var showsMenu = false
+    @State private var renameDraft: String?
 
     private var link: RemoteHubLinkState { controller.linkState(hub.id) }
     private var isExpanded: Bool { controller.selectedHubId == hub.id && link == .connected }
@@ -59,10 +68,15 @@ private struct RemoteHubRow: View {
                 collapsedRow
             } else {
                 row
+                if hub.isDirect {
+                    RemoteDirectHubDetail(hub: hub, showsKey: isAskingPassword || isRejected)
+                }
+                if let renameDraft { renameField(renameDraft) }
                 if case .rejected(let reason) = link {
                     Text(RemoteControllerStore.describeRejection(reason))
                         .font(Theme.Typography.labelMono)
                         .foregroundStyle(Theme.error)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if isAskingPassword {
                     passwordForm
@@ -142,7 +156,28 @@ private struct RemoteHubRow: View {
                 .fill(isHovering || isExpanded ? Theme.bgElevated : Color.clear))
             .contentShape(Rectangle())
             .onTapGesture(perform: activate)
+            .modifier(RemoteDirectHubMenu(
+                isEnabled: hub.isDirect, isPresented: $showsMenu,
+                rename: { renameDraft = hub.name },
+                remove: { Task { await controller.removeDirectHub(hub.id) } }))
         }
+    }
+
+    private var isRejected: Bool {
+        if case .rejected = link { return true }
+        return false
+    }
+
+    private func renameField(_ initial: String) -> some View {
+        LumiTextInput(
+            text: Binding(get: { renameDraft ?? initial }, set: { renameDraft = $0 }),
+            placeholder: "Name (empty = the hub's own name)", autofocus: true
+        ) {
+            controller.renameDirectHub(hub.id, name: renameDraft ?? "")
+            renameDraft = nil
+        }
+        .onExitCommand { renameDraft = nil }
+        .padding(.leading, Theme.Spacing.lg)
     }
 
     private var passwordForm: some View {
@@ -192,7 +227,8 @@ private struct RemoteHubRow: View {
         case .connecting, .waitingForHub:
             break
         case .disconnected, .rejected:
-            guard hub.isOnline else { return }
+            // Adresle eklenen hub'ın çevrimiçi olduğu ancak denenince bilinir.
+            guard hub.isOnline || hub.isDirect else { return }
             Task {
                 // Hatırlanan şifre varsa sormadan dene; yoksa (ya da reddedildiyse) sor —
                 // daraltılmış sidebar'da form görünmediği için önce açılır.

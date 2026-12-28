@@ -30,7 +30,10 @@ public actor RemoteConfigService {
             serverToken: dict["serverToken"] as? String ?? defaults.serverToken,
             hubEnabled: dict["hubEnabled"] as? Bool ?? defaults.hubEnabled,
             hubId: dict["hubId"] as? String ?? defaults.hubId,
-            hubName: dict["hubName"] as? String ?? defaults.hubName
+            hubName: dict["hubName"] as? String ?? defaults.hubName,
+            directEnabled: dict["directEnabled"] as? Bool ?? defaults.directEnabled,
+            directPort: DirectHubCodec.port(dict["directPort"]) ?? defaults.directPort,
+            directHubs: DirectHubCodec.decode(dict["directHubs"])
         )
     }
 
@@ -45,6 +48,10 @@ public actor RemoteConfigService {
         merged["hubEnabled"] = config.hubEnabled
         merged["hubId"] = config.hubId
         merged["hubName"] = config.hubName
+        // Yerel ağ (karar 216) — additive.
+        merged["directEnabled"] = config.directEnabled
+        merged["directPort"] = Int(config.directPort)
+        merged["directHubs"] = DirectHubCodec.encode(config.directHubs, over: merged["directHubs"])
         guard let data = try? JSONSerialization.data(
             withJSONObject: merged,
             options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -52,6 +59,15 @@ public actor RemoteConfigService {
         try? data.write(to: paths.remoteFile, options: .atomic)
         // Server ve oda token'ları burada düz durur — dosya yalnız kullanıcıya açık.
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: paths.remoteFile.path)
+    }
+
+    /// Oku-değiştir-yaz tek adımda: eşzamanlı iki değişiklik birbirini ezmez.
+    func update(_ mutate: @Sendable (inout RemoteConfig) -> Void) -> (old: RemoteConfig, new: RemoteConfig) {
+        let old = load()
+        var new = old
+        mutate(&new)
+        save(new)
+        return (old, new)
     }
 
     /// Karar 146 öncesinin gömülü Railway adresi kullanıcının seçimi değildir — boşa çevrilir.

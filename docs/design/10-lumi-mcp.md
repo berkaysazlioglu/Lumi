@@ -33,7 +33,7 @@ Lumi'de tek loopback MCP sunucusu vardır: `LumiToolsServer` (bu doküman) — h
 
 **Yerel Ollama** (karar 178'in formsuz hâli, karar 182) — `ollama_status` (durum + kullanılan kurulum, kurulum ilerlemesi, indirilmiş modeller + kayıtları, RAM, süren/başarısız indirmeler, bellek, Qwen kataloğu), `ollama_install` (karar 184: kurulu uygulama ya da CLI varsa onu söyler; yoksa resmi Ollama.app'i doğrulayarak kurar, hemen döner), `ollama_start` (uygulama ya da CLI `ollama serve`), `ollama_download(model)` (hemen döner; bitince kayıt doğar), `ollama_cancel_download(model)`, `ollama_unload(model)`, `ollama_delete(model)` (kayıtları da siler).
 
-**Remote** — karar 143'ün yedi `remote_*` aracı + `remote_press_key(hub, terminal_id, key)` ve `remote_disconnect_hub(hub)`.
+**Remote** — karar 143'ün yedi `remote_*` aracı + `remote_add_hub(address, name?)` (karar 216), `remote_press_key(hub, terminal_id, key)` ve `remote_disconnect_hub(hub)`.
 
 ## Kurallar
 
