@@ -5,21 +5,21 @@ import Foundation
 /// (wire payload'ı) bu özellikten etkilenmez.
 public protocol TerminalChatTranscriptSourcing: Sendable {
     /// İlk `.snapshot`, sonra dosya büyüdükçe `.append`. Tüketici iptal edince biter.
-    func stream(sessionID: String, repoPath: String) -> AsyncStream<TerminalChatTranscriptEvent>
+    func stream(_ transcript: TerminalChatTranscriptReference) -> AsyncStream<TerminalChatTranscriptEvent>
     /// Karar 207: `cursor` verilirse dosya o noktadan sürdürülür — ilk olay
     /// `.snapshot` değil, o noktadan sonra eklenenlerin `.append`'idir (dosya
     /// kısalmışsa baştan okunur ve `.snapshot` gelir). Her olay kalınan yeri taşır.
     func updates(
-        sessionID: String, repoPath: String, resumingAt cursor: TerminalChatTranscriptCursor?
+        _ transcript: TerminalChatTranscriptReference, resumingAt cursor: TerminalChatTranscriptCursor?
     ) -> AsyncStream<TerminalChatTranscriptUpdate>
 }
 
 public extension TerminalChatTranscriptSourcing {
     /// Sürdürmeyi desteklemeyen kaynak: her seferinde baştan akar.
     func updates(
-        sessionID: String, repoPath: String, resumingAt cursor: TerminalChatTranscriptCursor?
+        _ transcript: TerminalChatTranscriptReference, resumingAt cursor: TerminalChatTranscriptCursor?
     ) -> AsyncStream<TerminalChatTranscriptUpdate> {
-        let events = stream(sessionID: sessionID, repoPath: repoPath)
+        let events = stream(transcript)
         return AsyncStream { continuation in
             let task = Task {
                 for await event in events {

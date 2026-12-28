@@ -19,8 +19,14 @@ import SwiftUI
 /// ```
 public extension ShellContext {
     /// Tamamen sahte servislerle kurulmuş, tek repo'lu bir kabuk bağlamı.
+    /// Gerçek vurgulayıcı / ayrıştırıcı LumiServices'tedir; onları gören hedef
+    /// (render denetimi) dışarıdan verir.
     @MainActor
-    static func preview(repoPath: String = "/Users/preview/Projects/lumi") -> ShellContext {
+    static func preview(
+        repoPath: String = "/Users/preview/Projects/lumi",
+        highlighter: (any SyntaxHighlighting)? = nil,
+        markdownParser: (any MarkdownParsing)? = nil
+    ) -> ShellContext {
         let config = PreviewConfigService()
         let terminal = PreviewTerminalService()
         let viewProvider = PreviewTerminalViewProvider()
@@ -80,8 +86,8 @@ public extension ShellContext {
             ),
             appUpdate: .preview,
             viewProvider: viewProvider,
-            highlighter: PreviewHighlighter(),
-            markdownParser: PreviewMarkdownParser(),
+            highlighter: highlighter ?? PreviewHighlighter(),
+            markdownParser: markdownParser ?? PreviewMarkdownParser(),
             actions: ShellActions(
                 chooseFolder: { repoPath },
                 reveal: { _, _ in },

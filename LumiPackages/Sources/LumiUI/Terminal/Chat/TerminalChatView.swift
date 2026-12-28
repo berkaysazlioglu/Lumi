@@ -18,10 +18,10 @@ struct TerminalChatOverlay: View {
     }
 }
 
-/// Claude oturumunun transkripti Claude desktop app dilinde (karar 192):
-/// nötr koyu zemin, ortalı dar okuma sütunu, sağda kullanıcı balonları, solda
-/// Claude'un markdown'ı, soluk araç satırları, görseller; altta aynı sütunda
-/// composer — mesaj Claude'un prompt'una PTY'den yazılır.
+/// Ajanın sohbeti (karar 192, 214): nötr koyu zemin, ortalı okuma sütunu, sağda
+/// kullanıcı balonları, solda ajanın markdown'ı ve soluk iş satırları; altta aynı
+/// sütunda composer — mesaj ajanın prompt'una PTY'den yazılır. Görünüm yalnız bir
+/// örtüdür: açılıp kapanması terminale dokunmaz.
 struct TerminalChatView: View {
     let meta: TerminalMeta
     let store: TerminalChatStore
@@ -33,6 +33,9 @@ struct TerminalChatView: View {
     @State private var isOnscreen = true
     /// Arka plan görev çipinden seçilen satır (liste ona kayar).
     @State private var revealRequest: TerminalChatRevealRequest?
+    /// Transkript kaynağı hiçbir şey vermeden bitti; yeniden denenir.
+    @State private var sourceEnded = false
+    @State private var navigator = TerminalChatNavigator()
 
     private var session: TerminalChatStore.Session {
         store.session(for: meta.id) ?? TerminalChatStore.Session()
@@ -41,17 +44,32 @@ struct TerminalChatView: View {
     /// Takip edilen transkript; `/clear` yeni kimlik getirince görev yenilenir.
     /// Kart ekrandan çıkınca görev durur, dönünce kalınan yerden sürer.
     private struct FollowKey: Hashable {
-        let sessionID: String?
-        let repoPath: String
+        let transcript: TerminalChatTranscriptReference?
         let isOnscreen: Bool
     }
 
     var body: some View {
         GeometryReader { geometry in
-            column
-                .environment(\.chatCardHeight, geometry.size.height)
-                .environment(\.popoverMenuStyle, .chat)
+            ZStack {
+                column
+                if let thread = store.reader(for: meta.id).subagentPath.last {
+                    TerminalChatSubagentView(meta: meta, store: store, thread: thread, isOnscreen: isOnscreen)
+                        .id(thread.id)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Theme.Motion.quickEase, value: store.reader(for: meta.id).subagentPath.isEmpty)
+            .environment(\.chatCardHeight, geometry.size.height)
         }
+        // Ortam sohbeti okuyan bloğun DIŞINDA kurulur: `OpenURLAction` eşitlenemez,
+        // içeride her yeni satırda bütün metinler yeniden çözülürdü.
+        .chatAppearance(store.preferences)
+        .environment(\.popoverMenuStyle, .chat)
+        .environment(\.chatAgentName, meta.chatAgentName)
+        .environment(\.openURL, OpenURLAction { url in
+            shell.openChatLink(url, workingDirectory: meta.repoPath)
+            return .handled
+        })
     }
 
     private var column: some View {
@@ -59,10 +77,6 @@ struct TerminalChatView: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .environment(\.chatTerminalID, meta.id)
-                .environment(\.openURL, OpenURLAction { url in
-                    shell.openChatLink(url, workingDirectory: meta.repoPath)
-                    return .handled
-                })
                 .overlay(alignment: .bottomTrailing) {
                     let thread = store.composer(for: meta.id).sideThread
                     if thread.isOpen {
@@ -70,42 +84,12 @@ struct TerminalChatView: View {
                             .padding(Theme.Spacing.lg)
                     }
                 }
-            if !session.backgroundTasks.isEmpty {
-                TerminalChatBackgroundTasksBar(tasks: session.backgroundTasks, onPick: reveal)
-                    .frame(maxWidth: Theme.Chat.columnWidth)
-                    .padding(.horizontal, Theme.Spacing.xl)
-                    .padding(.top, Theme.Spacing.xs)
-                    .frame(maxWidth: .infinity)
-            }
-            if meta.status == .working, !session.queue.isEmpty {
-                TerminalChatQueueBar(queue: session.queue, isEditing: store.composer(for: meta.id).isEditingQueue) {
-                    Task { await store.editQueue(meta.id) }
-                }
-                .frame(maxWidth: Theme.Chat.columnWidth)
-                .padding(.horizontal, Theme.Spacing.xl)
-                .padding(.top, Theme.Spacing.xs)
-                .frame(maxWidth: .infinity)
-            }
-            TerminalChatComposerView(
-                meta: meta,
-                store: store,
-                composer: store.composer(for: meta.id),
-                onSend: {
-                    store.showLatest(meta.id)
-                    scrollToBottomRequest += 1
-                }
-            )
-            .frame(maxWidth: Theme.Chat.columnWidth)
-            .padding(.horizontal, Theme.Spacing.xl)
-            .padding(.top, Theme.Spacing.xs)
-            .padding(.bottom, Theme.Spacing.lg)
-            .frame(maxWidth: .infinity)
+            TerminalChatDock(meta: meta, store: store, onSend: messageSent, onReveal: reveal)
         }
         .background(Theme.Chat.background)
         .overlay(alignment: .topTrailing) {
             if session.search.isOpen {
                 TerminalChatSearchBar(terminalID: meta.id, search: session.search, store: store)
-                    .padding(Theme.Spacing.sm)
             }
         }
         // Chat'e tık kartı seçer (⌘F hedefi) ama klavye terminale gitmez.
@@ -113,17 +97,35 @@ struct TerminalChatView: View {
         .onDrop(of: [.fileURL], isTargeted: nil, perform: dropFiles)
         .onAppear(perform: reclaimKeyboardIfActive)
         .onOnscreenChange { isOnscreen = $0 }
-        .task(id: DecisionKey(isAwaiting: shell.terminals.isAwaitingDecision(meta.id), isOnscreen: isOnscreen)) {
+        .background { newMarkerWatch }
+        .onChange(of: TranscriptTail(session.rawEntries)) { store.transcriptChanged(meta.id) }
+        .task(id: DecisionKey(isAwaiting: store.followsDecision(meta.id), isOnscreen: isOnscreen)) {
             await followDecision()
+        }
+        // Onay bekleyen tur sürüyordur: erken bitmiş sayılmasın.
+        .onChange(of: meta.status == .working || shell.terminals.isAwaitingDecision(meta.id), initial: true) { _, isWorking in
+            store.setWorking(isWorking, for: meta.id)
         }
         .task(id: meta.status) {
             // Durum hook'la değişir, alt satır az sonra çizilir.
             try? await Task.sleep(for: Self.screenSettle)
             store.refreshPermissionMode(meta.id)
         }
-        .task(id: FollowKey(sessionID: meta.claudeSessionID, repoPath: meta.repoPath, isOnscreen: isOnscreen)) {
-            guard isOnscreen, let sessionID = meta.claudeSessionID else { return }
-            await store.follow(meta.id, sessionID: sessionID, repoPath: meta.repoPath)
+        .task(id: FollowKey(transcript: store.transcript(for: meta), isOnscreen: isOnscreen)) {
+            await followTranscript()
+        }
+    }
+
+    /// Transkriptin sonunun ucuz izi: yeni satır ya da büyüyen son satır.
+    private struct TranscriptTail: Equatable {
+        let count: Int
+        let lastID: String?
+        let size: Int
+
+        init(_ entries: [TerminalChatEntry]) {
+            count = entries.count
+            lastID = entries.last?.id
+            size = (entries.last?.text.utf8.count ?? 0) + (entries.last?.steps.count ?? 0)
         }
     }
 
@@ -133,41 +135,77 @@ struct TerminalChatView: View {
     }
 
     private static let screenSettle: Duration = .milliseconds(400)
+    private static let followRetry: Duration = .seconds(2)
+
+    /// Kaynak kendiliğinden biterse (dosya henüz yok) aralıklarla yeniden denenir.
+    private func followTranscript() async {
+        sourceEnded = false
+        guard isOnscreen, let transcript = store.transcript(for: meta) else { return }
+        while !Task.isCancelled {
+            await store.follow(meta.id, transcript)
+            guard !Task.isCancelled else { return }
+            sourceEnded = true
+            try? await Task.sleep(for: Self.followRetry)
+        }
+    }
 
     /// Karar beklenirken kart ekrandaki menüyle eşitlenir (karar 211): menü
     /// hook'tan sonra çizilir ve ardışık izinler sinyali değiştirmez.
     private func followDecision() async {
         repeat {
             store.refreshDecision(meta.id)
-            guard isOnscreen, shell.terminals.isAwaitingDecision(meta.id) else { return }
+            guard isOnscreen, store.followsDecision(meta.id) else { return }
             try? await Task.sleep(for: Self.screenSettle)
         } while !Task.isCancelled
     }
 
+    private var stage: TerminalChatStage {
+        TerminalChatStage.resolve(
+            supportsChat: meta.supportsChat,
+            hasTranscript: meta.chatTranscript != nil,
+            isLoaded: session.isLoaded,
+            hasRows: !session.entries.isEmpty || !session.pending.isEmpty || session.isCompacting
+                || (session.isLoaded && meta.status == .working),
+            sourceEnded: sourceEnded
+        )
+    }
+
     @ViewBuilder
     private var content: some View {
-        if meta.claudeSessionID == nil && session.entries.isEmpty {
-            placeholder("No Claude session in this terminal")
-        } else if !session.isLoaded {
-            LumiSpinner(color: Theme.Chat.textMuted)
-        } else if session.entries.isEmpty && session.pending.isEmpty && meta.status != .working && !session.isCompacting {
-            placeholder("No messages yet")
-        } else {
+        if stage == .conversation {
             TerminalChatMessageList(
                 meta: meta,
                 session: session,
                 store: store,
                 documents: store.documents(for: meta.id),
                 scrollToBottomRequest: scrollToBottomRequest,
-                revealRequest: revealRequest
+                revealRequest: revealRequest,
+                navigator: navigator
+            )
+        } else {
+            TerminalChatEmptyState(
+                stage: stage, agentName: meta.chatAgentName, isFork: store.reader(for: meta.id).isFork
             )
         }
     }
 
-    private func placeholder(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.Chat.body)
-            .foregroundStyle(Theme.Chat.textMuted)
+    /// Okur var mı ve "NEW" çizgisi ne zaman kalkar; ikisi de listeyi çizdirmez.
+    @ViewBuilder
+    private var newMarkerWatch: some View {
+        TerminalChatPresence(isOnscreen: isOnscreen) { isWatching, watcher in
+            store.setWatching(isWatching, by: watcher, in: meta.id)
+        }
+        if store.newMarkerRow(meta.id) != nil {
+            TerminalChatDraftWatch(composer: store.composer(for: meta.id)) { store.dismissNewMarker(meta.id) }
+                .onAppear { AccessibilityNotification.Announcement("New messages arrived while you were away").post() }
+        }
+    }
+
+    private func messageSent() {
+        store.dismissNewMarker(meta.id)
+        guard store.preferences.scrollsToLatestOnSend else { return }
+        store.showLatest(meta.id)
+        scrollToBottomRequest += 1
     }
 
     /// Görevin satırı sayfalanmış kısımdaysa önce açılır, sonra liste ona kayar.
@@ -194,17 +232,16 @@ struct TerminalChatView: View {
         reclaimKeyboard()
     }
 
-    /// Yazılan tuşlar görünmeyen terminale (Claude prompt'una) düşmesin:
-    /// composer yazılabiliyorsa odak onda, değilse pencereye bırakılır. Bir tur
-    /// sonra — kart seçimi terminale odak isteğini aynı turda verir.
+    /// Yazılan tuşlar görünmeyen terminale (ajanın prompt'una) düşmesin: odak
+    /// composer'da, ajan yoksa pencerede. Karar beklenirken de composer istenir —
+    /// kart katlıysa taslak yazılabilir, kart açıksa composer yoktur ve boştaki
+    /// klavyeyi kart alır. Bir tur sonra: kart seçimi odağı aynı turda ister.
     private func reclaimKeyboard() {
         DispatchQueue.main.async {
             guard let window = NSApp.keyWindow, !(window.firstResponder is NSText) else { return }
-            if store.composerAvailability(meta.id).acceptsInput {
-                store.focusComposer(meta.id)
-            } else {
-                window.makeFirstResponder(nil)
-            }
+            let availability = store.composerAvailability(meta.id)
+            if !availability.acceptsInput { window.makeFirstResponder(nil) }
+            if availability != .agentNotRunning { store.takeKeyboard(meta.id) }
         }
     }
 

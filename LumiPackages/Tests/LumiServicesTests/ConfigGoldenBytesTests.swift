@@ -103,6 +103,11 @@ final class ConfigGoldenBytesTests: XCTestCase {
             config.sidebarAgentsSortedByStatus = true
             // Karar 195 additive anahtar.
             config.claudeChatViewByDefault = true
+            // Karar 214 additive bölüm.
+            config.chat.opensCodexByDefault = true
+            config.chat.lineHeight = 1.6
+            config.chat.width = .wide
+            config.chat.sendShortcut = .commandEnter
             // Karar 142 additive anahtar: mod klasörü adı → açık mı.
             config.claudeMods = ["image-preview": false]
             // Karar 143 additive anahtar: hub paylaşılırken askıya alınan modların önceki değeri.
@@ -169,6 +174,18 @@ final class ConfigGoldenBytesTests: XCTestCase {
       "agentHooksEnabled" : false,
       "aiProvider" : "codex",
       "autoMinimizeOnSend" : true,
+      "chat" : {
+        "codeSize" : 12,
+        "lineHeight" : 1.6,
+        "marksNewMessages" : true,
+        "opensCodexByDefault" : true,
+        "queuesFollowUps" : true,
+        "scrollsToLatestOnSend" : true,
+        "sendShortcut" : "commandEnter",
+        "showsTurnFileChanges" : true,
+        "textSize" : 13,
+        "width" : "wide"
+      },
       "claudeAccounts" : [
 
       ],

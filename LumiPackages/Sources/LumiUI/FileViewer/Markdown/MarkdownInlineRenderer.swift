@@ -15,6 +15,13 @@ enum MarkdownInlineRenderer {
         var link = Theme.accentPrimary
         var code = Theme.accentCyan
         var codeBackground = Theme.bgElevated
+        /// Zemin `MarkdownChipText`'in çizdiği yuvarlak çiptir.
+        var usesCodeChips = false
+        /// `nil` = link rengi.
+        var linkUnderline: Color?
+        var codeSize: Theme.Typography.Size?
+        var strong: Color?
+        var strongWeight = Font.Weight.bold
 
         init() {}
 
@@ -23,6 +30,11 @@ enum MarkdownInlineRenderer {
             link = style.link
             code = style.inlineCode
             codeBackground = style.inlineCodeBackground
+            usesCodeChips = style.usesCodeChips
+            linkUnderline = style.linkUnderline
+            codeSize = style.inlineCodeSize
+            strong = style.strongText
+            strongWeight = style.strongWeight
         }
     }
 
@@ -34,6 +46,10 @@ enum MarkdownInlineRenderer {
         var link: URL?
         var color: Color = Theme.textPrimary
         var palette = Palette()
+        /// Kaynaktaki tek satır sonu korunur (kullanıcının yazdığı mesaj).
+        var keepsLineBreaks = false
+        /// Diskte duran yollar: bu inline kodlar link olur (chat).
+        var filePaths: [String: URL] = [:]
     }
 
     static func attributed(_ inlines: [MarkdownInline], style: Style) -> AttributedString {
@@ -47,14 +63,23 @@ enum MarkdownInlineRenderer {
         case .text(let text):
             return run(text, style: style)
         case .softBreak:
-            return run(" ", style: style)
+            return run(style.keepsLineBreaks ? "\n" : " ", style: style)
         case .lineBreak:
             return run("\n", style: style)
         case .html(let html):
             return run(html, style: style, font: Theme.Typography.mono(style.size.stepped(-1)), color: style.palette.secondary)
         case .code(let code):
-            var piece = run(code, style: style, font: Theme.Typography.mono(style.size.stepped(-1)), color: style.palette.code)
-            piece.backgroundColor = style.palette.codeBackground
+            let size = style.palette.codeSize ?? style.size.stepped(-1)
+            var style = style
+            if let path = style.filePaths[code] { style.link = path }
+            let color = style.link == nil ? style.palette.code : style.palette.link
+            var piece = run(code, style: style, font: Theme.Typography.mono(size), color: color)
+            if style.palette.usesCodeChips {
+                piece[MarkdownCodeChipKey.self] = style.palette.codeBackground
+                piece.underlineStyle = nil
+            } else {
+                piece.backgroundColor = style.palette.codeBackground
+            }
             return piece
         case .emphasis(let children):
             var nested = style
@@ -62,7 +87,8 @@ enum MarkdownInlineRenderer {
             return attributed(children, style: nested)
         case .strong(let children):
             var nested = style
-            nested.weight = .bold
+            nested.weight = style.palette.strongWeight
+            if style.link == nil, let strong = style.palette.strong { nested.color = strong }
             return attributed(children, style: nested)
         case .strikethrough(let children):
             var nested = style
@@ -96,7 +122,7 @@ enum MarkdownInlineRenderer {
         if style.isStrikethrough { piece.strikethroughStyle = .single }
         if let link = style.link {
             piece.link = link
-            piece.underlineStyle = .single
+            piece.underlineStyle = Text.LineStyle(color: style.palette.linkUnderline)
         }
         return piece
     }

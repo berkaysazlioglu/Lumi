@@ -126,7 +126,7 @@ final class TranscriptTailResumeTests: XCTestCase {
         try Data(first.utf8).write(to: transcript)
 
         var snapshot: TerminalChatTranscriptUpdate?
-        for await update in source.updates(sessionID: "sid", repoPath: "/repo", resumingAt: nil) {
+        for await update in source.updates(.claude("sid", in: "/repo"), resumingAt: nil) {
             snapshot = update
             break
         }
@@ -141,7 +141,7 @@ final class TranscriptTailResumeTests: XCTestCase {
         try handle.close()
 
         var resumed: TerminalChatTranscriptUpdate?
-        for await update in source.updates(sessionID: "sid", repoPath: "/repo", resumingAt: cursor) {
+        for await update in source.updates(.claude("sid", in: "/repo"), resumingAt: cursor) {
             resumed = update
             break
         }

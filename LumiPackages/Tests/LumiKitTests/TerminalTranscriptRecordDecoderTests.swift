@@ -88,12 +88,15 @@ final class TerminalTranscriptRecordDecoderTests: XCTestCase {
         {"type":"user","uuid":"i1","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"x"},
           {"type":"text","text":"[Request interrupted by user for tool use]"}]}}
         """#))
-        XCTAssertEqual(record.parts, [.toolResult(TerminalChatToolResult(toolUseID: "t1", output: "x"))])
+        XCTAssertEqual(record.parts, [
+            .toolResult(TerminalChatToolResult(toolUseID: "t1", output: "x")),
+            .turn(.ended(outcome: .interrupted, durationMs: nil)),
+        ], "önce çağrı cevabını alır, sonra tur kapanır")
     }
 
-    func testThinkingIsDroppedAndMissingUUIDFallsBackToIndex() throws {
+    func testEmptyThinkingIsDroppedAndMissingUUIDFallsBackToIndex() throws {
         let record = try XCTUnwrap(decode(#"""
-        {"type":"assistant","message":{"content":[{"type":"thinking","thinking":"..."},{"type":"text","text":" tamam "}]}}
+        {"type":"assistant","message":{"content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":" tamam "}]}}
         """#, index: 7))
         XCTAssertEqual(record.id, "idx-7")
         XCTAssertEqual(record.parts, [.text("tamam")])

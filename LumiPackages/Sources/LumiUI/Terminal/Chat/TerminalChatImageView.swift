@@ -7,9 +7,15 @@ import SwiftUI
 /// dışında üretilir ve önbelleklenir; en-boy oranı korunur, büyütülmez. Tık
 /// görseli Lumi viewer'ında açar.
 struct TerminalChatImageView: View {
+    enum Shape {
+        /// Sabit kare, görsel içine sığdırılır (kullanıcının ekleri).
+        case tile(side: CGFloat)
+        /// Görselin oranında, sınırları aşmadan (ajanın baktıkları).
+        case fitted(maxWidth: CGFloat, maxHeight: CGFloat)
+    }
+
     let image: TerminalChatImage
-    let maxWidth: CGFloat
-    let maxHeight: CGFloat
+    let shape: Shape
     /// Metinde kalan `[Image #N]` — küçük resimde `#N` rozeti.
     var badge: Int?
 
@@ -18,62 +24,88 @@ struct TerminalChatImageView: View {
     @State private var file: URL?
     @State private var didFail = false
 
-    /// Yükleme sırasında ayrılan kutunun en fazla oranı.
-    private static let placeholderRatio = 0.5
-
-    var body: some View {
-        Button(action: open) { content }
-            .buttonStyle(.plain)
-            .disabled(file == nil)
-            .help(file?.lastPathComponent ?? "Image")
-            .accessibilityLabel(badge.map { "Image #\($0)" } ?? "Image")
-            .task(id: image.id) { await load() }
+    init(image: TerminalChatImage, shape: Shape, badge: Int? = nil) {
+        self.image = image
+        self.shape = shape
+        self.badge = badge
     }
 
-    private var content: some View {
+    init(image: TerminalChatImage, maxWidth: CGFloat, maxHeight: CGFloat) {
+        self.init(image: image, shape: .fitted(maxWidth: maxWidth, maxHeight: maxHeight))
+    }
+
+    /// Boyu bilinmeyen görselin ayrılan kutusu (4:3).
+    private static let placeholderRatio: CGFloat = 4.0 / 3
+
+    var body: some View {
+        HoverReader { isHovering in
+            Button(action: open) { content(isHovering: isHovering && file != nil) }
+                .buttonStyle(.plain)
+                .disabled(file == nil)
+        }
+        .help(name)
+        .accessibilityLabel(badge.map { "Image #\($0)" } ?? "Image")
+        .task(id: image.id) { await load() }
+    }
+
+    private var name: String {
+        if didFail { return "Preview unavailable" }
+        return image.pasteNumber == nil ? file?.lastPathComponent ?? "Image" : "Pasted image"
+    }
+
+    private func content(isHovering: Bool) -> some View {
         let size = displaySize
         return ZStack {
+            Theme.Chat.background
             if let thumbnail {
                 Image(nsImage: thumbnail)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
+                    .transition(.opacity)
             } else {
-                Theme.Chat.bubble
-                if didFail {
-                    Image(systemName: "photo")
-                        .font(Theme.Chat.body)
-                        .foregroundStyle(Theme.Chat.textMuted)
-                } else {
-                    LumiSpinner(color: Theme.Chat.textMuted)
-                }
+                Image(systemName: didFail ? "photo.badge.exclamationmark" : "photo")
+                    .font(Theme.Chat.body)
+                    .foregroundStyle(Theme.Chat.textMuted)
             }
         }
         .frame(width: size.width, height: size.height)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Chat.imageRadius))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Chat.rowRadius))
         .overlay(
-            RoundedRectangle(cornerRadius: Theme.Chat.imageRadius)
-                .strokeBorder(Theme.Chat.composerBorder, lineWidth: Theme.Stroke.hairline)
+            RoundedRectangle(cornerRadius: Theme.Chat.rowRadius)
+                .strokeBorder(isHovering ? Theme.Chat.textMuted : Theme.Chat.divider, lineWidth: Theme.Stroke.hairline)
         )
         .overlay(alignment: .topLeading) {
             if let badge {
                 Text("#\(badge)")
-                    .font(Theme.Chat.caption.weight(.semibold))
+                    .font(Theme.Chat.badge.weight(.semibold))
                     .foregroundStyle(Theme.Chat.textPrimary)
-                    .padding(.horizontal, Theme.Spacing.sm)
-                    .padding(.vertical, Theme.Spacing.xxs)
-                    .background(Theme.Chat.background.opacity(Theme.Chat.pendingOpacity), in: Capsule())
-                    .padding(Theme.Spacing.sm)
+                    .padding(.horizontal, Theme.Spacing.xs)
+                    .padding(.vertical, Theme.Spacing.xxxs)
+                    .background(Theme.Chat.surface, in: Capsule())
+                    .padding(Theme.Spacing.xs)
             }
         }
         .contentShape(Rectangle())
     }
 
     private var displaySize: CGSize {
-        guard let thumbnail else {
-            return CGSize(width: maxWidth * Self.placeholderRatio, height: maxHeight * Self.placeholderRatio)
+        switch shape {
+        case .tile(let side):
+            return CGSize(width: side, height: side)
+        case .fitted(let maxWidth, let maxHeight):
+            guard let thumbnail else {
+                return CGSize(width: min(maxWidth, maxHeight * Self.placeholderRatio), height: maxHeight)
+            }
+            return Self.fittedSize(thumbnail.size, maxWidth: maxWidth, maxHeight: maxHeight)
         }
-        return Self.fittedSize(thumbnail.size, maxWidth: maxWidth, maxHeight: maxHeight)
+    }
+
+    private var maxSide: CGFloat {
+        switch shape {
+        case .tile(let side): side
+        case .fitted(let maxWidth, let maxHeight): max(maxWidth, maxHeight)
+        }
     }
 
     /// Kutuya sığdırılır, en-boy korunur, asla büyütülmez. Küçük resim kutunun
@@ -91,9 +123,9 @@ struct TerminalChatImageView: View {
             return
         }
         file = resolved
-        let maxPixel = Int(max(maxWidth, maxHeight) * 2)
-        thumbnail = await ThumbnailCache.thumbnail(for: resolved, maxPixel: maxPixel)
-        didFail = thumbnail == nil
+        let loaded = await ThumbnailCache.thumbnail(for: resolved, maxPixel: Int(maxSide * 2))
+        withAnimation(Theme.Motion.standardOut) { thumbnail = loaded }
+        didFail = loaded == nil
     }
 
     private func open() {
@@ -102,11 +134,9 @@ struct TerminalChatImageView: View {
     }
 }
 
-/// Bir mesajın görselleri — sığmayan alt satıra iner.
-struct TerminalChatImageGrid: View {
+/// Mesaja eklenen görseller: 80pt'lik karolar.
+struct TerminalChatImageTiles: View {
     let images: [TerminalChatImage]
-    let maxWidth: CGFloat
-    let maxHeight: CGFloat
     var badges: Set<Int> = []
 
     var body: some View {
@@ -114,9 +144,24 @@ struct TerminalChatImageGrid: View {
             ForEach(images) { image in
                 TerminalChatImageView(
                     image: image,
-                    maxWidth: maxWidth,
-                    maxHeight: maxHeight,
+                    shape: .tile(side: Theme.Chat.imageTileSide),
                     badge: image.pasteNumber.flatMap { badges.contains($0) ? $0 : nil }
+                )
+            }
+        }
+    }
+}
+
+/// Ajanın baktığı ya da ürettiği görseller; araç satırı kapalıyken de görünür.
+struct TerminalChatImageStrip: View {
+    let images: [TerminalChatImage]
+
+    var body: some View {
+        FlowLayout(spacing: Theme.Spacing.lg) {
+            ForEach(images) { image in
+                TerminalChatImageView(
+                    image: image,
+                    shape: .fitted(maxWidth: Theme.Chat.toolImageWidth, maxHeight: Theme.Chat.toolImageHeight)
                 )
             }
         }

@@ -61,6 +61,16 @@ final class TerminalChatDecisionTests: XCTestCase {
         XCTAssertNil(TerminalChatDecision.shown(on: ["başka bir şey"], among: [first, second]), "emin değilse gösterilmez")
     }
 
+    /// Başı aynı iki uzun yol: kart ekrandakinden başkasını anlatmamalı.
+    func testLongPathsWithACommonFolderAreToldApart() throws {
+        let folder = "/private/tmp/a-very-long-shared-folder-name/project"
+        let first = try decision("Read", #"{"file_path":"\#(folder)/one/a.txt"}"#)
+        let second = try decision("Read", #"{"file_path":"\#(folder)/two/b.txt"}"#, at: 1)
+        let screen = ["Read file", " Read(\(folder)/two/b.txt)"]
+        XCTAssertEqual(TerminalChatDecision.shown(on: screen, among: [first, second]), second)
+        XCTAssertNil(TerminalChatDecision.shown(on: ["Read(\(folder)/…"], among: [first, second]), "ayırt edilemiyorsa gösterilmez")
+    }
+
     /// Aynı dosyanın iki düzenlemesi değişen satırlarıyla ayrılır.
     func testTwoEditsOfTheSameFileAreToldApart() throws {
         let first = try decision("Edit", #"{"file_path":"/r/a.txt","old_string":"elma","new_string":"armut"}"#)

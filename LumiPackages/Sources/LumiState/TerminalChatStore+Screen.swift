@@ -1,13 +1,13 @@
 import Foundation
 import LumiKit
 
-/// Claude'un TUI'sini chat'ten sürmenin ortak parçaları (karar 211): ekranı
-/// okumak, bir ekranı beklemek, terminaldeki prompt'u boşaltmak ve izin modu.
+/// TUI'yi chat'ten sürmenin ortak parçaları (karar 211): ekranı okumak, bir
+/// ekranı beklemek, terminaldeki prompt'u boşaltmak ve Claude'un izin modu.
 extension TerminalChatStore {
     nonisolated static let screenPoll: Duration = .milliseconds(100)
     /// Bir ekranın açılması için en çok bu kadar yoklama (~3 sn).
     nonisolated static let screenAttempts = 30
-    private nonisolated static let backTab = "\u{1B}[Z"
+    nonisolated static let backTab = "\u{1B}[Z"
     private nonisolated static let killLine = "\u{15}"
     /// Uzun satır TUI'de sarılır ve ⌃U görünen satırı siler; en dar kart payı.
     private nonisolated static let narrowestPrompt = 20
@@ -44,7 +44,12 @@ public extension TerminalChatStore {
 
     /// Mod terminalden (⇧⇥) de değişir ve o an hiçbir kayıt düşmez: görünüm
     /// açılırken ve durum değiştikçe ekrandan okunur.
+    /// Codex'te aynı an alt satırdaki model, effort ve plan modu okunur.
     func refreshPermissionMode(_ id: TerminalID) {
+        guard provider(of: id) != .codex else {
+            refreshCodexStatus(id)
+            return
+        }
         let composer = composer(for: id)
         guard !composer.isSwitchingMode, let mode = ClaudePermissionMode.onScreen(screen(id)),
               composer.permissionMode != mode else { return }
@@ -55,11 +60,16 @@ public extension TerminalChatStore {
     /// görünene kadar basılır; tur tamamlandıysa bu oturumda yoktur.
     func switchPermissionMode(to target: ClaudePermissionMode, in id: TerminalID) async {
         let composer = composer(for: id)
-        guard composerAvailability(id).acceptsInput, !composer.isSending, !composer.isSwitchingMode else { return }
+        guard composerAvailability(id).acceptsInput, !composer.isSending, !composer.isSwitchingMode, !isRewindOpen(id) else { return }
         composer.isSwitchingMode = true
         defer { composer.isSwitchingMode = false }
         composer.notice = nil
-        guard await terminals.isClaudeInForeground(id) != false,
+        await composer.lane.run { await cycleModes(to: target, in: id) }
+    }
+
+    private func cycleModes(to target: ClaudePermissionMode, in id: TerminalID) async {
+        let composer = composer(for: id)
+        guard await terminals.isAgentInForeground(id, provider: .claude) != false,
               var current = ClaudePermissionMode.onScreen(screen(id)) else {
             composer.notice = "The permission mode can't be changed from here right now — use ⇧⇥ in the terminal."
             return

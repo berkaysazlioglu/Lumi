@@ -2,89 +2,101 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Chat kartlarının ortak küçük kontrolleri (karar 211) — Claude app dilinde.
+/// Chat'in alt yüzeylerinin ortak küçük kontrolleri (karar 211, 214): Orca'nın
+/// nötr dilinde — birincil düğme beyaza yakın, gerisi soluk zeminli.
 
-/// Kart içi metin düğmesi.
+/// Kart ve satır içi metin düğmesi.
 struct TerminalChatTextButton: View {
+    enum Kind {
+        case primary
+        /// Kabartılmış gri zemin.
+        case secondary
+        /// Zeminsiz; hover'da belirir.
+        case ghost
+    }
+
     let title: String
-    var isPrimary = false
+    var icon: String?
+    var kind = Kind.secondary
+    var isTall = false
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(Theme.Chat.meta.weight(.medium))
-                .lineLimit(1)
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.vertical, Theme.Spacing.xs)
+            HStack(spacing: Theme.Spacing.xs) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(Theme.Chat.caption)
+                        .accessibilityHidden(true)
+                }
+                Text(title).lineLimit(1)
+            }
+            .font(Theme.Chat.Dock.control.weight(.medium))
+            .padding(.horizontal, isTall ? Theme.Spacing.lg : Theme.Spacing.md)
+            .frame(height: isTall ? Theme.Chat.Dock.controlSide : Theme.Chat.Dock.chipHeight)
         }
         .buttonStyle(HoverButtonStyle(
-            foreground: isPrimary ? Theme.Chat.accentForeground : Theme.Chat.textPrimary,
-            hoverForeground: isPrimary ? Theme.Chat.accentForeground : Theme.Chat.textPrimary,
-            background: isPrimary ? Theme.Chat.accent : Theme.Chat.hover,
-            hoverBackground: isPrimary ? Theme.Chat.accent : Theme.Chat.composerBorder,
-            cornerRadius: Theme.Radius.md
+            foreground: foreground,
+            hoverForeground: kind == .primary ? Theme.Chat.accentForeground : Theme.Chat.textStrong,
+            background: background,
+            hoverBackground: kind == .primary ? Theme.Chat.accent.opacity(Self.primaryHoverOpacity) : Theme.Chat.hover,
+            cornerRadius: Theme.Radius.lg
         ))
-        .opacity(isEnabled ? 1 : Theme.Chat.disabledSendOpacity)
+        .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
         .fixedSize()
     }
-}
 
-/// Seçilebilir satır (izin seçeneği, soru şıkkı).
-struct TerminalChatOptionRow: View {
-    let title: String
-    var detail = ""
-    var icon: String?
-    let isPrimary: Bool
-    let action: () -> Void
+    private static let primaryHoverOpacity = 0.9
 
-    var body: some View {
-        HoverReader { isHovering in
-            Button(action: action) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
-                    if let icon {
-                        Image(systemName: icon)
-                            .font(Theme.Chat.meta)
-                            .foregroundStyle(isPrimary ? Theme.Chat.accent : Theme.Chat.textMuted)
-                            .accessibilityHidden(true)
-                    }
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xxxs) {
-                        Text(title)
-                            .font(Theme.Chat.meta.weight(.medium))
-                            .foregroundStyle(Theme.Chat.textPrimary)
-                        if !detail.isEmpty, detail != title {
-                            Text(detail)
-                                .font(Theme.Chat.caption)
-                                .foregroundStyle(Theme.Chat.textMuted)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.vertical, Theme.Spacing.sm)
-                .background(
-                    isHovering ? Theme.Chat.composerBorder : Theme.Chat.hover,
-                    in: RoundedRectangle(cornerRadius: Theme.Radius.md)
-                )
-                .overlay {
-                    if isPrimary {
-                        RoundedRectangle(cornerRadius: Theme.Radius.md)
-                            .strokeBorder(Theme.Chat.accent, lineWidth: Theme.Stroke.hairline)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+    private var foreground: Color {
+        switch kind {
+        case .primary: Theme.Chat.accentForeground
+        case .secondary: Theme.Chat.textStrong
+        case .ghost: Theme.Chat.textSecondary
         }
-        .accessibilityAddTraits(isPrimary ? .isSelected : [])
+    }
+
+    private var background: Color {
+        switch kind {
+        case .primary: Theme.Chat.accent
+        case .secondary: Theme.Chat.Dock.button
+        case .ghost: .clear
+        }
     }
 }
 
-/// Kart içi tek alanlı metin girişi; 1…4 satır büyür, ↩ gönderir.
+/// Zeminsiz kare ikon düğmesi; hover'da gri zemin.
+struct TerminalChatIconButton: View {
+    let systemName: String
+    let label: String
+    var side: CGFloat = Theme.Chat.Dock.toolSide
+    var size: Theme.Typography.Size = .body
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(Theme.Typography.ui(size, weight: .medium))
+                .frame(width: side, height: side)
+        }
+        .buttonStyle(HoverButtonStyle(
+            foreground: Theme.Chat.textMuted,
+            hoverForeground: Theme.Chat.textStrong,
+            background: .clear,
+            hoverBackground: Theme.Chat.hover,
+            cornerRadius: Theme.Radius.lg
+        ))
+        .opacity(isEnabled ? 1 : Theme.Interaction.disabledOpacity)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Kart içi metin girişi; 1…`maxLines` satır büyür, ↩ gönderir.
 struct TerminalChatField: View {
     let placeholder: String
     @Binding var text: String
@@ -95,47 +107,50 @@ struct TerminalChatField: View {
             .textFieldStyle(.plain)
             .labelsHidden()
             .accessibilityLabel(placeholder)
-            .foregroundStyle(Theme.Chat.textPrimary)
+            .foregroundStyle(Theme.Chat.textStrong)
             .lineLimit(1...Theme.Chat.fieldMaxLines)
             .onSubmit(onSubmit)
-            // Sistem ipucu yazısı pencere görünümüne göre renklenir, chat zeminine göre değil.
-            .background(alignment: .leading) {
-                if text.isEmpty {
-                    Text(placeholder)
-                        .foregroundStyle(Theme.Chat.textMuted)
-                        .lineLimit(1)
-                        .accessibilityHidden(true)
-                }
-            }
-            .font(Theme.Chat.meta)
-            .padding(.horizontal, Theme.Spacing.md)
-            .padding(.vertical, Theme.Spacing.sm)
-            .background(Theme.Chat.background, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
+            .chatPlaceholder(placeholder, isShown: text.isEmpty)
+            .font(Theme.Chat.body)
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.vertical, Theme.Spacing.md)
+            .background(Theme.Chat.Dock.field, in: RoundedRectangle(cornerRadius: Theme.Chat.Dock.innerRadius))
             .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.md)
-                    .strokeBorder(Theme.Chat.composerBorder, lineWidth: Theme.Stroke.hairline)
+                RoundedRectangle(cornerRadius: Theme.Chat.Dock.innerRadius)
+                    .strokeBorder(Theme.Chat.Dock.fieldBorder, lineWidth: Theme.Stroke.hairline)
             )
     }
 }
 
-/// Hata / bilgi satırı.
+/// Composer'ın üstündeki bildirim kutusu.
 struct TerminalChatNotice: View {
     let text: String
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.sm) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.md) {
             Image(systemName: "exclamationmark.circle")
                 .foregroundStyle(Theme.Chat.error)
                 .accessibilityHidden(true)
             Text(text)
-                .foregroundStyle(Theme.Chat.textSecondary)
+                .foregroundStyle(Theme.Chat.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
             Spacer(minLength: 0)
-            IconButton(systemName: "xmark", label: "Dismiss", size: .caption, action: onDismiss)
+            TerminalChatIconButton(systemName: "xmark", label: "Dismiss", side: Theme.Chat.Dock.glyphColumn, size: .caption, action: onDismiss)
         }
-        .font(Theme.Chat.meta)
+        .font(Theme.Chat.Dock.control)
+        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.vertical, Theme.Spacing.sm)
+        .background(Theme.Chat.popover, in: RoundedRectangle(cornerRadius: Theme.Radius.lg))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.lg)
+                .strokeBorder(Theme.Chat.error.opacity(Self.borderOpacity), lineWidth: Theme.Stroke.hairline)
+        )
+        .accessibilityElement(children: .contain)
     }
+
+    private static let borderOpacity = 0.3
 }
 
 /// İçeriği kadar yüksek, `maxHeight`'tan sonra kayan alan. Küçük kartta
@@ -180,13 +195,37 @@ struct TerminalChatMarkdown: View {
 }
 
 extension View {
-    /// Composer kutusu: yuvarlak köşe, koyu gri zemin, ince kenarlık.
-    func composerChrome(border: Color = Theme.Chat.composerBorder) -> some View {
-        background(Theme.Chat.composer, in: RoundedRectangle(cornerRadius: Theme.Chat.composerRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Chat.composerRadius)
-                    .strokeBorder(border, lineWidth: Theme.Stroke.hairline)
-            )
+    /// Composer ve kart kutusu: 14pt köşe, `#272727` zemin, ince kenarlık.
+    /// `joinsAbove`: üstündeki kutuya yapışıktır, üst köşeleri düzdür.
+    func composerChrome(border: Color = Theme.Chat.composerBorder, joinsAbove: Bool = false) -> some View {
+        let radius = Theme.Chat.Dock.radius
+        let top = joinsAbove ? Theme.Radius.none : radius
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: top, bottomLeadingRadius: radius, bottomTrailingRadius: radius, topTrailingRadius: top
+        )
+        return background(Theme.Chat.composer, in: shape)
+            .overlay(shape.strokeBorder(border, lineWidth: Theme.Stroke.hairline))
+    }
+
+    /// Metin alanının ipucu yazısı. Sisteminki pencere görünümüne göre
+    /// renklenir, chat zeminine göre değil.
+    func chatPlaceholder(_ text: String, isShown: Bool) -> some View {
+        background(alignment: .leading) {
+            if isShown {
+                Text(text)
+                    .foregroundStyle(Theme.Chat.textMuted)
+                    .lineLimit(1)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Yüzen menü ve panellerin kutusu.
+    func dockPanelChrome() -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Chat.Dock.innerRadius)
+        return background(Theme.Chat.popover, in: shape)
+            .overlay(shape.strokeBorder(Theme.Chat.Dock.separator, lineWidth: Theme.Stroke.hairline))
+            .shadow(color: .black.opacity(Theme.Chat.Dock.shadowOpacity), radius: Theme.Spacing.lg, y: Theme.Spacing.xs)
     }
 }
 

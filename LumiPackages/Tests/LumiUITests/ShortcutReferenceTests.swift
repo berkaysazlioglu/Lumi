@@ -12,7 +12,7 @@ final class ShortcutReferenceTests: XCTestCase {
         let expected: Set<String> = [
             "New Terminal", "Close Terminal", "Close Project", "Go to Project", "Switch to Project N",
             "Focus Terminal N", "Previous Terminal", "Next Terminal",
-            "Maximize Terminal", "Find in Terminal", "Find Next", "Find Previous",
+            "Maximize Terminal", "Switch Between Chat and Terminal", "Find in Terminal", "Find Next", "Find Previous",
             "Toggle Left Sidebar", "Toggle Right Sidebar",
             "Focus Mode", "Zoom In", "Zoom Out", "Actual Size",
             "Settings", "Quit",

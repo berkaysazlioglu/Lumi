@@ -34,6 +34,7 @@ public extension CommandID {
     static let findInTerminal: CommandID = "findInTerminal"
     static let findNextInTerminal: CommandID = "findNextInTerminal"
     static let findPreviousInTerminal: CommandID = "findPreviousInTerminal"
+    static let toggleChatView: CommandID = "toggleChatView"
     static let toggleLeftSidebar: CommandID = "toggleLeftSidebar"
     static let toggleRightSidebar: CommandID = "toggleRightSidebar"
     static let toggleFocusMode: CommandID = "toggleFocusMode"

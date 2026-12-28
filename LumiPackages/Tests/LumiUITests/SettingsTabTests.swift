@@ -28,7 +28,7 @@ final class SettingsTabTests: XCTestCase {
     func testTabOrderIsTheDeclaredOne() {
         XCTAssertEqual(
             SettingsTab.allCases,
-            [.general, .accounts, .remote, .agent, .session, .usage, .terminal, .appearance, .notifications, .shortcuts, .about]
+            [.general, .accounts, .remote, .agent, .session, .usage, .terminal, .chat, .appearance, .notifications, .shortcuts, .about]
         )
     }
 
@@ -37,7 +37,7 @@ final class SettingsTabTests: XCTestCase {
     func testGroupsListTheirTabsInNavigationOrder() {
         XCTAssertEqual(SettingsTabGroup.setUp.tabs, [.general, .accounts, .remote])
         XCTAssertEqual(SettingsTabGroup.agents.tabs, [.agent, .session, .usage])
-        XCTAssertEqual(SettingsTabGroup.interface.tabs, [.terminal, .appearance, .notifications, .shortcuts])
+        XCTAssertEqual(SettingsTabGroup.interface.tabs, [.terminal, .chat, .appearance, .notifications, .shortcuts])
         XCTAssertEqual(SettingsTabGroup.footer.tabs, [.about])
     }
 

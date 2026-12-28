@@ -35,11 +35,14 @@ final class TerminalChatMenuStyleTests: XCTestCase {
         shell.terminals.apply(.spawned(meta))
         shell.terminalChat.composer(for: meta.id).permissionMode = .manual
 
-        // Soldan ilk düğme `+` (dosya paneli açar): taramalar onu atlar.
-        let row = Theme.Spacing.lg + Theme.Spacing.md + Theme.Chat.composerButtonSide / 2
-        let fromLeft = stride(from: CGFloat(110), to: 400, by: 15)
-        let fromRight = stride(from: CGFloat(800), to: 500, by: -15)
-        for (name, columns) in [("mode", Array(fromLeft)), ("effort", Array(fromRight))] {
+        // Soldan ilk düğme `+` (dosya paneli açar): izin düğmesinin tam ortasına
+        // tıklanır, sağdan tarama ona hiç varmaz.
+        typealias Dock = Theme.Chat.Dock
+        let row = Theme.Spacing.xl + Dock.cardPadding + Dock.controlSide / 2
+        let cardLeft = max(Theme.Spacing.xl, (Self.size.width - Theme.Chat.columnWidth) / 2)
+        let mode = cardLeft + Dock.cardPadding + Dock.controlSide + Theme.Spacing.xxs + Dock.iconSide / 2
+        let fromRight = stride(from: Self.size.width - cardLeft - Dock.controlSide - Theme.Spacing.xl, to: 500, by: -15)
+        for (name, columns) in [("mode", [mode]), ("model", Array(fromRight))] {
             let color = try await menuBackground(at: columns.map { NSPoint(x: $0, y: row) }, name: name) {
                 TerminalChatView(meta: meta, store: shell.terminalChat).environment(\.shell, shell)
             }

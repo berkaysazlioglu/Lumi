@@ -15,6 +15,11 @@ struct ComposerTextView: NSViewRepresentable {
     let font: NSFont
     var textColor: NSColor = Theme.NS.textPrimary
     let maxLines: Int
+    /// Boşken de bu kadar satır yüksek (karar 214).
+    var minLines = 1
+    /// Satır sayısının yanında ikinci üst sınır: kartın yüksekliğinden türer.
+    var maxHeight: CGFloat = .infinity
+    var lineSpacing: CGFloat = 0
     /// Her artışta alan odaklanır.
     var focusRequest = 0
     /// Görünür olunca bir kez odaklanır. Arka plandaki bir kartın alanı
@@ -22,6 +27,11 @@ struct ComposerTextView: NSViewRepresentable {
     var focusesWhenShown = true
     let onSubmit: () -> Void
     let onEscape: () -> Bool
+    /// Doluysa ↩'in bütün birleşimlerine (⌘↩ dahil) bu karar verir; `false` =
+    /// yeni satır açılır. Boşken düz ↩ `onSubmit`'tir.
+    var onReturn: ((TerminalChatReturnKey) -> Bool)?
+    /// ⇧↑ (1) / ⇧↓ (−1); `true` = tüketildi, seçim genişlemez.
+    var onShiftArrow: ((Int) -> Bool)?
     /// Doluysa panodaki / bırakılan görseller metin yerine buraya gider.
     var onImages: (([PasteboardImages.Item]) -> Void)?
     /// Açık bir menü (chat'in `/` menüsü) tuşu tüketirse `true` döner; o zaman
@@ -46,22 +56,30 @@ struct ComposerTextView: NSViewRepresentable {
         textView.textColor = textColor
         textView.insertionPointColor = textColor
         textView.string = text
-        textView.onImages = onImages
-        textView.onFiles = onFiles
+        scrollView.applyLineSpacing(lineSpacing)
+        configure(scrollView)
         scrollView.focusWhenShown = focusesWhenShown
         context.coordinator.lastFocusRequest = focusRequest
         return scrollView
     }
 
-    func updateNSView(_ scrollView: ComposerScrollView, context: Context) {
-        context.coordinator.parent = self
+    private func configure(_ scrollView: ComposerScrollView) {
         let textView = scrollView.textView
         textView.onImages = onImages
         textView.onFiles = onFiles
+        textView.onReturn = onReturn
+        scrollView.setLimits(minLines: minLines, maxHeight: maxHeight)
+    }
+
+    func updateNSView(_ scrollView: ComposerScrollView, context: Context) {
+        context.coordinator.parent = self
+        let textView = scrollView.textView
+        configure(scrollView)
         if textView.font != font {
             textView.font = font
             scrollView.invalidateIntrinsicContentSize()
         }
+        scrollView.applyLineSpacing(lineSpacing)
         if textView.textColor != textColor {
             textView.textColor = textColor
             textView.insertionPointColor = textColor
@@ -76,6 +94,7 @@ struct ComposerTextView: NSViewRepresentable {
         if isReplaced {
             context.coordinator.isReplacingText = true
             textView.string = text
+            scrollView.applyLineSpacing(lineSpacing, force: true)
             context.coordinator.isReplacingText = false
             scrollView.invalidateIntrinsicContentSize()
         }
@@ -83,7 +102,9 @@ struct ComposerTextView: NSViewRepresentable {
         // Dışarıdan yazılan metinde (komut / dosya tamamlama) imleç istenen
         // yerde, yoksa sonda durur.
         let end = (text as NSString).length
-        textView.setSelectedRange(NSRange(location: min(requestedCaret ?? end, end), length: 0))
+        let caret = NSRange(location: min(requestedCaret ?? end, end), length: 0)
+        textView.setSelectedRange(caret)
+        textView.scrollRangeToVisible(caret)
         guard requestedCaret != nil else { return }
         let applied = onCaretApplied
         DispatchQueue.main.async { applied() }
@@ -117,6 +138,10 @@ struct ComposerTextView: NSViewRepresentable {
             guard !textView.hasMarkedText() else { return false }
             if let key = ComposerMenuKey(selector: selector), parent.onMenuKey?(key) == true { return true }
             switch selector {
+            case #selector(NSResponder.moveUpAndModifySelection(_:)):
+                return stepsWithShiftArrow(textView) && parent.onShiftArrow?(1) == true
+            case #selector(NSResponder.moveDownAndModifySelection(_:)):
+                return stepsWithShiftArrow(textView) && parent.onShiftArrow?(-1) == true
             case #selector(NSResponder.insertNewline(_:)):
                 // ⇧↩ alt satır; düz ↩ gönderir (⌥↩ zaten `insertNewlineIgnoringFieldEditor`).
                 if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
@@ -130,6 +155,11 @@ struct ComposerTextView: NSViewRepresentable {
             default:
                 return false
             }
+        }
+
+        /// Çok satırlı ya da seçili metinde ⇧↑ / ⇧↓ seçimindir.
+        private func stepsWithShiftArrow(_ textView: NSTextView) -> Bool {
+            textView.selectedRange().length == 0 && !textView.string.contains("\n")
         }
     }
 }
@@ -163,6 +193,31 @@ enum ComposerMenuKey {
 final class ComposerNSTextView: NSTextView {
     var onImages: (([PasteboardImages.Item]) -> Void)?
     var onFiles: (([URL]) -> Void)?
+    var onReturn: ((TerminalChatReturnKey) -> Bool)?
+
+    private static let returnKeyCodes: Set<UInt16> = [36, 76]
+
+    /// `nil` = ↩ değil ya da IME kompozisyonu sürüyor (↩ adayı onaylar).
+    private func returnKey(_ event: NSEvent) -> TerminalChatReturnKey? {
+        guard onReturn != nil, Self.returnKeyCodes.contains(event.keyCode), !hasMarkedText() else { return nil }
+        let flags = event.modifierFlags
+        return TerminalChatReturnKey(
+            isCommand: flags.contains(.command), isShift: flags.contains(.shift),
+            isOption: flags.contains(.option), isRepeat: event.isARepeat
+        )
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard let key = returnKey(event), let onReturn else { return super.keyDown(with: event) }
+        if !onReturn(key) { insertNewlineIgnoringFieldEditor(nil) }
+    }
+
+    /// ⌘'li tuşlar `keyDown`'a hiç gelmez; yalnız odaktaki alan alır.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self, event.modifierFlags.contains(.command),
+              let key = returnKey(event), let onReturn else { return super.performKeyEquivalent(with: event) }
+        return onReturn(key)
+    }
 
     /// Dosya taşıyan pano `onFiles`'a gider; `true` = tüketildi.
     private func takeFiles(from pasteboard: NSPasteboard) -> Bool {
@@ -207,6 +262,9 @@ final class ComposerScrollView: LumiScrollView {
     /// Pencereye ilk girişte odağı al (chat açılınca doğrudan yazılabilsin).
     var focusWhenShown = false
     private var lastHeight: CGFloat = 0
+    private var minLines = 1
+    private var maxHeight = CGFloat.infinity
+    private var lineSpacing: CGFloat = 0
 
     init(maxLines: Int) {
         self.maxLines = maxLines
@@ -247,6 +305,28 @@ final class ComposerScrollView: LumiScrollView {
         textView.isAutomaticLinkDetectionEnabled = false
     }
 
+    func setLimits(minLines: Int, maxHeight: CGFloat) {
+        guard minLines != self.minLines || maxHeight != self.maxHeight else { return }
+        self.minLines = minLines
+        self.maxHeight = maxHeight
+        invalidateIntrinsicContentSize()
+    }
+
+    /// Paragraf stili metnin kendisindedir: metin dışarıdan değişince yeniden
+    /// yazılır (`force`).
+    func applyLineSpacing(_ spacing: CGFloat, force: Bool = false) {
+        guard spacing != lineSpacing || (force && spacing > 0) else { return }
+        lineSpacing = spacing
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = spacing
+        textView.defaultParagraphStyle = style
+        textView.typingAttributes[.paragraphStyle] = style
+        if let storage = textView.textStorage, storage.length > 0 {
+            storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
+        }
+        invalidateIntrinsicContentSize()
+    }
+
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: fittingTextHeight)
     }
@@ -260,7 +340,12 @@ final class ComposerScrollView: LumiScrollView {
         }
         layoutManager.ensureLayout(for: container)
         let used = ceil(layoutManager.usedRect(for: container).height)
-        return min(max(used, lineHeight), lineHeight * CGFloat(maxLines))
+        let tallest = min(height(ofLines: maxLines, lineHeight), max(maxHeight, lineHeight))
+        return min(max(used, height(ofLines: minLines, lineHeight)), tallest)
+    }
+
+    private func height(ofLines count: Int, _ lineHeight: CGFloat) -> CGFloat {
+        lineHeight * CGFloat(count) + lineSpacing * CGFloat(max(count - 1, 0))
     }
 
     override func layout() {

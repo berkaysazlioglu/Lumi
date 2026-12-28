@@ -12,8 +12,8 @@ public final class FakeTerminalChatSource: TerminalChatTranscriptSourcing, @unch
         self.keepOpen = keepOpen
     }
 
-    public func stream(sessionID: String, repoPath: String) -> AsyncStream<TerminalChatTranscriptEvent> {
-        requested.append((sessionID, repoPath))
+    public func stream(_ transcript: TerminalChatTranscriptReference) -> AsyncStream<TerminalChatTranscriptEvent> {
+        requested.append((transcript.sessionID, transcript.repoPath))
         let events = self.events
         let keepOpen = self.keepOpen
         return AsyncStream { continuation in
@@ -38,15 +38,15 @@ public final class FakeResumableTerminalChatSource: TerminalChatTranscriptSourci
         lock.withLock { _requests }
     }
 
-    public func stream(sessionID: String, repoPath: String) -> AsyncStream<TerminalChatTranscriptEvent> {
+    public func stream(_ transcript: TerminalChatTranscriptReference) -> AsyncStream<TerminalChatTranscriptEvent> {
         AsyncStream { $0.finish() }
     }
 
     public func updates(
-        sessionID: String, repoPath: String, resumingAt cursor: TerminalChatTranscriptCursor?
+        _ transcript: TerminalChatTranscriptReference, resumingAt cursor: TerminalChatTranscriptCursor?
     ) -> AsyncStream<TerminalChatTranscriptUpdate> {
         let script: [TerminalChatTranscriptUpdate] = lock.withLock {
-            _requests.append((sessionID, cursor))
+            _requests.append((transcript.sessionID, cursor))
             return scripts.isEmpty ? [] : scripts.removeFirst()
         }
         return AsyncStream { continuation in
@@ -87,4 +87,18 @@ public final class FakeTerminalChatImages: TerminalChatImageServicing, @unchecke
         let count = record(data)
         return URL(fileURLWithPath: "/tmp/lumi-test-attachments/pasted-\(count).png")
     }
+}
+
+/// Karar 214: Codex model ve skill listeleri — diske bakmaz.
+public struct FakeCodexChatCatalog: CodexChatCataloging {
+    public var listedModels: [CodexModel]
+    public var listedSkills: [TerminalChatSkill]
+
+    public init(models: [CodexModel] = [], skills: [TerminalChatSkill] = []) {
+        listedModels = models
+        listedSkills = skills
+    }
+
+    public func models(codexHome: String?) async -> [CodexModel] { listedModels }
+    public func skills(codexHome: String?, repoPath: String) async -> [TerminalChatSkill] { listedSkills }
 }

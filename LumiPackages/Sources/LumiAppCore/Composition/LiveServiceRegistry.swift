@@ -56,6 +56,7 @@ final class LiveServiceRegistry: ServiceRegistry {
     let terminalTranscripts: any TerminalTranscriptReading
     let terminalChatSource: any TerminalChatTranscriptSourcing = TerminalChatTranscriptSource()
     let terminalChatImages: any TerminalChatImageServicing
+    let codexChatCatalog: any CodexChatCataloging = CodexChatCatalog()
 
     private let usageServices: [AgentProvider: any UsageServicing]
     /// P1 ölçüm harness'ı somut manager'a bağlıdır (debug-only araç, design/04).

@@ -69,7 +69,7 @@ public extension TerminalChatStore {
 
     private func stepHistory(_ id: TerminalID, _ step: (Int?, String, [String]) -> Int?) -> Bool {
         let composer = composer(for: id)
-        let prompts = TerminalChatPromptHistory.prompts(in: sessions[id]?.entries ?? [])
+        let prompts = TerminalChatPromptHistory.prompts(in: sessions[id]?.rawEntries ?? [])
         guard let index = step(composer.historyIndex, composer.draft, prompts) else { return false }
         let text = prompts.indices.contains(index) ? prompts[index] : ""
         composer.historyDraft = text

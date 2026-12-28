@@ -8,13 +8,16 @@ struct TerminalChatCommandRow: View {
     let entry: TerminalChatEntry
     let columnWidth: CGFloat
 
+    private static let lineLimit = 3
+
     var body: some View {
         Text(entry.text)
-            .font(Theme.Typography.mono(.body))
-            .foregroundStyle(Theme.Chat.textSecondary)
-            .lineLimit(3)
+            .font(Theme.Chat.code)
+            .chatLeading()
+            .foregroundStyle(Theme.Chat.textStrong)
+            .lineLimit(Self.lineLimit)
             .textSelection(.enabled)
-            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.horizontal, Theme.Chat.bubblePaddingX)
             .padding(.vertical, Theme.Spacing.sm)
             .background(Theme.Chat.bubble, in: RoundedRectangle(cornerRadius: Theme.Chat.bubbleRadius))
             .frame(maxWidth: columnWidth * Theme.Chat.bubbleWidthRatio, alignment: .trailing)
@@ -23,32 +26,27 @@ struct TerminalChatCommandRow: View {
     }
 }
 
-/// Yerel komutun çıktısı (`Set model to Opus 5.5`): solda
-/// ince çizgili, soluk mono metin. Uzun çıktı katlanır.
+/// Yerel komutun çıktısı (`Set model to Opus 5.5`): kutusuz mono metin; uzun
+/// çıktı katlanır.
 struct TerminalChatNoticeRow: View {
     let entry: TerminalChatEntry
 
-    @State private var isExpanded = false
+    private static let collapsedLines = 8
 
-    private var isLong: Bool {
-        entry.text.split(whereSeparator: \.isNewline).count > Theme.Chat.noticeCollapsedLines
-    }
+    private var isLong: Bool { entry.text.lazy.filter(\.isNewline).count >= Self.collapsedLines }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text(entry.text)
-                .font(Theme.Typography.mono(.label))
-                .foregroundStyle(entry.isError ? Theme.Chat.error : Theme.Chat.textSecondary)
-                .lineLimit(isExpanded ? nil : Theme.Chat.noticeCollapsedLines)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-            if isLong {
-                TerminalChatDisclosureLink(isExpanded: $isExpanded)
+        TerminalChatDisclosure(key: TerminalChatRowKey.make(entry)) { isOpen in
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text(entry.text)
+                    .font(Theme.Chat.code)
+                    .lineSpacing(Theme.Chat.outputLineSpacing)
+                    .foregroundStyle(entry.isError ? Theme.Chat.error : Theme.Chat.textMuted)
+                    .lineLimit(isOpen.wrappedValue ? nil : Self.collapsedLines)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if isLong { TerminalChatShowMoreButton(isOpen: isOpen) }
             }
-        }
-        .padding(.leading, Theme.Spacing.md)
-        .overlay(alignment: .leading) {
-            Rectangle().fill(Theme.Chat.quoteBar).frame(width: Theme.Stroke.hairline)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -62,142 +60,139 @@ struct TerminalChatReportRow: View {
     let entry: TerminalChatEntry
     let documents: TerminalChatDocumentCache
 
-    @State private var isExpanded = false
+    @Shell private var shell
 
     var body: some View {
         if let report = entry.report {
-            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-                TerminalChatMarkdown(id: entry.id + ":overview", text: report.overview, documents: documents)
-                if !report.details.isEmpty {
-                    if isExpanded {
-                        TerminalChatMarkdown(id: entry.id + ":details", text: report.details, documents: documents)
+            TerminalChatDisclosure(key: TerminalChatRowKey.make(entry)) { isOpen in
+                VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                    markdown(report.overview, part: "overview")
+                    if !report.details.isEmpty {
+                        if isOpen.wrappedValue {
+                            markdown(report.details, part: "details")
+                        }
+                        TerminalChatShowMoreButton(isOpen: isOpen)
                     }
-                    TerminalChatDisclosureLink(isExpanded: $isExpanded)
                 }
             }
             .padding(Theme.Spacing.lg)
-            .background(Theme.Chat.bubble, in: RoundedRectangle(cornerRadius: Theme.Chat.cardRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Chat.boxRadius)
+                    .strokeBorder(Theme.Chat.codeBorder, lineWidth: Theme.Stroke.hairline)
+                    .allowsHitTesting(false)
+            }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Command output")
         }
     }
+
+    private func markdown(_ text: String, part: String) -> some View {
+        MarkdownBlocksView(
+            blocks: documents.document(id: "\(entry.id):\(part)", text: text, parser: shell.markdownParser).blocks,
+            context: .chat(shell.highlighter, memoryKey: entry.id)
+        )
+    }
 }
 
-/// Sıkıştırma sınırı (karar 196): ortalı ayraç — `Conversation compacted ·
-/// 329k → 21k tokens`. Tık, Claude'un devraldığı özeti açar.
+/// Sıkıştırma sınırı (karar 196, 214): ortada iki kısa çizginin arasında
+/// `Context compacted · 329k → 21k tokens`. Tık, ajanın devraldığı özeti açar.
 struct TerminalChatCompactionRow: View {
     let entry: TerminalChatEntry
     let documents: TerminalChatDocumentCache
 
     @Shell private var shell
-    @State private var isExpanded: Bool
 
-    init(entry: TerminalChatEntry, documents: TerminalChatDocumentCache, startsExpanded: Bool = false) {
-        self.entry = entry
-        self.documents = documents
-        _isExpanded = State(initialValue: startsExpanded)
-    }
-
-    private var compaction: TerminalChatCompaction { entry.compaction ?? TerminalChatCompaction() }
-    private var hasSummary: Bool { !(compaction.summary ?? "").isEmpty }
+    private var title: String { TerminalChatFormat.compactionTitle(entry.compaction ?? TerminalChatCompaction()) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack(spacing: Theme.Spacing.md) {
-                rule
-                label
-                rule
+        if let summary = entry.compaction?.summary, !summary.isEmpty {
+            TerminalChatDisclosure(key: TerminalChatRowKey.make(entry)) { isOpen in
+                VStack(alignment: .leading, spacing: 0) {
+                    TerminalChatRowButton(isOpen: isOpen) { isHovering in
+                        TerminalChatCompactionLabel(title: title, isOpen: isOpen.wrappedValue, isHovering: isHovering)
+                    }
+                    .accessibilityHint("Show the summary the agent continued from")
+                    if isOpen.wrappedValue { summaryBox(summary).transition(.opacity) }
+                }
             }
-            if isExpanded, let summary = compaction.summary {
-                MarkdownBlocksView(
-                    blocks: documents.document(id: entry.id + ":summary", text: summary, parser: shell.markdownParser).blocks,
-                    context: summaryContext,
-                    spacing: Theme.Spacing.md
-                )
-                .padding(Theme.Spacing.lg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.Chat.bubble, in: RoundedRectangle(cornerRadius: Theme.Chat.cardRadius))
-            }
+        } else {
+            TerminalChatCompactionLabel(title: title)
         }
+    }
+
+    private func summaryBox(_ summary: String) -> some View {
+        TerminalChatScrollBox(maxHeight: Theme.Chat.reasoningMaxHeight) {
+            MarkdownBlocksView(
+                blocks: documents.document(id: entry.id + ":summary", text: summary, parser: shell.markdownParser).blocks,
+                context: .chat(shell.highlighter, memoryKey: entry.id)
+            )
+            .padding(Theme.Spacing.lg)
+        }
+        .chatCodeBox()
+    }
+}
+
+/// Sıkıştırma satırının sözcükleri; sürerken nabız atar.
+struct TerminalChatCompactionLabel: View {
+    let title: String
+    var isOpen: Bool?
+    var isHovering = false
+    var isRunning = false
+
+    private static var ruleWidth: CGFloat { Theme.scaled(28) }
+    private static var spacing: CGFloat { Theme.scaled(10) }
+
+    var body: some View {
+        HStack(spacing: Self.spacing) {
+            rule(from: .leading)
+            HStack(spacing: Theme.Spacing.sm) {
+                icon
+                Text(title).lineLimit(1)
+            }
+            .font(Theme.Chat.meta)
+            .monospacedDigit()
+            .foregroundStyle(isHovering ? Theme.Chat.textPrimary : Theme.Chat.textMuted)
+            .attentionPulse(isRunning, floor: Theme.Chat.livePulseFloor)
+            rule(from: .trailing)
+        }
+        .padding(.vertical, Theme.Spacing.lg)
         .frame(maxWidth: .infinity)
     }
 
-    private var rule: some View {
-        Rectangle().fill(Theme.Chat.divider).frame(height: Theme.Stroke.hairline)
-    }
-
+    /// Açılabilen satırda simgenin yerini hover'da ok alır: satır ortalı kalır.
     @ViewBuilder
-    private var label: some View {
-        let title = HStack(spacing: Theme.Spacing.xs) {
-            Image(systemName: "rectangle.compress.vertical")
-                .font(Theme.Chat.caption)
-                .accessibilityHidden(true)
-            Text(TerminalChatFormat.compactionTitle(compaction))
-                .font(Theme.Chat.caption.weight(.medium))
-                .lineLimit(1)
-            if hasSummary {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(Theme.Typography.ui(.caption, weight: .semibold))
-                    .accessibilityHidden(true)
-            }
-        }
-        .fixedSize()
-        if hasSummary {
-            Button {
-                withAnimation(Theme.Motion.standardEase) { isExpanded.toggle() }
-            } label: {
-                title
-                    .padding(.horizontal, Theme.Spacing.sm)
-                    .padding(.vertical, Theme.Spacing.xxs)
-            }
-            .buttonStyle(HoverButtonStyle(
-                foreground: Theme.Chat.textMuted,
-                hoverForeground: Theme.Chat.textPrimary,
-                background: .clear,
-                hoverBackground: Theme.Chat.hover,
-                cornerRadius: Theme.Radius.md
-            ))
-            .accessibilityHint(isExpanded ? "Hide summary" : "Show summary")
+    private var icon: some View {
+        if let isOpen, isOpen || isHovering {
+            TerminalChatChevron(isOpen: isOpen)
         } else {
-            title.foregroundStyle(Theme.Chat.textMuted)
+            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                .font(Theme.Chat.badge)
+                .frame(width: Theme.Chat.iconSlot, height: Theme.Chat.iconSlot)
+                .accessibilityHidden(true)
         }
     }
 
-    private var summaryContext: MarkdownRenderContext {
-        var context = MarkdownRenderContext(highlighter: shell.highlighter)
-        context.size = .body
-        context.style = .chat
-        return context
+    /// Dış ucundan sözcüklere doğru beliren kısa çizgi.
+    private func rule(from edge: UnitPoint) -> some View {
+        LinearGradient(
+            colors: [.clear, Theme.Chat.composerBorder], startPoint: edge, endPoint: edge == .leading ? .trailing : .leading
+        )
+        .frame(width: Self.ruleWidth, height: Theme.Stroke.hairline)
+        .accessibilityHidden(true)
     }
 }
 
-#if DEBUG
-#Preview("Terminal chat harness rows") {
-    let shell = ShellContext.preview()
-    return VStack(spacing: 22) {
-        TerminalChatCommandRow(
-            entry: TerminalChatEntry(id: "c", author: .user, text: "/model opus", timestamp: .now, kind: .command),
-            columnWidth: 820
-        )
-        TerminalChatNoticeRow(
-            entry: TerminalChatEntry(
-                id: "n", author: .assistant, text: "Set model to Opus 5.5 and saved as your default",
-                timestamp: .now, kind: .notice
-            )
-        )
-        TerminalChatCompactionRow(
-            entry: TerminalChatEntry(
-                id: "k", author: .assistant, text: "", timestamp: .now, kind: .compaction,
-                compaction: TerminalChatCompaction(
-                    trigger: .manual, preTokens: 328_854, postTokens: 21_027, summary: "1. Primary Request…"
-                )
-            ),
-            documents: TerminalChatDocumentCache()
-        )
+/// Katlanmış uzun metnin altındaki `Show more` / `Show less`.
+struct TerminalChatShowMoreButton: View {
+    @Binding var isOpen: Bool
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            Text(isOpen ? "Show less" : "Show more").font(Theme.Chat.meta.weight(.medium))
+        }
+        .buttonStyle(HoverButtonStyle(
+            foreground: Theme.Chat.textPrimary, hoverForeground: Theme.Chat.textStrong,
+            background: .clear, hoverBackground: .clear, cornerRadius: Theme.Radius.sm
+        ))
     }
-    .padding(32)
-    .frame(width: 900)
-    .background(Theme.Chat.background)
-    .environment(\.shell, shell)
 }
-#endif

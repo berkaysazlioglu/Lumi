@@ -88,6 +88,12 @@ enum AppMenuCommands {
                   let id = shared.terminals.activeTerminalID else { return }
             shared.layout.toggleMaximize(id, in: scope)
         }
+        dispatcher.register(.toggleChatView) {
+            guard shared.navigation.activeRoute.terminalScope != nil, let chat = terminalChat(),
+                  let id = shared.terminals.activeTerminalID, !shared.terminals.isMinimized(id),
+                  let meta = shared.terminals.meta(for: id), meta.supportsChat || chat.isOpen(id) else { return }
+            chat.toggle(id)
+        }
         registerTerminalSearch(in: dispatcher, shared: shared, store: terminalSearch, chat: terminalChat)
         dispatcher.register(.toggleLeftSidebar) { shared.layout.toggleSlot(.left) }
         dispatcher.register(.toggleRightSidebar) { shared.layout.toggleSlot(.right) }
@@ -122,17 +128,18 @@ enum AppMenuCommands {
         }
         dispatcher.register(.findInTerminal) {
             guard let id = target() else { return }
-            if let chat = chatTarget(id) { return chat.openSearch(id) }
+            // Alt ajan görünümü açıksa arama onundur (karar 214).
+            if let chat = chatTarget(id) { return chat.openSearch(chat.shownConversation(id)) }
             store()?.open(id)
         }
         dispatcher.register(.findNextInTerminal) {
             guard let id = target() else { return }
-            if let chat = chatTarget(id) { return chat.nextMatch(id) }
+            if let chat = chatTarget(id) { return chat.nextMatch(chat.shownConversation(id)) }
             store()?.navigateFromShortcut(id, forward: true)
         }
         dispatcher.register(.findPreviousInTerminal) {
             guard let id = target() else { return }
-            if let chat = chatTarget(id) { return chat.previousMatch(id) }
+            if let chat = chatTarget(id) { return chat.previousMatch(chat.shownConversation(id)) }
             store()?.navigateFromShortcut(id, forward: false)
         }
     }

@@ -10,8 +10,9 @@ import Foundation
 /// bütünüyle çizilir; maliyeti sınırlamak için pencere satır sayısıyla değil
 /// **ağırlıkla** (yaklaşık metin miktarı) sayfalanır.
 public enum TerminalChatWindow {
-    /// Bir sayfanın ağırlık bütçesi (≈ karakter).
-    public static let pageBudget = 30_000
+    /// Bir sayfanın ağırlık bütçesi (≈ karakter; ~5 ekran). Katlanan turlarla
+    /// sayfa kısa araç satırlarından değil düz metinden oluşur (karar 214).
+    public static let pageBudget = 26_000
     /// Sayfa en az / en çok bu kadar satır taşır: dev mesajlarda bile birkaç
     /// satır birlikte görünür, minik araç satırları sayfayı sınırsız uzatmaz.
     public static let minimumPageEntries = 4
@@ -26,11 +27,22 @@ public enum TerminalChatWindow {
     public static let stepBudget = pageBudget / 6
     public static let maximumStepEntries = 12
 
-    /// Satırın çizim maliyetinin kaba ölçüsü.
+    /// Satırın çizim maliyetinin kaba ölçüsü. Tek satırlık çubuk ve ayraçlar
+    /// (karar 214) sayfayı doldurmaz.
     public static func weight(of entry: TerminalChatEntry) -> Int {
-        let fixed = 300
-        return fixed + entry.text.utf8.count + entry.tools.count * 100 + entry.images.count * 1_500
+        switch entry.kind {
+        case .turnBar, .divider, .reasoning:
+            return lineWeight
+        case .changedFiles:
+            return rowWeight + (entry.changedFiles?.files.count ?? 0) * lineWeight
+        case .message, .tools, .agent, .command, .notice, .report, .compaction, .alert:
+            return rowWeight + entry.text.utf8.count + entry.steps.count * lineWeight + entry.images.count * imageWeight
+        }
     }
+
+    private static let rowWeight = 300
+    private static let lineWeight = 100
+    private static let imageWeight = 1_500
 
     public static func weight(of entries: ArraySlice<TerminalChatEntry>) -> Int {
         entries.reduce(0) { $0 + weight(of: $1) }

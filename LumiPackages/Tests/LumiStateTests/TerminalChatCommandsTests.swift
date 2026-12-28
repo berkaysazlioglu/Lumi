@@ -36,7 +36,7 @@ final class TerminalChatCommandsTests: XCTestCase {
             images: FakeTerminalChatImages(), scheduler: scheduler
         )
         store.toggle(meta.id)
-        if !events.isEmpty { await store.follow(meta.id, sessionID: "sid", repoPath: "/repo") }
+        if !events.isEmpty { await store.follow(meta.id, .claude("sid", in: "/repo")) }
         return (store, meta.id)
     }
 
@@ -210,7 +210,7 @@ final class TerminalChatCommandsTests: XCTestCase {
         let session = store.session(for: id)
         XCTAssertEqual(session?.modelName, "Fable 5.2")
         XCTAssertEqual(session?.backgroundTasks.map(\.title), ["yeni"])
-        XCTAssertEqual(session?.entries.first?.agent?.status, .stopped)
+        XCTAssertEqual(session?.rawEntries.first?.agent?.status, .stopped)
 
         store.toggle(id)
         XCTAssertEqual(store.session(for: id)?.backgroundTasks, [], "kapanınca şerit boşalır")

@@ -57,10 +57,17 @@ public extension TerminalChatStore {
 
     /// Bir satır pencerenin dışındaysa pencere onu kapsayacak biçimde taşınır
     /// (arka plan görev çipi, arama — karar 196). Yakındaysa pencere o yöne
-    /// uzar; uzaktaysa satırın çevresindeki sayfaya atlar.
+    /// uzar; uzaktaysa satırın çevresindeki sayfaya atlar. Katlı bir turun
+    /// içindeyse önce tur açılır (karar 214).
     func reveal(entryID: String, in id: TerminalID) {
-        guard let session = sessions[id],
-              let index = session.entries.firstIndex(where: { $0.id == entryID }) else { return }
+        guard let session = sessions[id] else { return }
+        if !session.entries.contains(where: { $0.id == entryID }) {
+            guard let turnID = session.rawEntries.first(where: { $0.id == entryID })?.turnID,
+                  !session.expandedTurns.contains(turnID) else { return }
+            sessions[id]?.expandedTurns.insert(turnID)
+            reproject(id)
+        }
+        guard let index = sessions[id]?.entries.firstIndex(where: { $0.id == entryID }) else { return }
         revealEntry(at: index, in: id)
     }
 
@@ -107,6 +114,8 @@ extension TerminalChatStore {
     ///   Dipteyken ağırlık `trimBudget`'ı aşarsa son sayfaya kırpılır.
     /// - Ayrık pencere (eski bir yere atlanmış): iki ucu da satır kimliğiyle
     ///   yeniden bulunur.
+    /// - Uçtaki satır katlanan bir turla birlikte gittiyse pencerenin içindeki
+    ///   en yakın kalan satır onun yerini alır (karar 214).
     /// - İlk yükleme ya da tanınmayan durum: son sayfa.
     static func window(
         _ window: Window,
@@ -115,27 +124,39 @@ extension TerminalChatStore {
         isPinnedToBottom: Bool
     ) -> Window {
         guard !window.range.isEmpty, window.range.upperBound <= previous.count,
-              let start = index(of: previous[window.range.lowerBound].id, in: entries, near: window.range.lowerBound)
+              let start = firstSurvivor(of: previous[window.range], in: entries, near: window.range.lowerBound)
         else { return tailWindow(entries) }
         var result = window
         if window.followsTail {
             result.range = start..<entries.count
-            if isPinnedToBottom, TerminalChatWindow.weight(of: entries[result.range]) > TerminalChatWindow.trimBudget {
-                return tailWindow(entries)
-            }
-            return result
+            guard isPinnedToBottom else { return result }
+            let tail = tailWindow(entries)
+            // Uzun tur cevabına katlanınca pencere birkaç satıra inebilir: son
+            // sayfaya tamamlanır.
+            if start > tail.range.lowerBound { return tail }
+            return TerminalChatWindow.weight(of: entries[result.range]) > TerminalChatWindow.trimBudget ? tail : result
         }
-        let lastID = previous[window.range.upperBound - 1].id
-        guard let last = index(of: lastID, in: entries, near: window.range.upperBound - 1), last >= start else {
-            return tailWindow(entries)
-        }
+        guard let last = firstSurvivor(
+            of: previous[window.range].reversed(), in: entries, near: window.range.upperBound - 1
+        ), last >= start else { return tailWindow(entries) }
         result.range = start..<(last + 1)
         return result
     }
 
-    /// Satırlar çoğunlukla sona eklenir: önce eski konuma bakılır.
-    private static func index(of id: String, in entries: [TerminalChatEntry], near hint: Int) -> Int? {
-        if entries.indices.contains(hint), entries[hint].id == id { return hint }
-        return entries.firstIndex { $0.id == id }
+    /// `rows` içinde hâlâ çizilen ilk satırın yeni konumu. Satırlar çoğunlukla
+    /// sona eklenir: önce eski konuma bakılır.
+    private static func firstSurvivor(
+        of rows: some Sequence<TerminalChatEntry>, in entries: [TerminalChatEntry], near hint: Int
+    ) -> Int? {
+        var positions: [String: Int]?
+        for row in rows {
+            if positions == nil, entries.indices.contains(hint), entries[hint].id == row.id { return hint }
+            let known = positions ?? Dictionary(
+                entries.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first }
+            )
+            if let position = known[row.id] { return position }
+            positions = known
+        }
+        return nil
     }
 }

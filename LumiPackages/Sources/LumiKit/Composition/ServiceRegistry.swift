@@ -87,6 +87,8 @@ public protocol ServiceRegistry: AnyObject {
     /// Karar 154/192: kart chat görünümünün canlı transkript akışı ve görselleri.
     var terminalChatSource: any TerminalChatTranscriptSourcing { get }
     var terminalChatImages: any TerminalChatImageServicing { get }
+    /// Karar 214: Codex chat'inin model ve `$skill` listeleri.
+    var codexChatCatalog: any CodexChatCataloging { get }
     var terminalScreens: any TerminalScreenReading { get }
 
     /// Sağlayıcı başına kullanım servisi (karar 32). Sözlük yerine fonksiyon:

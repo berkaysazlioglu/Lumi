@@ -29,21 +29,29 @@ public final class HighlightJSEngine: SyntaxHighlighting {
     nonisolated private static let log = LumiLog.logger("highlight")
 
     private let style: HighlightStyle
+    private let chatStyle: HighlightStyle
     private let queue = DispatchQueue(label: "lumi.highlightjs", qos: .userInitiated)
     // Queue-confined: yalnız `queue` üstünde okunur/yazılır.
     nonisolated(unsafe) private var runtime: Runtime?
 
     public init(style: HighlightStyle = HighlightStyle()) {
         self.style = style
+        chatStyle = HighlightStyle(plainTextColor: style.plainTextColor, font: style.font, scopes: HighlightStyle.darkPlus)
     }
 
     public func highlight(code: String, fileName: String, fontSize: CGFloat) async -> NSAttributedString {
+        await highlight(code: code, fileName: fileName, fontSize: fontSize, palette: .document)
+    }
+
+    public func highlight(
+        code: String, fileName: String, fontSize: CGFloat, palette: SyntaxHighlightPalette
+    ) async -> NSAttributedString {
         guard let language = HighlightLanguage.id(forFileName: fileName),
               code.utf8.count <= Self.cutoff(for: language) else {
             return plainText(code, fontSize: fontSize)
         }
         struct AttributedBox: @unchecked Sendable { let value: NSAttributedString? }
-        let style = style
+        let style = palette == .chat ? chatStyle : style
         let box: AttributedBox = await withCheckedContinuation { continuation in
             queue.async { [weak self] in
                 guard let html = self?.loadedRuntime()?.highlight(code, language: language) else {

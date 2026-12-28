@@ -181,6 +181,13 @@ public struct TerminalChatToolResult: Sendable, Equatable {
     public let agent: AgentOutcome?
     /// Dosya düzenlemesinin farkı (karar 211).
     public let diff: TerminalChatDiff?
+    public let changes: [TerminalChatFileChange]
+    public let webHits: [TerminalChatWebHit]
+    public let isInterrupted: Bool
+    public let exitCode: Int?
+    public let durationMs: Int?
+    /// `TaskCreate`'in yeni göreve verdiği kimlik.
+    public let createdTaskID: String?
 
     public init(
         toolUseID: String,
@@ -189,7 +196,13 @@ public struct TerminalChatToolResult: Sendable, Equatable {
         output: String = "",
         backgroundTaskID: String? = nil,
         agent: AgentOutcome? = nil,
-        diff: TerminalChatDiff? = nil
+        diff: TerminalChatDiff? = nil,
+        changes: [TerminalChatFileChange] = [],
+        webHits: [TerminalChatWebHit] = [],
+        isInterrupted: Bool = false,
+        exitCode: Int? = nil,
+        durationMs: Int? = nil,
+        createdTaskID: String? = nil
     ) {
         self.toolUseID = toolUseID
         self.isError = isError
@@ -198,6 +211,12 @@ public struct TerminalChatToolResult: Sendable, Equatable {
         self.backgroundTaskID = backgroundTaskID
         self.agent = agent
         self.diff = diff
+        self.changes = changes
+        self.webHits = webHits
+        self.isInterrupted = isInterrupted
+        self.exitCode = exitCode
+        self.durationMs = durationMs
+        self.createdTaskID = createdTaskID
     }
 }
 
@@ -225,12 +244,23 @@ public struct TerminalChatBackgroundTask: Sendable, Equatable, Identifiable {
 
 /// Oturumun bildirdiği skill / özel komut (`skill_listing` kaydı).
 public struct TerminalChatSkill: Sendable, Equatable {
+    /// Skill'in geldiği yer (menüdeki etiket).
+    public enum Scope: Sendable, Equatable {
+        case project
+        case personal
+        case builtIn
+        case plugin
+    }
+
     public let name: String
     public let summary: String
+    /// `nil` = bilinmiyor (Claude listesi yerini söylemez).
+    public let scope: Scope?
 
-    public init(name: String, summary: String) {
+    public init(name: String, summary: String, scope: Scope? = nil) {
         self.name = name
         self.summary = summary
+        self.scope = scope
     }
 }
 
@@ -243,6 +273,9 @@ public struct TerminalChatSnapshot: Sendable, Equatable {
     public var modelName: String?
     /// Oturumun şu anki effort seviyesi; bilinmiyorsa `nil`.
     public var effort: ClaudeEffortLevel?
+    /// Codex'in ham effort adı (`minimal`…`ultra`).
+    public var effortID: String?
+    public var codexPermission: CodexPermissionMode?
     public var skills: [TerminalChatSkill]
     /// Son cevabı üreten modelin kimliği (`claude-fable-5-2`).
     public var modelID: String?
@@ -253,6 +286,17 @@ public struct TerminalChatSnapshot: Sendable, Equatable {
     public var queue: [String]
     /// Kuyruktan geri alınmış (↑) bütün mesajlar; yalnız uzar.
     public var popped: [String]
+    /// Turlar, eskiden yeniye (karar 214). `entries` HAM satırlardır; katlama
+    /// `TerminalChatTurnProjection`'dadır.
+    public var turns: [TerminalChatTurn]
+    /// Yürüyen / son görev listesi — composer'ın üstündeki şerit.
+    public var taskList: TerminalChatTaskList?
+    /// Ajan şu an düşünüyor (açık düşünce bloğu) ve metni.
+    public var liveReasoning: TerminalChatReasoning?
+    /// Hâlâ geçerli kullanım limiti (sonraki tur başlayınca düşer).
+    public var usageLimit: TerminalChatUsageLimit?
+    /// Transkriptin bildirdiği context penceresi (Codex).
+    public var contextWindow: Int?
 
     public init(
         entries: [TerminalChatEntry] = [],
@@ -264,7 +308,14 @@ public struct TerminalChatSnapshot: Sendable, Equatable {
         contextTokens: Int? = nil,
         permissionMode: ClaudePermissionMode? = nil,
         queue: [String] = [],
-        popped: [String] = []
+        popped: [String] = [],
+        turns: [TerminalChatTurn] = [],
+        taskList: TerminalChatTaskList? = nil,
+        liveReasoning: TerminalChatReasoning? = nil,
+        usageLimit: TerminalChatUsageLimit? = nil,
+        contextWindow: Int? = nil,
+        effortID: String? = nil,
+        codexPermission: CodexPermissionMode? = nil
     ) {
         self.entries = entries
         self.backgroundTasks = backgroundTasks
@@ -276,5 +327,12 @@ public struct TerminalChatSnapshot: Sendable, Equatable {
         self.permissionMode = permissionMode
         self.queue = queue
         self.popped = popped
+        self.turns = turns
+        self.taskList = taskList
+        self.liveReasoning = liveReasoning
+        self.usageLimit = usageLimit
+        self.contextWindow = contextWindow
+        self.effortID = effortID
+        self.codexPermission = codexPermission
     }
 }

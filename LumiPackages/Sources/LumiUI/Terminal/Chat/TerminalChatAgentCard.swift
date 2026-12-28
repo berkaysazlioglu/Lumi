@@ -2,202 +2,182 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Claude'un başlattığı alt ajanın kartı (karar 196, Claude desktop app'in
-/// ajan kartı): görev tanımı, ajan tipi + model, durum (koşuyor / arka planda
-/// / bitti + araç, token ve süre sayaçları). Tık kartı açar: ajana verilen
-/// prompt ve ajanın son raporu (markdown).
+/// Alt ajan satırı (karar 196, 214): `Subagent  Codex durumunu incele`; yürüyor
+/// ya da hatalıysa durumu da yazar. Tık raporunu açar, `Open` ajanın kendi
+/// sohbetini. Biten tur katlanınca da görünür kalır.
 struct TerminalChatAgentCard: View {
     let entry: TerminalChatEntry
     let documents: TerminalChatDocumentCache
 
     @Shell private var shell
-    @State private var isExpanded: Bool
-    @State private var showsFullPrompt = false
-
-    init(entry: TerminalChatEntry, documents: TerminalChatDocumentCache, startsExpanded: Bool = false) {
-        self.entry = entry
-        self.documents = documents
-        _isExpanded = State(initialValue: startsExpanded)
-    }
+    @Environment(\.chatTerminalID) private var terminalID
 
     var body: some View {
         if let run = entry.agent {
-            VStack(alignment: .leading, spacing: 0) {
-                header(run)
-                if isExpanded {
-                    Rectangle().fill(Theme.Chat.divider).frame(height: Theme.Stroke.hairline)
-                    details(run)
+            TerminalChatDisclosure(key: TerminalChatRowKey.make(entry)) { isOpen in
+                VStack(alignment: .leading, spacing: 0) {
+                    TerminalChatRowButton(isOpen: isOpen) { isHovering in
+                        row(run, isOpen: isOpen.wrappedValue, isHovering: isHovering)
+                    }
+                    if isOpen.wrappedValue { details(run).transition(.opacity) }
                 }
             }
-            .background(Theme.Chat.bubble, in: RoundedRectangle(cornerRadius: Theme.Chat.cardRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Chat.cardRadius)
-                    .strokeBorder(Theme.Chat.composerBorder, lineWidth: Theme.Stroke.hairline)
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Zemin sütunun iki yanından taşar; sözcükler sütun kenarında durur.
+            .padding(.horizontal, -Theme.Spacing.sm)
         }
     }
 
-    // MARK: - Başlık
-
-    private func header(_ run: TerminalChatAgentRun) -> some View {
-        Button {
-            withAnimation(Theme.Motion.standardEase) { isExpanded.toggle() }
-        } label: {
-            HStack(alignment: .top, spacing: Theme.Spacing.md) {
-                statusIcon(run.status)
-                    .padding(.top, Theme.Spacing.xxs)
-                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                    Text(run.description)
-                        .font(Theme.Chat.meta.weight(.medium))
-                        .foregroundStyle(Theme.Chat.textPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(subtitle(run))
-                        .font(Theme.Chat.caption)
-                        .foregroundStyle(Theme.Chat.textMuted)
-                        .lineLimit(1)
+    private func row(_ run: TerminalChatAgentRun, isOpen: Bool, isHovering: Bool) -> some View {
+        HStack(spacing: Theme.Spacing.md) {
+            Text("Subagent").fixedSize()
+            Text(run.description)
+                .foregroundStyle(Theme.Chat.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(run.description)
+            if let state = run.status.chatWord {
+                HStack(spacing: Theme.Spacing.xs) {
+                    if run.isRunning {
+                        LumiSpinner(size: .caption, color: Theme.Chat.working, label: "Subagent is working")
+                    }
+                    Text(state).foregroundStyle(run.status == .failed ? Theme.Chat.error : Theme.Chat.textMuted)
                 }
-                Spacer(minLength: Theme.Spacing.md)
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(Theme.Typography.ui(.caption, weight: .semibold))
-                    .foregroundStyle(Theme.Chat.textMuted)
-                    .padding(.top, Theme.Spacing.xs)
-                    .accessibilityHidden(true)
+                .fixedSize()
             }
-            .padding(.horizontal, Theme.Spacing.lg)
-            .padding(.vertical, Theme.Spacing.md)
-            .contentShape(Rectangle())
+            TerminalChatChevron(isOpen: isOpen, isVisible: isHovering)
+            Spacer(minLength: 0)
+            if let timestamp = entry.timestamp {
+                TerminalChatTimestamp(date: timestamp).opacity(isHovering ? 1 : 0)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Agent: \(run.description), \(TerminalChatAgentCard.statusText(run.status))")
-        .accessibilityHint(isExpanded ? "Hide details" : "Show prompt and result")
-    }
-
-    @ViewBuilder
-    private func statusIcon(_ status: TerminalChatAgentRun.Status) -> some View {
-        switch status {
-        case .running, .background:
-            LumiSpinner(size: .body, color: Theme.Chat.textSecondary, label: "Agent running")
-        case .completed:
-            Image(systemName: "checkmark.circle.fill")
-                .font(Theme.Chat.meta)
-                .foregroundStyle(Theme.Chat.success)
-                .accessibilityHidden(true)
-        case .failed:
-            Image(systemName: "xmark.circle.fill")
-                .font(Theme.Chat.meta)
-                .foregroundStyle(Theme.Chat.error)
-                .accessibilityHidden(true)
-        case .stopped:
-            Image(systemName: "stop.circle")
-                .font(Theme.Chat.meta)
-                .foregroundStyle(Theme.Chat.textMuted)
-                .accessibilityHidden(true)
-        }
-    }
-
-    /// `general-purpose · opus · Done · 26 tool uses · 122k tokens · 6m 51s`.
-    private func subtitle(_ run: TerminalChatAgentRun) -> String {
-        var parts: [String] = []
-        if !run.agentType.isEmpty { parts.append(run.agentType) }
-        if let model = run.model, !model.isEmpty { parts.append(model) }
-        parts.append(Self.statusText(run.status))
-        let stats = TerminalChatFormat.agentStats(run)
-        if !stats.isEmpty { parts.append(stats) }
-        return parts.joined(separator: " · ")
-    }
-
-    static func statusText(_ status: TerminalChatAgentRun.Status) -> String {
-        switch status {
-        case .running: "Running"
-        case .background: "Running in background"
-        case .completed: "Done"
-        case .failed: "Failed"
-        case .stopped: "Stopped"
-        }
+        .font(Theme.Chat.body)
+        .foregroundStyle(Theme.Chat.textMuted)
+        .padding(.horizontal, Theme.Spacing.sm)
+        .frame(minHeight: Theme.Chat.eventRowHeight)
+        .background(isHovering ? Theme.Chat.rowHover : .clear, in: RoundedRectangle(cornerRadius: Theme.Chat.rowRadius))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Ayrıntı
 
     private func details(_ run: TerminalChatAgentRun) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-            if !run.prompt.isEmpty {
-                section("Prompt") {
-                    Text(run.prompt)
-                        .font(Theme.Chat.meta)
-                        .foregroundStyle(Theme.Chat.textSecondary)
-                        .lineLimit(showsFullPrompt ? nil : Theme.Chat.promptCollapsedLines)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                    TerminalChatDisclosureLink(
-                        isExpanded: $showsFullPrompt, more: "Show full prompt", less: "Show less"
-                    )
-                }
-            }
-            if let report = run.report, !report.isEmpty {
-                section("Result") {
-                    MarkdownBlocksView(
-                        blocks: documents.document(id: entry.id + ":report", text: report, parser: shell.markdownParser).blocks,
-                        context: reportContext,
-                        spacing: Theme.Spacing.md
-                    )
-                }
-            } else if !run.isRunning {
-                Text("The agent's report isn't in this conversation's transcript.")
-                    .font(Theme.Chat.caption)
-                    .foregroundStyle(Theme.Chat.textMuted)
-            }
-        }
-        .padding(Theme.Spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            Text(title.uppercased())
-                .font(Theme.Typography.ui(.caption, weight: .semibold))
+            if let report = run.report, !report.isEmpty {
+                TerminalChatDisclosure(key: TerminalChatRowKey.make(entry, "report")) { isFull in
+                    TerminalChatClampedDetail(isFull: isFull) { markdown(report) }
+                }
+            } else if !run.prompt.isEmpty {
+                Text(run.prompt)
+                    .font(Theme.Chat.body)
+                    .chatLeading()
+                    .foregroundStyle(Theme.Chat.textPrimary)
+                    .lineLimit(Self.promptLines)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            footer(run)
+        }
+        .padding(.horizontal, Theme.Spacing.md)
+        .padding(.top, Theme.Spacing.sm)
+        .padding(.bottom, Theme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Chat.detailBox, in: RoundedRectangle(cornerRadius: Theme.Chat.boxRadius))
+        .padding(.horizontal, Theme.Spacing.sm)
+        .padding(.top, Theme.Spacing.xxs)
+        .padding(.bottom, Theme.Spacing.xs)
+    }
+
+    private static let promptLines = 4
+
+    private func markdown(_ report: String) -> some View {
+        MarkdownBlocksView(
+            blocks: documents.document(id: entry.id + ":report", text: report, parser: shell.markdownParser).blocks,
+            context: .chat(shell.highlighter, memoryKey: entry.id)
+        )
+    }
+
+    /// `Explore · Opus · 26 tool uses · 122k tokens · 6m 51s` + `Open`.
+    private func footer(_ run: TerminalChatAgentRun) -> some View {
+        let facts = [Self.readable(run.agentType), Self.readable(run.model ?? ""), TerminalChatFormat.agentStats(run)]
+            .filter { !$0.isEmpty }
+        return HStack(spacing: Theme.Spacing.lg) {
+            Text(facts.joined(separator: " · "))
+                .font(Theme.Chat.meta)
+                .monospacedDigit()
                 .foregroundStyle(Theme.Chat.textMuted)
-            content()
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if let agentID = run.agentID, let terminalID {
+                Button { shell.terminalChat.openSubagent(agentID, in: terminalID) } label: {
+                    Text("Open").font(Theme.Chat.meta.weight(.medium))
+                }
+                .buttonStyle(HoverButtonStyle(
+                    foreground: Theme.Chat.textPrimary, hoverForeground: Theme.Chat.textStrong,
+                    background: .clear, hoverBackground: .clear, cornerRadius: Theme.Radius.sm
+                ))
+                .accessibilityLabel("Open \(run.description)")
+            }
         }
     }
 
-    private var reportContext: MarkdownRenderContext {
-        var context = MarkdownRenderContext(highlighter: shell.highlighter)
-        context.size = .body
-        context.style = .chat
-        context.showsCodeCopy = true
-        return context
+    /// `general-purpose` → `General purpose`.
+    static func readable(_ identifier: String) -> String {
+        let words = identifier.replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 }
 
-/// `Show more` / `Show less` bağlantısı — katlanmış uzun metinlerin altında.
-struct TerminalChatDisclosureLink: View {
-    @Binding var isExpanded: Bool
-    var more = "Show more"
-    var less = "Show less"
+/// Dört satırdan uzun içerik solarak kesilir, `Show more` tamamını açar.
+struct TerminalChatClampedDetail<Content: View>: View {
+    @Binding var isFull: Bool
+    @ViewBuilder let content: Content
 
     var body: some View {
-        Button {
-            isExpanded.toggle()
-        } label: {
-            Text(isExpanded ? less : more)
-                .font(Theme.Chat.caption.weight(.medium))
+        if isFull {
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                content
+                TerminalChatShowMoreButton(isOpen: $isFull)
+            }
+        } else {
+            ChatHeightProposal(height: Theme.Chat.detailClampHeight + Theme.Chat.rowHeight) {
+                ViewThatFits(in: .vertical) {
+                    content
+                    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                        content
+                            .frame(height: Theme.Chat.detailClampHeight, alignment: .top)
+                            .clipped()
+                            .mask {
+                                VStack(spacing: 0) {
+                                    Rectangle()
+                                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                        .frame(height: Theme.Chat.detailClampFade)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        TerminalChatShowMoreButton(isOpen: $isFull)
+                    }
+                }
+            }
         }
-        .buttonStyle(HoverButtonStyle(
-            foreground: Theme.Chat.textMuted,
-            hoverForeground: Theme.Chat.textPrimary,
-            background: .clear,
-            hoverBackground: .clear,
-            cornerRadius: Theme.Radius.sm
-        ))
+    }
+}
+
+extension TerminalChatAgentRun.Status {
+    /// Bitmiş ajanın durumu yazılmaz.
+    var chatWord: String? {
+        switch self {
+        case .running, .background: "Working"
+        case .completed: nil
+        case .failed: "Failed"
+        case .stopped: "Stopped"
+        }
     }
 }
 
 #if DEBUG
-#Preview("Terminal chat agent cards") {
+#Preview("Terminal chat agent rows") {
     let shell = ShellContext.preview()
-    return VStack(spacing: 16) {
+    return VStack(spacing: 6) {
         TerminalChatAgentCard(
             entry: TerminalChatEntry(
                 id: "a1", author: .assistant, text: "", timestamp: .now, kind: .agent,
@@ -222,7 +202,7 @@ struct TerminalChatDisclosureLink: View {
         )
     }
     .padding(32)
-    .frame(width: 900)
+    .frame(width: 800)
     .background(Theme.Chat.background)
     .environment(\.shell, shell)
 }

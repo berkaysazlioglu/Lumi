@@ -103,6 +103,7 @@ final class TerminalChatComposerTests: XCTestCase {
         terminals.apply(.statusChanged(id, .working))
         store.stop(id)
         XCTAssertEqual(written, ["\u{1B}"])
+        XCTAssertTrue(store.composer(for: id).isStopping, "tur durana dek `Stopping…`")
     }
 
     /// Karar 211: görsel olmayan dosyalar da eklenir.
@@ -138,12 +139,23 @@ final class TerminalChatComposerTests: XCTestCase {
 final class RecordingScheduler: KeystrokeScheduling, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [Duration] = []
+    private var holding = 0
     var onSleep: (@Sendable () async -> Void)?
+    /// Bu süre dolmaz: görev iptal edilene kadar uyur.
+    var held: Duration?
 
     var sleeps: [Duration] { lock.withLock { recorded } }
+    var isHolding: Bool { lock.withLock { holding > 0 } }
 
     func sleep(_ duration: Duration) async throws {
         lock.withLock { recorded.append(duration) }
         await onSleep?()
+        guard duration == held else { return }
+        lock.withLock { holding += 1 }
+        try await withTaskCancellationHandler {
+            try await Task.sleep(for: .seconds(3_600))
+        } onCancel: {
+            lock.withLock { holding -= 1 }
+        }
     }
 }

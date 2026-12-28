@@ -54,6 +54,24 @@ public enum MarkdownCodeLanguage {
         "yml": "yaml", "jsonc": "json", "html": "html", "markdown": "md",
     ]
 
+    /// Kod bloğunun başlığında okunan ad; listede olmayan dil yazıldığı gibi görünür.
+    private static let titles: [String: String] = [
+        "ts": "TypeScript", "typescript": "TypeScript", "tsx": "TSX", "js": "JavaScript", "javascript": "JavaScript",
+        "jsx": "JSX", "sh": "Shell", "zsh": "Shell", "bash": "Bash", "shell": "Shell", "console": "Shell",
+        "swift": "Swift", "py": "Python", "python": "Python", "rb": "Ruby", "ruby": "Ruby", "rs": "Rust",
+        "rust": "Rust", "go": "Go", "java": "Java", "kt": "Kotlin", "kotlin": "Kotlin", "cs": "C#", "csharp": "C#",
+        "c#": "C#", "c": "C", "cpp": "C++", "c++": "C++", "objc": "Objective-C", "objective-c": "Objective-C",
+        "json": "JSON", "jsonc": "JSON", "yaml": "YAML", "yml": "YAML", "toml": "TOML", "xml": "XML", "html": "HTML",
+        "css": "CSS", "scss": "SCSS", "sql": "SQL", "graphql": "GraphQL", "md": "Markdown", "markdown": "Markdown",
+        "diff": "Diff", "dockerfile": "Dockerfile", "makefile": "Makefile", "hlsl": "HLSL", "glsl": "GLSL",
+        "text": "Text", "txt": "Text", "plaintext": "Text",
+    ]
+
+    public static func title(for language: String?) -> String? {
+        guard let language, !language.isEmpty else { return nil }
+        return titles[language.lowercased()] ?? language
+    }
+
     public static func fileName(for language: String?) -> String? {
         guard let language = language?.lowercased(), !language.isEmpty else { return nil }
         return "snippet.\(aliases[language] ?? language)"

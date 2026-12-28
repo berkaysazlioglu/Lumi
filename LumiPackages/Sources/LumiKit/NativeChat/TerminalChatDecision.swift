@@ -1,10 +1,9 @@
 import Foundation
 import LumiWire
 
-/// Claude'un kullanıcıdan beklediği karar (karar 211): bir aracın izni, plan
-/// onayı ya da `AskUserQuestion` soruları. İçerik hook gövdesinden gelir;
-/// izin ve plan kartının SEÇENEKLERİ ekrandaki menüden okunur
-/// (`TerminalScreenMenu`).
+/// Ajanın kullanıcıdan beklediği karar (karar 211, Codex: karar 214): bir
+/// aracın izni, plan onayı ya da sorular. İçerik hook gövdesinden gelir; izin
+/// ve plan kartının SEÇENEKLERİ ekrandaki menüden okunur (`TerminalScreenMenu`).
 public struct TerminalChatDecision: Sendable, Equatable, Identifiable {
     public enum Content: Sendable, Equatable {
         case approval(Approval)
@@ -19,21 +18,33 @@ public struct TerminalChatDecision: Sendable, Equatable, Identifiable {
         public let diff: TerminalChatDiff?
         /// `ExitPlanMode`'un markdown planı.
         public let plan: String?
+        /// Ajanın gerekçesi (Codex: `Create the marker file?`); yoksa boş.
+        public let reason: String
 
-        public init(toolName: String, detail: String, diff: TerminalChatDiff? = nil, plan: String? = nil) {
+        public init(toolName: String, detail: String, diff: TerminalChatDiff? = nil, plan: String? = nil, reason: String = "") {
             self.toolName = toolName
             self.detail = detail
             self.diff = diff
             self.plan = plan
+            self.reason = reason
+        }
+
+        /// Gerekçe yalnız istekte vardır, aracın sonucunda gelmez.
+        func isSameRequest(as other: Approval) -> Bool {
+            toolName == other.toolName && detail == other.detail && diff == other.diff && plan == other.plan
         }
     }
 
     public let id: String
     public let content: Content
+    /// `false`: ajan cevabı beklemeden çalışmayı sürdürüyor (Codex'in
+    /// engellemeyen soruları); cevap düz mesaj olarak gider.
+    public let isBlocking: Bool
 
-    public init(id: String, content: Content) {
+    public init(id: String, content: Content, isBlocking: Bool = true) {
         self.id = id
         self.content = content
+        self.isBlocking = isBlocking
     }
 
     private static let planTool = "ExitPlanMode"
@@ -42,8 +53,12 @@ public struct TerminalChatDecision: Sendable, Equatable, Identifiable {
     /// `PermissionRequest`'i (alt ajanınki de aynı TUI'de sorulur). Soru
     /// aracının `PermissionRequest`'i aynı soruyu yineler — aynı kimliği alır.
     public static func from(_ event: AgentHookEvent) -> TerminalChatDecision? {
-        guard event.provider == .claude else { return nil }
         let input = event.toolInput.flatMap(object)
+        if event.provider == .codex, event.toolName == CodexHookFields.asyncQuestionTool {
+            return asyncQuestions(event, input)
+        }
+        // Codex'in kendi gözden geçiricisi karar veriyorsa insan beklenmez.
+        guard !event.isApprovalAutoReviewed else { return nil }
         if event.isUserQuestionTool {
             guard event.kind == .preToolUse || event.kind == .permissionRequest else { return nil }
             let questions = questions(input)
@@ -65,19 +80,32 @@ public struct TerminalChatDecision: Sendable, Equatable, Identifiable {
     private static let probeLength = 40
 
     /// Paralel araç çağrılarında birden çok izin birden istenir ama ekranda
-    /// biri durur; kart YALNIZ onu anlatmalıdır. Tek bekleyen varsa odur;
-    /// birden çoksa ekranla en çok örtüşen (eşitlikte ilk istenen), hiçbiri
-    /// örtüşmüyorsa `nil`.
+    /// biri durur; kart YALNIZ onu anlatmalıdır — yanlış istek gösterilirse
+    /// kullanıcı görmediğini onaylar. Tek bekleyen varsa odur; birden çoksa
+    /// ekranla en uzun örtüşen; hiçbiri örtüşmüyorsa ya da başka iki istek
+    /// ayırt edilemiyorsa `nil` (kart ekrandaki metni gösterir).
     public static func shown(on lines: [String], among pending: [TerminalChatDecision]) -> TerminalChatDecision? {
         guard pending.count > 1 else { return pending.first }
         let screen = compact(lines.joined())
-        var best: (decision: TerminalChatDecision, score: Int)?
-        for decision in pending {
-            let score = decision.probes.map { compact($0).prefix(probeLength) }
-                .filter { !$0.isEmpty && screen.contains($0) }.count
-            if score > (best?.score ?? 0) { best = (decision, score) }
+        let scored = pending.map { decision in
+            (decision: decision, score: decision.probes.map { overlap(of: compact($0), with: screen) }.reduce(0, +))
         }
-        return best?.decision
+        guard let best = scored.map(\.score).max(), best > 0 else { return nil }
+        let candidates = scored.filter { $0.score == best }.map(\.decision)
+        return candidates.dropFirst().allSatisfy { $0.isSameRequest(as: candidates[0]) } ? candidates.first : nil
+    }
+
+    /// Metin ekranda tam duruyorsa uzunluğu, yalnız başı duruyorsa (kırpılmış)
+    /// başınınki: uzun ortak dizinli iki yol böyle ayrılır.
+    private static func overlap(of probe: String, with screen: String) -> Int {
+        guard !probe.isEmpty else { return 0 }
+        if screen.contains(probe) { return probe.count }
+        return probe.count > probeLength && screen.contains(probe.prefix(probeLength)) ? probeLength : 0
+    }
+
+    private func isSameRequest(as other: TerminalChatDecision) -> Bool {
+        guard case .approval(let approval) = content, case .approval(let second) = other.content else { return content == other.content }
+        return approval.isSameRequest(as: second)
     }
 
     /// Bu karar daha eskisinin yerine geçer mi. Reddedilen plan ya da kapatılan
@@ -86,7 +114,7 @@ public struct TerminalChatDecision: Sendable, Equatable, Identifiable {
     public func supersedes(_ other: TerminalChatDecision) -> Bool {
         switch (content, other.content) {
         case (.questions, .questions): true
-        case (.approval(let new), .approval(let old)): new == old || (new.plan != nil && old.plan != nil)
+        case (.approval(let new), .approval(let old)): new.isSameRequest(as: old) || (new.plan != nil && old.plan != nil)
         default: false
         }
     }
@@ -100,10 +128,10 @@ public struct TerminalChatDecision: Sendable, Equatable, Identifiable {
         guard event.kind == .postToolUse || event.kind == .postToolUseFailure, let tool = event.toolName else { return false }
         switch content {
         case .questions:
-            return event.isUserQuestionTool
+            return isBlocking && event.isUserQuestionTool
         case .approval(let approval):
             let input = event.toolInput.flatMap(Self.object) ?? [:]
-            return Self.approval(tool: tool, input: input) == approval
+            return Self.approval(tool: tool, input: input).isSameRequest(as: approval)
         }
     }
 
@@ -131,12 +159,33 @@ public struct TerminalChatDecision: Sendable, Equatable, Identifiable {
         if tool == planTool {
             return Approval(toolName: "Plan", detail: "", plan: input["plan"] as? String)
         }
+        if tool == CodexPatchRequest.toolName, let patch = (input["command"] as? String).flatMap(CodexPatchRequest.parse) {
+            return Approval(toolName: "Edit", detail: patch.paths.joined(separator: "\n"), diff: patch.diff)
+        }
         let filePath = (input["file_path"] ?? input["notebook_path"]) as? String
         return Approval(
             toolName: TerminalChatToolSummary.displayName(tool),
             detail: TerminalChatToolSummary.detail(fields: input, filePath: filePath),
-            diff: TerminalChatDiff.proposed(toolName: tool, input: input)
+            diff: TerminalChatDiff.proposed(toolName: tool, input: input),
+            // Codex gerekçeyi izin isteğine ekler; Claude'unki komutun açıklamasıdır.
+            reason: input["sandbox_permissions"] == nil ? "" : input["description"] as? String ?? ""
         )
+    }
+
+    /// `{"questions":[{"title":"…","options":["Red","Blue"]}]}`; çağrı kabul
+    /// edilince (`PostToolUse`) soru açılır.
+    private static func asyncQuestions(_ event: AgentHookEvent, _ input: [String: Any]?) -> TerminalChatDecision? {
+        guard event.kind == .postToolUse, event.isLead else { return nil }
+        let questions = (input?["questions"] as? [[String: Any]] ?? []).enumerated().compactMap { index, raw in
+            (raw["title"] as? String).map { title in
+                ChatPromptQuestion(
+                    id: "q-\(index)", question: title, header: nil, multiSelect: false, allowOther: true,
+                    options: (raw["options"] as? [String] ?? []).enumerated().map { ChatPromptOption(id: "opt-\($0)", label: $1, description: nil) }
+                )
+            }
+        }
+        guard !questions.isEmpty else { return nil }
+        return TerminalChatDecision(id: "async:" + (event.toolUseID ?? questions[0].question), content: .questions(questions), isBlocking: false)
     }
 
     /// Claude'un soru ekranı her soruda serbest cevap satırı sunar.

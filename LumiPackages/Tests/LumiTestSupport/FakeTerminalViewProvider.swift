@@ -23,7 +23,15 @@ public final class FakeTerminalViewProvider: TerminalViewProviding {
     /// `detachAll` çağrı sayacı (route geçişinin açık kapanışı — Faz 4.4).
     public private(set) var detachAllCount = 0
 
+    /// Chat'in kapladığı / açtığı terminaller (karar 214), sırasıyla.
+    public private(set) var coveredCalls: [(id: TerminalID, isCovered: Bool)] = []
+    public var onCoveredFocusRequest: ((TerminalID) -> Void)?
+
     public init() {}
+
+    public func setCovered(_ isCovered: Bool, for id: TerminalID) {
+        coveredCalls.append((id, isCovered))
+    }
 
     /// Hâlâ bağlı sayılan terminaller (attach - detach farkı).
     public var attachedIDs: [TerminalID] {

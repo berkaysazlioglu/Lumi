@@ -12,13 +12,14 @@ struct SearchOptionToggle: View {
     var underlined = false
     /// Açıkken glyph ve zemin rengi (chat yüzeyi kendi vurgusunu verir — karar 192).
     var activeColor = Theme.accentPrimary
+    var restColor = Theme.textMuted
 
     var body: some View {
         Button { isOn.toggle() } label: {
             Text(glyph)
                 .font(Theme.Typography.mono(.label, weight: .semibold))
                 .underline(underlined)
-                .foregroundStyle(isOn ? activeColor : Theme.textMuted)
+                .foregroundStyle(isOn ? activeColor : restColor)
                 .frame(width: Theme.Spacing.xxl - Theme.Spacing.xxs, height: Theme.Spacing.xxl - Theme.Spacing.xs)
                 .background(isOn ? activeColor.opacity(Self.activeOpacity) : .clear)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))

@@ -29,7 +29,7 @@ enum AttentionPulse {
     static var glowBleed: CGFloat { glowRadius * 2 }
 
     /// `t` anındaki opaklık: 1 → `floor` → 1, kosinüs eğrisiyle.
-    static func opacity(at time: TimeInterval) -> Double {
+    static func opacity(at time: TimeInterval, floor: Double = floor) -> Double {
         let phase = time.truncatingRemainder(dividingBy: period) / period
         let wave = 0.5 + 0.5 * cos(2 * .pi * phase)
         return floor + (1 - floor) * wave
@@ -43,6 +43,7 @@ enum AttentionPulse {
 private struct AttentionPulseView<Content: View>: View {
     let isOn: Bool
     let bleed: CGFloat
+    let floor: Double
     let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -51,7 +52,7 @@ private struct AttentionPulseView<Content: View>: View {
             content
                 .hidden()
                 .overlay {
-                    AttentionPulseHost(content: content.padding(bleed))
+                    AttentionPulseHost(floor: floor, content: content.padding(bleed))
                         .padding(-bleed)
                         .allowsHitTesting(false)
                 }
@@ -73,6 +74,7 @@ private struct AttentionPulseRoot<Content: View>: View {
 }
 
 private struct AttentionPulseHost<Content: View>: NSViewRepresentable {
+    let floor: Double
     let content: Content
 
     final class Coordinator {
@@ -82,7 +84,7 @@ private struct AttentionPulseHost<Content: View>: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> AttentionPulseNSView {
-        let view = AttentionPulseNSView()
+        let view = AttentionPulseNSView(floor: floor)
         let hosting = NSHostingView(rootView: AttentionPulseRoot(content: content, environment: context.environment))
         // İç view kendi ölçüsünü dayatmaz ve başlık çubuğu güvenli alanını
         // uygulamaz: çerçevesi dıştaki SwiftUI yerleşiminindir.
@@ -108,7 +110,10 @@ private struct AttentionPulseHost<Content: View>: NSViewRepresentable {
 final class AttentionPulseNSView: NSView {
     static let animationKey = "lumi.attention.pulse"
 
-    override init(frame frameRect: NSRect) {
+    private let floor: Double
+
+    init(frame frameRect: NSRect = .zero, floor: Double = AttentionPulse.floor) {
+        self.floor = floor
         super.init(frame: frameRect)
         wantsLayer = true
     }
@@ -140,7 +145,8 @@ final class AttentionPulseNSView: NSView {
         if window == nil {
             layer.removeAnimation(forKey: Self.animationKey)
         } else if !isPulsing {
-            layer.add(AttentionPulse.makeAnimation(now: layer.convertTime(CACurrentMediaTime(), from: nil)), forKey: Self.animationKey)
+            let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+            layer.add(AttentionPulse.makeAnimation(now: now, floor: floor), forKey: Self.animationKey)
         }
     }
 }
@@ -148,8 +154,8 @@ final class AttentionPulseNSView: NSView {
 extension AttentionPulse {
     /// Bir nefesin opaklık örnekleri (kosinüs eğrisi doğrusal parçalarla).
     static let keyframeCount = 24
-    static var keyframes: [Double] {
-        (0...keyframeCount).map { opacity(at: period * Double($0) / Double(keyframeCount)) }
+    static func keyframes(floor: Double = floor) -> [Double] {
+        (0...keyframeCount).map { opacity(at: period * Double($0) / Double(keyframeCount), floor: floor) }
     }
 
     /// `now` anını içeren nefesin başlangıcı: bütün katmanlar aynı periyot
@@ -159,9 +165,9 @@ extension AttentionPulse {
         (now / period).rounded(.down) * period
     }
 
-    static func makeAnimation(now: CFTimeInterval) -> CAKeyframeAnimation {
+    static func makeAnimation(now: CFTimeInterval, floor: Double = floor) -> CAKeyframeAnimation {
         let animation = CAKeyframeAnimation(keyPath: "opacity")
-        animation.values = keyframes
+        animation.values = keyframes(floor: floor)
         animation.calculationMode = .linear
         animation.duration = period
         animation.repeatCount = .infinity
@@ -177,8 +183,8 @@ extension AttentionPulse {
 extension View {
     /// `isOn` iken görünümü dikkat nabzıyla nefes aldırır. `bleed`: içeriğin
     /// çerçevesinin dışına taşan çizim payı (hale) — katman o kadar geniş
-    /// tutulur ki gölge kesilmesin.
-    func attentionPulse(_ isOn: Bool, bleed: CGFloat = 0) -> some View {
-        AttentionPulseView(isOn: isOn, bleed: bleed, content: self)
+    /// tutulur ki gölge kesilmesin. `floor`: nabzın en soluk anı.
+    func attentionPulse(_ isOn: Bool, bleed: CGFloat = 0, floor: Double = AttentionPulse.floor) -> some View {
+        AttentionPulseView(isOn: isOn, bleed: bleed, floor: floor, content: self)
     }
 }

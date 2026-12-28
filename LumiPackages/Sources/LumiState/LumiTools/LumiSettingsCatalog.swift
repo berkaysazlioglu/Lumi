@@ -157,6 +157,34 @@ struct LumiSetting: Sendable {
         ) { $0.claudeDefaultEffort = ClaudeEffortLevel(rawValue: $1) },
         bool("sidebarAgentsSortedByStatus", { $0.sidebarAgentsSortedByStatus }, { $0.sidebarAgentsSortedByStatus = $1 }),
         bool("claudeChatViewByDefault", { $0.claudeChatViewByDefault }, { $0.claudeChatViewByDefault = $1 }),
+    ] + chat + layout
+
+    /// Karar 214: Settings ▸ Chat.
+    @MainActor private static let chat: [LumiSetting] = [
+        bool("chat.opensCodexByDefault", { $0.chat.opensCodexByDefault }, { $0.chat.opensCodexByDefault = $1 }),
+        int("chat.textSize", TerminalChatPreferences.textSizeRange, { $0.chat.textSize }, { $0.chat.textSize = $1 }),
+        int("chat.codeSize", TerminalChatPreferences.codeSizeRange, { $0.chat.codeSize }, { $0.chat.codeSize = $1 }),
+        LumiSetting(key: "chat.lineHeight", kind: .numberChoice(TerminalChatPreferences.lineHeightSteps), storage: .config(
+            read: { .number($0.chat.lineHeight) },
+            write: { config, value in
+                guard let height = value.number else { return }
+                config.chat.lineHeight = TerminalChatPreferences.normalizedLineHeight(height)
+            }
+        )),
+        choice("chat.width", TerminalChatPreferences.Width.allCases.map(\.rawValue), { $0.chat.width.rawValue }) {
+            $0.chat.width = TerminalChatPreferences.Width(rawValue: $1) ?? $0.chat.width
+        },
+        choice(
+            "chat.sendShortcut", TerminalChatPreferences.SendShortcut.allCases.map(\.rawValue),
+            { $0.chat.sendShortcut.rawValue }
+        ) { $0.chat.sendShortcut = TerminalChatPreferences.SendShortcut(rawValue: $1) ?? $0.chat.sendShortcut },
+        bool("chat.queuesFollowUps", { $0.chat.queuesFollowUps }, { $0.chat.queuesFollowUps = $1 }),
+        bool("chat.scrollsToLatestOnSend", { $0.chat.scrollsToLatestOnSend }, { $0.chat.scrollsToLatestOnSend = $1 }),
+        bool("chat.marksNewMessages", { $0.chat.marksNewMessages }, { $0.chat.marksNewMessages = $1 }),
+        bool("chat.showsTurnFileChanges", { $0.chat.showsTurnFileChanges }, { $0.chat.showsTurnFileChanges = $1 }),
+    ]
+
+    @MainActor private static let layout: [LumiSetting] = [
         LumiSetting(key: "uiScale", kind: .numberChoice(LayoutStore.uiScaleSteps.map { Double($0) }), storage: .layout(
             read: { .number(Double($0.uiScale)) },
             write: { store, value in
@@ -187,6 +215,20 @@ struct LumiSetting: Sendable {
             write: { config, value in
                 guard let flag = value.bool else { return }
                 write(&config, flag)
+            }
+        ))
+    }
+
+    private static func int(
+        _ key: String, _ range: ClosedRange<Int>,
+        _ read: @escaping @Sendable (AppConfig) -> Int,
+        _ write: @escaping @Sendable (inout AppConfig, Int) -> Void
+    ) -> LumiSetting {
+        LumiSetting(key: key, kind: .int(range), storage: .config(
+            read: { .int(read($0)) },
+            write: { config, value in
+                guard let number = value.int else { return }
+                write(&config, number)
             }
         ))
     }

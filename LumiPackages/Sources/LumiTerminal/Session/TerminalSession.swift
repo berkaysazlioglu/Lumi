@@ -71,9 +71,16 @@ final class TerminalSession {
     /// Son uygulanan yüzey durumu (Faz 4.3). Spawn anında hiçbir container'a
     /// bağlı olmadığından `.background` başlar — registry attach'te öne alır.
     private(set) var surfaceState: TerminalSurfaceState = .background
-    /// Yüzey görünür ama ekranda değil: pencere örtülü / küçültülmüş ya da kart
-    /// kaydırma alanının dışında (karar 200). Odak ve durum etkilenmez.
-    private(set) var isDisplaySuspended = false
+    /// Yüzey görünür ama çizilmiyor; odak ve durum etkilenmez. Nedenler
+    /// birbirini ezmez: çizim hepsi kalkınca döner.
+    enum DisplaySuspension: Hashable {
+        /// Pencere örtülü / küçültülmüş ya da kart kaydırma alanının dışında (karar 200).
+        case offscreen
+        /// Chat görünümü terminalin üstünü kaplıyor (karar 214).
+        case covered
+    }
+    private(set) var displaySuspensions: Set<DisplaySuspension> = []
+    var isDisplaySuspended: Bool { !displaySuspensions.isEmpty }
     /// Çıktı şu an çiziliyor mu — değilse emülatör yalnız parse eder.
     var isRendering: Bool { surfaceState.isVisible && !isDisplaySuspended }
     private var pendingResize: DispatchWorkItem?
@@ -373,11 +380,11 @@ final class TerminalSession {
 
     /// Karar 192: chat composer'ının gönderim kapısı — okuma PTY'nin io
     /// queue'sunda, main actor beklemeden yapılır.
-    func isClaudeInForeground() async -> Bool? {
+    func isAgentInForeground(_ provider: AgentProvider) async -> Bool? {
         guard !isTerminated else { return false }
         return await withCheckedContinuation { continuation in
             ioQueue.async { [claudeArguments] in
-                continuation.resume(returning: claudeArguments.isClaudeInForeground())
+                continuation.resume(returning: claudeArguments.isInForeground(provider))
             }
         }
     }
@@ -606,20 +613,26 @@ final class TerminalSession {
     }
 
     /// Karar 200: pencere örtüldü / kart kaydırma dışına çıktı (ya da geri
-    /// geldi). Emülatör beslenmeye devam eder; yalnız çizim işi durur.
-    func setDisplaySuspended(_ suspended: Bool) {
-        guard !isTerminated, isDisplaySuspended != suspended else { return }
+    /// geldi). Karar 214: chat terminali kapladı. Emülatör beslenmeye devam
+    /// eder; yalnız çizim işi durur.
+    ///
+    /// Teslim aralığı yalnız ekran dışında genişler: chat kaplıyken kullanıcı o
+    /// ajanla çalışmaktadır ve kartlar terminal ekranını okur.
+    func setDisplaySuspended(_ suspended: Bool, reason: DisplaySuspension = .offscreen) {
+        guard !isTerminated, displaySuspensions.contains(reason) != suspended else { return }
         let wasRendering = isRendering
-        isDisplaySuspended = suspended
-        ioQueue.async { [pipeline] in
-            pipeline.setDisplaySuspended(suspended)
+        if suspended { displaySuspensions.insert(reason) } else { displaySuspensions.remove(reason) }
+        if reason == .offscreen {
+            ioQueue.async { [pipeline] in
+                pipeline.setDisplaySuspended(suspended)
+            }
         }
         renderingDidChange(from: wasRendering)
     }
 
     /// Çizime dönüş: gizliyken parse edilen çıktı tek tam çizimle yakalanır.
     private func renderingDidChange(from wasRendering: Bool) {
-        delivery.setPriority(isRendering, for: mainLane)
+        delivery.setPriority(surfaceState.isVisible && !displaySuspensions.contains(.offscreen), for: mainLane)
         guard isRendering, !wasRendering else { return }
         presentation.resumeDisplay()
         (terminalView as? DropAwareTerminalView)?.noteSearchContentChanged()
@@ -664,9 +677,9 @@ private final class ClaudeArgumentsProbe: @unchecked Sendable {
         isCaptured = false
     }
 
-    /// Karar 192: ön plan süreç grubunun lideri claude mı; okunamazsa `nil`.
-    func isClaudeInForeground() -> Bool? {
+    /// Karar 192: ön plan süreç grubunun lideri bu ajan mı; okunamazsa `nil`.
+    func isInForeground(_ provider: AgentProvider) -> Bool? {
         guard let group = pty.foregroundProcessGroup, let argv = read(group) else { return nil }
-        return ClaudeLaunchArguments.resumable(fromProcessArguments: argv) != nil
+        return AgentProcess.isRunning(provider, argv: argv)
     }
 }

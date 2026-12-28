@@ -4,10 +4,9 @@ import SwiftUI
 /// Eşleşmeler karakter ofsetiyle bulunur ve her biri taze indekslerle boyanır:
 /// `AttributedString` değişince eski indeksleri geçersiz sayar.
 struct MarkdownTextHighlight: Equatable {
-    private static let backgroundOpacity = 0.4
-
     let needle: String
     let options: String.CompareOptions
+    var color = Theme.warning.opacity(0.4)
 
     func apply(to text: AttributedString) -> AttributedString {
         let plain = String(text.characters)
@@ -25,7 +24,7 @@ struct MarkdownTextHighlight: Equatable {
         for span in spans {
             let lower = result.index(result.startIndex, offsetByCharacters: span.start)
             let upper = result.index(lower, offsetByCharacters: span.length)
-            result[lower..<upper].backgroundColor = Theme.warning.opacity(Self.backgroundOpacity)
+            result[lower..<upper].backgroundColor = color
         }
         return result
     }

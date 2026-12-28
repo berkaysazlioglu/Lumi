@@ -77,11 +77,31 @@ public struct TerminalChatImageService: TerminalChatImageServicing {
         do { try handle.seek(toOffset: location.line.offset) } catch { return nil }
         guard let line = try? handle.read(upToCount: location.line.length), line.count == location.line.length,
               let record = try? JSONSerialization.jsonObject(with: line),
-              let block = value(at: location.path, in: record) as? [String: Any],
-              let source = block["source"] as? [String: Any],
-              source["type"] as? String == "base64",
-              let encoded = source["data"] as? String else { return nil }
+              let encoded = value(at: location.path, in: record).flatMap(base64(in:)) else { return nil }
         return Data(base64Encoded: encoded, options: .ignoreUnknownCharacters)
+    }
+
+    /// Claude'un `source` bloğu, Codex'in data URL'i (`image_url`) ya da çıplak
+    /// base64 (`image_gen` sonucu).
+    private static func base64(in value: Any) -> String? {
+        if let block = value as? [String: Any] {
+            if let source = block["source"] as? [String: Any] {
+                return source["type"] as? String == "base64" ? source["data"] as? String : nil
+            }
+            return dataURL(of: block).flatMap(base64(in:))
+        }
+        guard let text = value as? String, !text.isEmpty else { return nil }
+        guard text.hasPrefix(dataURLPrefix) else { return text }
+        return text.range(of: ";base64,").map { String(text[$0.upperBound...]) }
+    }
+
+    private static let dataURLPrefix = "data:"
+
+    /// Codex'in görsel bloğundaki gömülü görsel; ağ adresi görsel sayılmaz.
+    private static func dataURL(of block: Any) -> String? {
+        guard let block = block as? [String: Any], let url = (block["image_url"] ?? block["url"]) as? String,
+              url.hasPrefix(dataURLPrefix) else { return nil }
+        return url
     }
 
     private static func value(at path: [TranscriptJSONPathStep], in root: Any) -> Any? {
@@ -91,6 +111,9 @@ public struct TerminalChatImageService: TerminalChatImageServicing {
             case .index(let index):
                 guard let array = current as? [Any], array.indices.contains(index) else { return nil }
                 return array[index]
+            case .image(let ordinal):
+                let images = (current as? [Any])?.compactMap(dataURL) ?? []
+                return images.indices.contains(ordinal) ? images[ordinal] : nil
             }
         }
     }

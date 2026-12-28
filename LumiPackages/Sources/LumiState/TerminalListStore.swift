@@ -205,9 +205,9 @@ public final class TerminalListStore: StoreLifecycle {
         }
     }
 
-    /// Karar 192: ön planda claude koşuyor mu; `nil` = okunamadı.
-    public func isClaudeInForeground(_ id: TerminalID) async -> Bool? {
-        await service.isClaudeInForeground(id)
+    /// Karar 192: ön planda bu ajan koşuyor mu; `nil` = okunamadı.
+    public func isAgentInForeground(_ id: TerminalID, provider: AgentProvider) async -> Bool? {
+        await service.isAgentInForeground(id, provider: provider)
     }
 
     public func isMinimized(_ id: TerminalID) -> Bool {
@@ -620,7 +620,12 @@ public final class TerminalListStore: StoreLifecycle {
     /// (`TerminalChatStore.terminalSpawned`) composition root'ta buna bağlanır.
     @ObservationIgnored public var onSpawned: ((TerminalMeta) -> Void)?
 
+    /// Karar 214: listeye işlenmiş her olay — chat kuyruğu tur bitişini,
+    /// kesmeyi ve kapanışı buradan öğrenir (composition root bağlar).
+    @ObservationIgnored public var onEvent: ((TerminalEvent) -> Void)?
+
     func apply(_ event: TerminalEvent) {
+        defer { onEvent?(event) }
         applyToList(event)
         if Self.affectsArrangement(event) {
             allArrangement.pin(terminals)

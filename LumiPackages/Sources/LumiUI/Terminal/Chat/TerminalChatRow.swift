@@ -2,26 +2,32 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Chat satırı (karar 154, 192 — Claude desktop app dili): kullanıcı sağda koyu
-/// gri balon (görseller balonun üstünde), Claude solda balonsuz markdown,
-/// araç çağrıları soluk tek satır. Hover'da altta saat + kopyala.
+/// Chat satırı (karar 154, 192, 214): kullanıcı sağda koyu gri balon, ajan solda
+/// balonsuz markdown; ajanın yaptıkları tek satırlık soluk metindir. Vurgu
+/// renkle değil parlaklıkla verilir, kutuya yalnız kod, çıktı, fark ve
+/// bildirimler girer.
 struct TerminalChatRow: View {
     let entry: TerminalChatEntry
+    /// Komşulara bağlı çizim rolü; liste hesaplar (`TerminalChatRowRole.roles`).
+    var role = TerminalChatRowRole()
     let highlight: MarkdownTextHighlight?
     let isCurrentMatch: Bool
     let documents: TerminalChatDocumentCache
-    /// Okuma sütununun genişliği — balon bunun en fazla %75'i.
+    /// Okuma sütununun genişliği — balon bunun en fazla %80'i.
     let columnWidth: CGFloat
-
-    @Shell private var shell
-    @Environment(\.chatTerminalID) private var terminalID
 
     var body: some View {
         switch entry.kind {
-        case .tools:
-            TerminalChatToolRow(entry: entry)
+        case .message where entry.author == .user:
+            TerminalChatUserRow(entry: entry, highlight: tintedHighlight, documents: documents, columnWidth: columnWidth)
         case .message:
-            message
+            TerminalChatAnswerRow(entry: entry, answer: role.answer, highlight: tintedHighlight, documents: documents)
+        case .tools where TerminalChatQuestionRow.question(in: entry) != nil:
+            TerminalChatQuestionRow(entry: entry, isTrailing: role.isTrailing)
+        case .tools:
+            TerminalChatToolRow(entry: entry, role: role, documents: documents)
+        case .reasoning:
+            TerminalChatReasoningRow(entry: entry, documents: documents)
         case .agent:
             TerminalChatAgentCard(entry: entry, documents: documents)
         case .command:
@@ -32,131 +38,115 @@ struct TerminalChatRow: View {
             TerminalChatReportRow(entry: entry, documents: documents)
         case .compaction:
             TerminalChatCompactionRow(entry: entry, documents: documents)
+        case .turnBar:
+            if let turn = entry.turn { TerminalChatTurnBar(turn: turn) }
+        case .changedFiles:
+            if let files = entry.changedFiles { TerminalChatChangedFilesCard(entry: entry, files: files) }
+        case .alert:
+            if let alert = entry.alert { TerminalChatAlertRow(entry: entry, alert: alert) }
+        case .divider:
+            if let divider = entry.divider { TerminalChatDividerRow(divider: divider) }
         }
     }
 
-    private var isUser: Bool { entry.author == .user }
-
-    private var message: some View {
-        HoverReader { isHovering in
-            VStack(alignment: isUser ? .trailing : .leading, spacing: Theme.Spacing.sm) {
-                if isUser { userMessage } else { assistantMessage }
-                footer.opacity(isHovering && !entry.isPending ? 1 : 0)
-            }
-            .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
-            .contentShape(Rectangle())
-        }
-        .opacity(entry.isPending ? Theme.Chat.pendingOpacity : 1)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(isUser ? (entry.isPending ? "You, sending" : "You") : "Claude")
-    }
-
-    // MARK: - Kullanıcı
-
-    @ViewBuilder
-    private var userMessage: some View {
-        if !entry.images.isEmpty {
-            TerminalChatImageGrid(
-                images: entry.images,
-                maxWidth: Theme.Chat.userImageSide,
-                maxHeight: Theme.Chat.userImageSide,
-                badges: entry.inlineImageNumbers
-            )
-            .frame(maxWidth: columnWidth * Theme.Chat.bubbleWidthRatio, alignment: .trailing)
-        }
-        if !entry.text.isEmpty {
-            Text(userText)
-                .lineSpacing(Theme.Chat.lineSpacing)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                .padding(.horizontal, Theme.Spacing.lg)
-                .padding(.vertical, Theme.Spacing.md)
-                .background(Theme.Chat.bubble, in: RoundedRectangle(cornerRadius: Theme.Chat.bubbleRadius))
-                .overlay { matchRing(cornerRadius: Theme.Chat.bubbleRadius) }
-                // Kısa mesaj içeriği kadar; uzun mesaj sütunun %75'inde sarılır.
-                .frame(maxWidth: columnWidth * Theme.Chat.bubbleWidthRatio, alignment: .trailing)
-        }
-    }
-
-    private var userText: AttributedString {
-        var text = AttributedString(entry.text)
-        text.font = Theme.Chat.body
-        text.foregroundColor = Theme.Chat.textPrimary
-        return highlight?.apply(to: text) ?? text
-    }
-
-    // MARK: - Claude
-
-    private var assistantMessage: some View {
-        MarkdownBlocksView(
-            blocks: documents.document(for: entry, parser: shell.markdownParser).blocks,
-            context: context,
-            spacing: Theme.Spacing.lg
-        )
-        .padding(isCurrentMatch ? Theme.Spacing.sm : 0)
-        .overlay { matchRing(cornerRadius: Theme.Radius.lg) }
-    }
-
-    private var context: MarkdownRenderContext {
-        var context = MarkdownRenderContext(highlighter: shell.highlighter)
-        context.size = Theme.Chat.bodySize
-        context.style = .chat
-        context.highlight = highlight
-        context.showsCodeCopy = true
-        return context
-    }
-
-    // MARK: - Ortak
-
-    /// Aramanın seçili balonu ince sarı çerçeve alır.
-    @ViewBuilder
-    private func matchRing(cornerRadius: CGFloat) -> some View {
-        if isCurrentMatch {
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .stroke(Theme.Chat.matchRing, lineWidth: Theme.Stroke.graph)
-                .allowsHitTesting(false)
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: Theme.Spacing.sm) {
-            if let timestamp = entry.timestamp {
-                Text(timestamp, format: .dateTime.hour().minute())
-                    .font(Theme.Chat.caption)
-                    .foregroundStyle(Theme.Chat.textMuted)
-            }
-            // Karar 211: Claude'un listesi mesajı metninden bulur.
-            if isUser, let terminalID, !entry.copyText.isEmpty {
-                IconButton(systemName: "arrow.uturn.backward", label: "Go back to before this message", size: .label) {
-                    let store = shell.terminalChat
-                    Task { await store.beginRewind(to: entry.id, in: terminalID) }
-                }
-            }
-            CopyIconButton(text: entry.copyText, label: "Copy message")
-        }
-        .environment(\.iconButtonTint, TerminalChatPalette.iconTint)
+    private var tintedHighlight: MarkdownTextHighlight? {
+        guard var highlight else { return nil }
+        highlight.color = isCurrentMatch ? Theme.Chat.findCurrentMatch : Theme.Chat.findMatch
+        return highlight
     }
 }
 
-/// Chat yüzeyindeki ikon butonlarının sıcak gri tonları.
-enum TerminalChatPalette {
-    static var iconTint: IconButtonTint {
-        IconButtonTint(
-            rest: Theme.Chat.textMuted,
-            hover: Theme.Chat.textPrimary,
-            hoverBackground: Theme.Chat.hover,
-            fill: Theme.Chat.accent
-        )
+/// Satırın hover'ı ayrı bir gözlemlenebilir nesnededir: imleç mesajın üstünden
+/// geçerken yalnız alttaki eylemler çizilir, mesajın metni değil.
+@MainActor @Observable
+final class TerminalChatRowHover {
+    var isHovering = false
+}
+
+/// Ajanın cevabı. Biten turun son cevabının altında eylemler durur; sohbetin
+/// son cevabında hep görünürler, saat her zaman yalnız hover'dadır.
+struct TerminalChatAnswerRow: View {
+    let entry: TerminalChatEntry
+    let answer: TerminalChatRowRole.Answer
+    let highlight: MarkdownTextHighlight?
+    let documents: TerminalChatDocumentCache
+
+    @Shell private var shell
+    @Environment(\.chatRowContext) private var context
+    @State private var hover = TerminalChatRowHover()
+    @State private var filePaths: [String: URL] = [:]
+
+    var body: some View {
+        let blocks = documents.document(for: entry, parser: shell.markdownParser).blocks
+        let candidates = TerminalChatPathCandidates.candidates(in: blocks)
+        VStack(alignment: .leading, spacing: 0) {
+            if !entry.images.isEmpty {
+                TerminalChatImageStrip(images: entry.images).padding(.bottom, Theme.Spacing.md)
+            }
+            MarkdownBlocksView(blocks: blocks, context: markdown(candidates))
+            if answer != .none {
+                TerminalChatAnswerActions(entry: entry, isNewest: answer == .newest, hover: hover)
+                    .padding(.top, Theme.Chat.actionRowTop)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onHover { hover.isHovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(context.agentName)
+        .task(id: candidates) {
+            guard !candidates.isEmpty else { return }
+            filePaths = await TerminalChatPathLinks.shared.resolve(candidates, in: context.workingDirectory)
+        }
+    }
+
+    private func markdown(_ candidates: [String]) -> MarkdownRenderContext {
+        var markdown = MarkdownRenderContext.chat(shell.highlighter, highlight: highlight, memoryKey: entry.id)
+        markdown.filePaths = TerminalChatPathLinks.shared.known(candidates, in: context.workingDirectory).merging(filePaths) { $1 }
+        return markdown
+    }
+}
+
+private struct TerminalChatAnswerActions: View {
+    let entry: TerminalChatEntry
+    let isNewest: Bool
+    let hover: TerminalChatRowHover
+
+    @Shell private var shell
+    @Environment(\.chatTerminalID) private var terminalID
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xxs) {
+            TerminalChatCopyButton(text: entry.copyText, label: "Copy message")
+            if let terminalID {
+                TerminalChatActionButton(systemName: "arrowshape.turn.up.left", label: "Reply") {
+                    shell.terminalChat.reply(to: entry.id, in: terminalID)
+                }
+                TerminalChatActionButton(systemName: "arrow.triangle.branch", label: "Fork into a new chat") {
+                    if let meta = shell.terminals.meta(for: terminalID) { shell.forkChat(meta) }
+                }
+            }
+            if let timestamp = entry.timestamp {
+                TerminalChatTimestamp(date: timestamp)
+                    .padding(.leading, Theme.Spacing.xs)
+                    .opacity(hover.isHovering ? 1 : 0)
+            }
+        }
+        .opacity(isNewest || hover.isHovering ? 1 : 0)
+        .environment(\.iconButtonTint, TerminalChatPalette.hintTint)
+        .frame(height: Theme.Chat.actionRowHeight)
+        .padding(.leading, -Theme.Chat.actionRowInset)
+        .animation(Theme.Motion.quickEase, value: hover.isHovering)
     }
 }
 
 #if DEBUG
 #Preview("Terminal chat rows") {
     let shell = ShellContext.preview()
-    return VStack(spacing: 22) {
+    return VStack(spacing: 16) {
         TerminalChatRow(
             entry: TerminalChatEntry(id: "u", author: .user, text: "Bu ekranı **düzelt**", timestamp: .now),
-            highlight: nil, isCurrentMatch: false, documents: TerminalChatDocumentCache(), columnWidth: 820
+            highlight: nil, isCurrentMatch: false, documents: TerminalChatDocumentCache(), columnWidth: 736
         )
         TerminalChatRow(
             entry: TerminalChatEntry(
@@ -164,21 +154,12 @@ enum TerminalChatPalette {
                 text: "Tamam. `TerminalChatView` dosyasına bakıyorum:\n\n| Dosya | Durum |\n|---|---|\n| a.swift | ok |\n\n> not",
                 timestamp: .now
             ),
-            highlight: nil, isCurrentMatch: false, documents: TerminalChatDocumentCache(), columnWidth: 820
-        )
-        TerminalChatRow(
-            entry: TerminalChatEntry(
-                id: "t", author: .assistant, text: "", timestamp: .now, kind: .tools,
-                tools: [
-                    TerminalChatToolCall(id: "1", name: "Bash", label: "swift build"),
-                    TerminalChatToolCall(id: "2", name: "Read", label: "1.png", isError: true),
-                ]
-            ),
-            highlight: nil, isCurrentMatch: false, documents: TerminalChatDocumentCache(), columnWidth: 820
+            role: TerminalChatRowRole(answer: .newest),
+            highlight: nil, isCurrentMatch: false, documents: TerminalChatDocumentCache(), columnWidth: 736
         )
     }
     .padding(32)
-    .frame(width: 900)
+    .frame(width: 800)
     .background(Theme.Chat.background)
     .environment(\.shell, shell)
 }

@@ -183,6 +183,14 @@ public final class SettingsStore: StoreLifecycle {
         apply { $0.claudeChatViewByDefault = enabled }
     }
 
+    /// Karar 214: chat ayarları, yazım anındaki TAZE değerin üzerinde.
+    public func updateChat(_ mutate: @escaping @Sendable (inout TerminalChatPreferences) -> Void) {
+        apply {
+            mutate(&$0.chat)
+            $0.chat = $0.chat.normalized()
+        }
+    }
+
     /// Karar 142: modun Lumi terminallerindeki Claude'a yüklenmesi.
     public func setClaudeModEnabled(_ modID: String, _ enabled: Bool) {
         apply { $0.claudeMods[modID] = enabled }

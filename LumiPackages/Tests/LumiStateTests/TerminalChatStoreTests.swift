@@ -33,7 +33,7 @@ final class TerminalChatStoreTests: XCTestCase {
     private func followedStore(_ events: [TerminalChatTranscriptEvent]) async -> TerminalChatStore {
         let (store, _) = makeStore(events)
         store.toggle(id)
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
         return store
     }
 
@@ -64,7 +64,7 @@ final class TerminalChatStoreTests: XCTestCase {
 
         XCTAssertTrue(ownFlag.didFire)
         XCTAssertFalse(otherFlag.didFire, "başka terminalin sohbeti bu kartı yeniden çizdirmemeli")
-        XCTAssertEqual(store.session(for: id)?.entries.count, 2)
+        XCTAssertEqual(store.session(for: id)?.rawEntries.count, 2)
     }
 
     /// Henüz oturumu olmayan terminali izleyen header, chat açılınca uyanır.
@@ -189,10 +189,10 @@ final class TerminalChatStoreTests: XCTestCase {
         ])
         store.toggle(id)
         XCTAssertEqual(store.session(for: id)?.isLoaded, false)
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
         XCTAssertEqual(source.requested.first?.sessionID, "sid")
         XCTAssertEqual(store.session(for: id)?.isLoaded, true)
-        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1", "u2"])
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "turn:u1", "a1", "u2"])
     }
 
     func testAppendedToolResultGrowsTheExistingToolRow() async {
@@ -204,13 +204,13 @@ final class TerminalChatStoreTests: XCTestCase {
             ])]),
         ])
         let entries = store.session(for: id)?.entries ?? []
-        XCTAssertEqual(entries.map(\.id), ["tools:a1"])
-        XCTAssertEqual(entries.first?.images.first?.candidatePaths, ["/s/1.png"])
+        XCTAssertEqual(entries.map(\.id), ["turn:tools:a1", "tools:a1"])
+        XCTAssertEqual(entries.last?.images.first?.candidatePaths, ["/s/1.png"])
     }
 
     func testFollowIgnoresEventsWhenChatIsClosed() async {
         let (store, _) = makeStore([.snapshot([text("u1", .user, "selam")])])
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
         XCTAssertNil(store.session(for: id))
     }
 
@@ -259,14 +259,14 @@ final class TerminalChatStoreTests: XCTestCase {
             [update(.snapshot([text("u1", .user, "selam"), text("a1", .assistant, "merhaba")]), offset: 120, lines: 2)],
             [update(.append([text("a2", .assistant, "devam")]), offset: 180, lines: 3)],
         ])
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
-        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1"])
+        await store.follow(id, .claude("sid", in: "/repo"))
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "turn:u1", "a1"])
         let cache = store.documents(for: id)
 
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
 
         XCTAssertEqual(source.requests.map(\.cursor), [nil, TerminalChatTranscriptCursor(offset: 120, lineIndex: 2)])
-        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1", "a2"], "önceki satırlar korunur")
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "turn:u1", "a1", "a2"], "önceki satırlar korunur")
         XCTAssertEqual(store.session(for: id)?.isLoaded, true)
         XCTAssertTrue(store.documents(for: id) === cache, "markdown önbelleği görünümle birlikte ölmez")
         XCTAssertEqual(store.transcripts[id]?.cursor, TerminalChatTranscriptCursor(offset: 180, lineIndex: 3))
@@ -279,8 +279,8 @@ final class TerminalChatStoreTests: XCTestCase {
             [update(.snapshot([text("u1", .user, "selam")]), offset: 60, lines: 1)],
             [],
         ])
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
+        await store.follow(id, .claude("sid", in: "/repo"))
         XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1"])
         XCTAssertEqual(store.session(for: id)?.isLoaded, true)
     }
@@ -291,8 +291,8 @@ final class TerminalChatStoreTests: XCTestCase {
             [update(.snapshot([text("u1", .user, "eski")]), offset: 60, lines: 1)],
             [update(.snapshot([text("n1", .user, "yeni")]), offset: 40, lines: 1)],
         ])
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
-        await store.follow(id, sessionID: "other", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
+        await store.follow(id, .claude("other", in: "/repo"))
         XCTAssertEqual(source.requests.map(\.cursor), [nil, nil])
         XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["n1"])
         XCTAssertEqual(store.session(for: id)?.followedSessionID, "other")
@@ -304,8 +304,8 @@ final class TerminalChatStoreTests: XCTestCase {
             [update(.snapshot([text("u1", .user, "a"), text("a1", .assistant, "b")]), offset: 100, lines: 2)],
             [update(.snapshot([text("x1", .user, "yeniden yazıldı")]), offset: 30, lines: 1)],
         ])
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
+        await store.follow(id, .claude("sid", in: "/repo"))
         XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["x1"])
     }
 
@@ -313,8 +313,8 @@ final class TerminalChatStoreTests: XCTestCase {
     func testSourceWithoutCursorsRestartsEachFollow() async {
         let (store, source) = makeStore([.snapshot([text("u1", .user, "selam")])])
         store.toggle(id)
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
+        await store.follow(id, .claude("sid", in: "/repo"))
         XCTAssertEqual(source.requested.count, 2)
         XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1"])
     }
@@ -325,14 +325,14 @@ final class TerminalChatStoreTests: XCTestCase {
             [update(.snapshot([text("u1", .user, "selam")]), offset: 60, lines: 1)],
             [update(.append([text("u1", .user, "selam"), text("a1", .assistant, "merhaba")]), offset: 130, lines: 2)],
         ])
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
-        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1"])
+        await store.follow(id, .claude("sid", in: "/repo"))
+        await store.follow(id, .claude("sid", in: "/repo"))
+        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "turn:u1", "a1"])
     }
 
     func testClosingTheChatDropsTheDocumentCache() async {
         let (store, _) = resumableStore([[update(.snapshot([text("u1", .user, "selam")]), offset: 60, lines: 1)]])
-        await store.follow(id, sessionID: "sid", repoPath: "/repo")
+        await store.follow(id, .claude("sid", in: "/repo"))
         let cache = store.documents(for: id)
         store.toggle(id)
         store.toggle(id)
@@ -374,8 +374,8 @@ final class TerminalChatStoreTests: XCTestCase {
         let store = await followedStore([.snapshot([long("m0", characters: 5_000)])])
         store.setPinnedToBottom(false, for: id)
         for index in 1...40 { store.apply(.append([long("m\(index)", characters: 5_000)]), to: id) }
-        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m0", "yukarıdayken kırpılmaz")
-        XCTAssertEqual(store.session(for: id)?.visibleEntries.count, 41)
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "turn:m0", "yukarıdayken kırpılmaz")
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.count, 42, "41 mesaj + tur çubuğu")
 
         store.setPinnedToBottom(true, for: id)
         store.apply(.append([long("m41", characters: 5_000)]), to: id)
@@ -449,7 +449,7 @@ final class TerminalChatStoreTests: XCTestCase {
             XCTAssertLessThanOrEqual(TerminalChatWindow.weight(of: next.visibleEntries), limit)
             steps += 1
         }
-        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "m0")
+        XCTAssertEqual(store.session(for: id)?.visibleEntries.first?.id, "turn:m0")
         XCTAssertEqual(store.session(for: id)?.window.followsTail, false)
 
         store.apply(.append([text("n1", .assistant, "yeni")]), to: id)

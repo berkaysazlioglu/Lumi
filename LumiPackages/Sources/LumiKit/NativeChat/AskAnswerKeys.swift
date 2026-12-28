@@ -27,6 +27,7 @@ private let ASK_NEXT_TAB = "\u{1b}[C"
 private let ASK_PREV_ROW = "\u{1b}[A"
 private let ASK_NEXT_ROW = "\u{1b}[B"
 private let ASK_NOTES = "\t"
+private let ASK_CLEAR_SELECTION = "\u{7f}"
 
 /// orca answerLabels: seçili label'lar + trim'li other (option sırasında).
 private func answerLabels(_ q: AskQuestionInput, _ sel: AskSelection?) -> [String] {
@@ -71,32 +72,38 @@ public func buildAskAnswerKeys(questions: [AskQuestionInput], selections: [AskSe
     return groups
 }
 
-/// Codex varyantı (orca `native-chat-ask.ts:257-304`): digit hem seçer hem gönderir (sonda
-/// Enter yok); note `\t`; cevapsız `\x7f` + adım; en-kısa yol ok-navigasyonu.
+/// Codex'in tek sorusunun tuşları (orca `buildCodexAskAnswerKeys`; gerçek 0.180
+/// ekranında doğrulandı): rakam hem seçer hem sıradaki soruya geçer, not `Tab`
+/// ile yazılıp Enter'la gönderilir, cevapsız soru ⌫ ile boşaltılıp geçilir.
+public func codexAnswerKeys(for q: AskQuestionInput, _ sel: AskSelection?, isLast: Bool) -> [KeyGroup] {
+    let selectedIndex = sel?.indices.first
+    let note = (sel?.other ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if !note.isEmpty {
+        let target = selectedIndex ?? q.optionLabels.count
+        let rowCount = q.optionLabels.count + 1
+        let usePrevious = rowCount - target < target
+        let steps = usePrevious ? rowCount - target : target
+        let moves = Array(repeating: KeyGroup.raw(usePrevious ? ASK_PREV_ROW : ASK_NEXT_ROW), count: steps)
+        return moves + [.raw(ASK_NOTES), .text(note), .raw(ASK_ENTER)]
+    }
+    if let selectedIndex { return [.raw(String(selectedIndex + 1))] }
+    return [.raw(ASK_CLEAR_SELECTION), .raw(isLast ? ASK_ENTER : ASK_NEXT_TAB)]
+}
+
+/// Bütün sorular; cevapsız kalan varsa sondaki Enter `Submit with unanswered
+/// questions?` ekranını onaylar.
 public func buildCodexAskAnswerKeys(questions: [AskQuestionInput], selections: [AskSelection]) -> [KeyGroup] {
     var groups: [KeyGroup] = []
-    var hasUnanswered = false
-    for (qi, q) in questions.enumerated() {
-        let sel = qi < selections.count ? selections[qi] : nil
-        let selectedIndex = sel?.indices.first
-        let note = (sel?.other ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if !note.isEmpty {
-            let target = selectedIndex ?? q.optionLabels.count
-            let rowCount = q.optionLabels.count + 1
-            let nextSteps = target
-            let previousSteps = rowCount - target
-            let usePrevious = previousSteps < nextSteps
-            let navKey = usePrevious ? ASK_PREV_ROW : ASK_NEXT_ROW
-            let steps = usePrevious ? previousSteps : nextSteps
-            for _ in 0..<steps { groups.append(.raw(navKey)) }
-            groups += [.raw(ASK_NOTES), .text(note), .raw(ASK_ENTER)]
-            continue
-        }
-        if let i = selectedIndex { groups.append(.raw(String(i + 1))); continue }
-        hasUnanswered = true
-        groups.append(.raw("\u{7f}"))
-        if qi < questions.count - 1 { groups.append(.raw(ASK_NEXT_TAB)) } else { groups.append(.raw(ASK_ENTER)) }
+    for (index, question) in questions.enumerated() {
+        let selection = index < selections.count ? selections[index] : nil
+        groups += codexAnswerKeys(for: question, selection, isLast: index == questions.count - 1)
     }
-    if hasUnanswered { groups.append(.raw(ASK_ENTER)) }
-    return groups
+    let hasUnanswered = questions.indices.contains { $0 >= selections.count || !selections[$0].isAnswered }
+    return hasUnanswered ? groups + [.raw(ASK_ENTER)] : groups
+}
+
+public extension AskSelection {
+    var isAnswered: Bool {
+        !indices.isEmpty || other?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
 }

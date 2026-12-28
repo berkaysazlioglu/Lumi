@@ -176,11 +176,14 @@ public final class TerminalSessionManager: TerminalServicing {
             },
             onOnscreenChange: { [weak self] isOnscreen in
                 self?.session(for: sessionID)?.setDisplaySuspended(!isOnscreen)
+            },
+            onCoveredChange: { [weak self] isCovered in
+                self?.session(for: sessionID)?.setDisplaySuspended(isCovered, reason: .covered)
             }
         )
         broadcaster.send(.spawned(session.meta))
         if let command = prepared.command {
-            session.scheduleLaunchCommand(command)
+            session.scheduleLaunchCommand(provider == .codex ? CodexSessionCommand.isolated(command) : command)
         }
         return session.meta
     }
@@ -211,8 +214,8 @@ public final class TerminalSessionManager: TerminalServicing {
         session(for: id)?.processID
     }
 
-    public func isClaudeInForeground(_ id: TerminalID) async -> Bool? {
-        await session(for: id)?.isClaudeInForeground()
+    public func isAgentInForeground(_ id: TerminalID, provider: AgentProvider) async -> Bool? {
+        await session(for: id)?.isAgentInForeground(provider)
     }
 
     public func setAgentHookEndpoint(_ endpoint: AgentHookEndpoint?) {

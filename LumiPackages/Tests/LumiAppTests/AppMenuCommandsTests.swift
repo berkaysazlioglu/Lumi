@@ -1,6 +1,6 @@
 import Foundation
 import LumiKit
-import LumiState
+@testable import LumiState
 import LumiTestSupport
 import XCTest
 @testable import LumiAppCore
@@ -56,6 +56,32 @@ final class AppMenuCommandsTests: XCTestCase {
 
     override func tearDown() async throws {
         shared.terminals.stop()
+    }
+
+    // MARK: - ⇧⌘J chat ⇄ terminal
+
+    /// Karar 214: aktif terminalin görünümü değişir; ajanı olmayan shell'de komut
+    /// bir şey yapmaz. Geçiş terminale tek bayt yazmaz.
+    func testToggleChatSwitchesTheActiveAgentTerminal() {
+        let chat = TerminalChatStore(terminals: shared.terminals)
+        AppMenuCommands.register(
+            in: dispatcher, shared: shared, openSettings: {}, openAbout: {}, checkForUpdates: {}, closeActiveProject: {},
+            spawnTerminal: { _, _ in }, terminalChat: { chat }
+        )
+        shared.navigation.openTab("/r/alpha")
+        let codex = TerminalMeta(id: TerminalID(), name: "c", repoPath: "/r/alpha", createdAt: Date(), provider: .codex)
+        let shell = TerminalMeta(id: TerminalID(), name: "s", repoPath: "/r/alpha", createdAt: Date())
+        shared.terminals.apply(.spawned(shell))
+        dispatcher.perform(.toggleChatView)
+        XCTAssertFalse(chat.isOpen(shell.id))
+
+        shared.terminals.apply(.spawned(codex))
+        dispatcher.perform(.toggleChatView)
+        XCTAssertTrue(chat.isOpen(codex.id))
+        dispatcher.perform(.toggleChatView)
+        XCTAssertFalse(chat.isOpen(codex.id))
+        XCTAssertEqual(terminalService.focusCalls.last, codex.id, "klavye terminale döner")
+        XCTAssertTrue(terminalService.writtenTexts.isEmpty)
     }
 
     // MARK: - ⌃1…⌃9 repo tab'ını değiştirir

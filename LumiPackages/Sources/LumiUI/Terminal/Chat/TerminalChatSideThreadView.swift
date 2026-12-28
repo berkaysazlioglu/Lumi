@@ -26,7 +26,7 @@ struct TerminalChatSideThreadView: View {
             HStack(spacing: Theme.Spacing.sm) {
                 TerminalChatField(placeholder: "Ask a side question", text: $thread.draft, onSubmit: ask)
                     .focused($isFieldFocused)
-                TerminalChatTextButton(title: "Ask", isPrimary: true, action: ask)
+                TerminalChatTextButton(title: "Ask", kind: .primary, isTall: true, action: ask)
                     .disabled(thread.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || thread.isAsking)
             }
         }

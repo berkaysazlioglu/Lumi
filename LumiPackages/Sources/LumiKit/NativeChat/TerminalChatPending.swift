@@ -103,14 +103,19 @@ public enum TerminalChatPendingEchoes {
 public enum TerminalChatComposerAvailability: Equatable, Sendable {
     case ready(isWorking: Bool)
     case awaitingDecision
-    case claudeNotRunning
+    case agentNotRunning
 
     /// `provider` hook'lardan (SessionEnd → `nil`) ve çıktı/OSC çıkarımından
     /// türer; oturum kimliği yoksa transkript de yoktur.
     public static func evaluate(meta: TerminalMeta?, isAwaitingDecision: Bool) -> Self {
-        guard let meta, meta.provider == .claude, meta.claudeSessionID != nil else { return .claudeNotRunning }
+        switch meta?.provider {
+        // Codex yeni thread'in kimliğini ilk turn'de bildirir: kimliksiz de yazılır.
+        case .codex: break
+        case .claude where meta?.claudeSessionID != nil: break
+        default: return .agentNotRunning
+        }
         if isAwaitingDecision { return .awaitingDecision }
-        return .ready(isWorking: meta.status == .working)
+        return .ready(isWorking: meta?.status == .working)
     }
 
     public var acceptsInput: Bool {

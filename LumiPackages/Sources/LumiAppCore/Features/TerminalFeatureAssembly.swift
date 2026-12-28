@@ -1,5 +1,6 @@
 import Foundation
 import LumiKit
+import LumiServices
 import LumiState
 import LumiUI
 import SwiftUI
@@ -36,13 +37,25 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
             files: TerminalChatFileIndex(
                 isSearchable: { [navigation = shared.navigation] in !navigation.isLooseTerminalPath($0) },
                 tree: { [repo = services.repo] in await repo.fileTree(repoPath: $0) }
-            )
+            ),
+            codexCatalog: services.codexChatCatalog,
+            submitKeys: ClaudeKeybindingsFile()
         )
         wireCustomViewRemoval(shared)
         // Karar 195: doğan Claude terminali ayar açıksa chat görünümüyle açılır.
         shared.terminals.onSpawned = { [weak terminalChat] meta in
             terminalChat?.terminalSpawned(meta)
         }
+        // Karar 214: mesaj kuyruğu tur bitişini görünümden bağımsız izler.
+        shared.terminals.onEvent = { [weak terminalChat] event in
+            terminalChat?.terminalChanged(event)
+        }
+        // Karar 214: chat'in kapladığı terminal çizilmez, ayrıştırılmaya devam eder.
+        terminalChat.onCoverageChange = { [weak viewProvider = services.viewProvider] id, isCovered in
+            viewProvider?.setCovered(isCovered, for: id)
+        }
+        let viewProvider = services.viewProvider
+        viewProvider.onCoveredFocusRequest = { [weak terminalChat] id in terminalChat?.takeKeyboard(id) }
     }
 
     /// Karar 135: boş kalan view silinince yerleşim kayıtları düşer; açık
@@ -150,6 +163,7 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         applyAppearance(config)
         shared.terminals.applyAutoMinimize(config.autoMinimizeOnSend)
         terminalChat.applyOpensByDefault(config.claudeChatViewByDefault)
+        applyChatPreferences(config.chat)
         services.terminal.setClaudeLaunchDefaults(config.claudeLaunchDefaults)
         startChatHooks()
     }
@@ -158,8 +172,18 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         guard chatHooks == nil else { return }
         let stream = services.agentHooks.events()
         chatHooks = Task { @MainActor [weak terminalChat] in
-            for await event in stream { terminalChat?.noteHook(event) }
+            for await event in stream {
+                terminalChat?.noteHook(event)
+                terminalChat?.noteQueueHook(event)
+            }
         }
+    }
+
+    /// Karar 214: görünüm token'ları önce, sohbetler sonra — satırlar yeni
+    /// ölçülerle çizilir.
+    private func applyChatPreferences(_ preferences: TerminalChatPreferences) {
+        Theme.Chat.apply(preferences)
+        terminalChat.applyPreferences(preferences)
     }
 
     /// Font/cursor callback dansı (eski `ConfigSideEffectCoordinator` +
@@ -193,6 +217,8 @@ final class TerminalFeatureAssembly: FeatureAssembly, ShellContributing {
         if old.claudeChatViewByDefault != new.claudeChatViewByDefault {
             terminalChat.applyOpensByDefault(new.claudeChatViewByDefault)
         }
+        // Karar 214
+        if old.chat != new.chat { applyChatPreferences(new.chat) }
         // Karar 208
         if old.claudeLaunchDefaults != new.claudeLaunchDefaults {
             services.terminal.setClaudeLaunchDefaults(new.claudeLaunchDefaults)

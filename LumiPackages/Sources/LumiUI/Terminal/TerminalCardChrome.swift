@@ -176,7 +176,8 @@ struct TerminalCardHeader: View {
                 }
                 // Karar 152: terminal ⇄ chat görünümü. Oturum kimliği düşse de
                 // açık chat'ten çıkılabilsin diye açıkken hep görünür.
-                if meta.claudeSessionID != nil || isChatOpen {
+                if isChatOpen { TerminalChatGearButton() }
+                if meta.supportsChat || isChatOpen {
                     IconButton(
                         systemName: isChatOpen ? "terminal" : "bubble.left.and.bubble.right",
                         label: isChatOpen ? "Show terminal" : "Show chat",

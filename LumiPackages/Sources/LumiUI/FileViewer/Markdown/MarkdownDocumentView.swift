@@ -67,6 +67,14 @@ struct MarkdownRenderContext {
     var highlight: MarkdownTextHighlight?
     /// Karar 152: kod bloklarında kopyala butonu (chat görünümü).
     var showsCodeCopy = false
+    /// Kapalıysa metin kendi genişliğindedir (kullanıcı balonu içeriğini sarar).
+    var fillsWidth = true
+    /// Kaynaktaki tek satır sonu satır sonu kalır.
+    var keepsLineBreaks = false
+    /// Kod bloğunun "satırları sar" seçiminin hatırlandığı anahtarın öneki.
+    var memoryKey: String?
+    /// Link olacak inline kodlar (`TerminalChatPathLinks`).
+    var filePaths: [String: URL] = [:]
 
     /// Satır içi metin + (varsa) arama vurgusu.
     func attributed(_ inlines: [MarkdownInline], style: MarkdownInlineRenderer.Style) -> AttributedString {
@@ -79,6 +87,11 @@ struct MarkdownRenderContext {
     func inlineStyle(size: Theme.Typography.Size? = nil, weight: Font.Weight = .regular) -> MarkdownInlineRenderer.Style {
         var inline = MarkdownInlineRenderer.Style(size: size ?? self.size, weight: weight, color: textColor)
         inline.palette = MarkdownInlineRenderer.Palette(style: style)
+        inline.keepsLineBreaks = keepsLineBreaks
+        inline.filePaths = filePaths
+        if style.inlineCodeInheritsText { inline.palette.code = textColor }
+        // Başlık ve tablo başlığı zaten kalındır.
+        if weight != .regular { inline.palette.strong = nil }
         return inline
     }
 }
@@ -93,9 +106,11 @@ struct MarkdownBlocksView: View {
     var offsetSpace: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing) {
+        let gaps = context.style.rhythm == .chat ? MarkdownChatRhythm.gaps(blocks, isNested: context.listDepth > 0) : nil
+        VStack(alignment: .leading, spacing: gaps == nil ? spacing : 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 MarkdownBlockView(block: block, context: context)
+                    .padding(.top, gaps?[index] ?? 0)
                     .background {
                         if let offsetSpace {
                             GeometryReader { geometry in
@@ -108,7 +123,7 @@ struct MarkdownBlocksView: View {
                     }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: context.fillsWidth ? .infinity : nil, alignment: .leading)
     }
 }
 
@@ -126,6 +141,10 @@ private struct MarkdownBlockView: View {
             quote(children)
         case .list(let list):
             MarkdownListView(list: list, context: context)
+        case .codeBlock(let language, let code) where context.style.usesChatCodeBlock:
+            TerminalChatCodeBlock(
+                language: language, code: code, highlighter: context.highlighter, memoryKey: context.memoryKey
+            )
         case .codeBlock(let language, let code):
             MarkdownCodeBlockView(
                 language: language,
@@ -138,10 +157,11 @@ private struct MarkdownBlockView: View {
         case .table(let table):
             MarkdownTableView(table: table, context: context)
         case .thematicBreak:
+            let isChat = context.style.rhythm == .chat
             Rectangle()
                 .fill(context.style.rule)
-                .frame(height: Theme.scaled(2))
-                .padding(.vertical, Theme.Spacing.sm)
+                .frame(height: isChat ? Theme.Stroke.hairline : Theme.scaled(2))
+                .padding(.vertical, isChat ? 0 : Theme.Spacing.sm)
         case .html(let html):
             Text(html)
                 .font(Theme.Typography.mono(context.size.stepped(-1)))
@@ -152,13 +172,25 @@ private struct MarkdownBlockView: View {
     }
 
     private func prose(_ inlines: [MarkdownInline]) -> some View {
-        Text(context.attributed(inlines, style: context.inlineStyle()))
+        MarkdownChipText(text: context.attributed(inlines, style: context.inlineStyle()))
             .lineSpacing(context.style.proseLineSpacing)
             .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
+            .padding(.vertical, context.style.proseInset)
     }
 
+    @ViewBuilder
     private func heading(level: Int, content: [MarkdownInline]) -> some View {
+        if context.style.usesChatHeadings {
+            let size = MarkdownChatRhythm.headingSize(level, base: context.size)
+            MarkdownChipText(text: context.attributed(content, style: context.inlineStyle(size: size, weight: .semibold)))
+                .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+        } else {
+            documentHeading(level: level, content: content)
+        }
+    }
+
+    private func documentHeading(level: Int, content: [MarkdownInline]) -> some View {
         let size = MarkdownRowFormatting.headingSize(level, base: context.size)
         var style = context.inlineStyle(size: size, weight: level <= 2 ? .bold : .semibold)
         if level <= 2 { style.color = context.style.headingAccent }
@@ -175,7 +207,16 @@ private struct MarkdownBlockView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    @ViewBuilder
     private func quote(_ children: [MarkdownBlock]) -> some View {
+        if context.style.showsCallouts, let callout = MarkdownCallout(quote: children) {
+            TerminalChatCallout(callout: callout, context: context)
+        } else {
+            plainQuote(children)
+        }
+    }
+
+    private func plainQuote(_ children: [MarkdownBlock]) -> some View {
         var nested = context
         nested.textColorOverride = context.style.secondaryText
         return HStack(alignment: .top, spacing: Theme.Spacing.lg) {
@@ -194,20 +235,25 @@ private struct MarkdownListView: View {
     let list: MarkdownList
     let context: MarkdownRenderContext
 
-    private static var markerWidth: CGFloat { Theme.scaled(22) }
+    private var markerWidth: CGFloat { context.style.listMarkerWidth ?? Theme.scaled(22) }
 
     var body: some View {
         var nested = context
         nested.listDepth += 1
-        return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+        return VStack(alignment: .leading, spacing: itemSpacing) {
             ForEach(Array(list.items.enumerated()), id: \.offset) { index, item in
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: context.style.listMarkerGap ?? Theme.Spacing.xs) {
                     marker(for: item, index: index)
-                        .frame(width: Self.markerWidth, alignment: .trailing)
+                        .fixedSize(horizontal: context.style.listMarkerWidth != nil, vertical: false)
+                        .frame(width: markerWidth, alignment: .trailing)
                     MarkdownBlocksView(blocks: item.blocks, context: nested, spacing: Theme.Spacing.xs)
                 }
             }
         }
+    }
+
+    private var itemSpacing: CGFloat {
+        context.style.rhythm == .chat ? MarkdownChatRhythm.listItemGap : Theme.Spacing.xs
     }
 
     @ViewBuilder
@@ -331,6 +377,8 @@ final class MarkdownHighlightCache {
         let code: String
         let fileName: String
         let fontSize: CGFloat
+        /// Sohbetin yazı tipi ve düz metin rengiyle üretilmiş hâli (karar 214).
+        var isChat = false
     }
 
     private final class Entry {
@@ -364,87 +412,6 @@ final class MarkdownHighlightCache {
 
     func removeAll() {
         cache.removeAllObjects()
-    }
-}
-
-// MARK: - Tablo
-
-/// GFM tablosu: başlık satırı kalın + yükseltilmiş zemin, satırlar zebra,
-/// hücreler ızgara çizgili ve sütun hizalı. Sütun genişliği içeriğe göre
-/// paylaştırılır (`MarkdownTableLayout`); tablo kabı zorla doldurmaz. Chat
-/// stilinde (karar 192) yalnız satır arası ince çizgiler kalır.
-private struct MarkdownTableView: View {
-    let table: MarkdownTable
-    let context: MarkdownRenderContext
-
-    private var style: MarkdownStyle { context.style }
-    private var isGrid: Bool { style.tableRules == .grid }
-
-    var body: some View {
-        MarkdownTableLayout(columnCount: table.columnCount) {
-            ForEach(0..<table.columnCount, id: \.self) { column in
-                cell(table.header[column], column: column, weight: .semibold, background: style.tableHeaderBackground)
-            }
-            ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
-                ForEach(0..<table.columnCount, id: \.self) { column in
-                    cell(
-                        row[column],
-                        column: column,
-                        weight: .regular,
-                        background: index.isMultiple(of: 2) ? style.tableRowBackground : style.tableStripeBackground
-                    )
-                }
-            }
-        }
-        .overlay(
-            Rectangle()
-                .strokeBorder(isGrid ? style.rule : .clear, lineWidth: Theme.Stroke.hairline)
-                .allowsHitTesting(false)
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func cell(
-        _ inlines: [MarkdownInline],
-        column: Int,
-        weight: Font.Weight,
-        background: Color
-    ) -> some View {
-        let alignment = Self.alignment(table.alignments[column])
-        return Text(context.attributed(inlines, style: context.inlineStyle(weight: weight)))
-            .multilineTextAlignment(Self.textAlignment(table.alignments[column]))
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-            .padding(.horizontal, Theme.Spacing.lg)
-            .padding(.vertical, Theme.Spacing.sm)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-            .background(isGrid ? background : .clear)
-            .overlay(alignment: .bottom) {
-                if !isGrid {
-                    Rectangle().fill(style.rule).frame(height: Theme.Stroke.hairline).allowsHitTesting(false)
-                }
-            }
-            .overlay(
-                Rectangle()
-                    .strokeBorder(isGrid ? style.rule : .clear, lineWidth: Theme.Stroke.hairline)
-                    .allowsHitTesting(false)
-            )
-    }
-
-    private static func alignment(_ alignment: MarkdownTable.Alignment) -> Alignment {
-        switch alignment {
-        case .leading: return .leading
-        case .center: return .center
-        case .trailing: return .trailing
-        }
-    }
-
-    private static func textAlignment(_ alignment: MarkdownTable.Alignment) -> TextAlignment {
-        switch alignment {
-        case .leading: return .leading
-        case .center: return .center
-        case .trailing: return .trailing
-        }
     }
 }
 

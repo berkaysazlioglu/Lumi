@@ -37,6 +37,8 @@ public final class FakeTerminalService: TerminalServicing {
     public private(set) var resizeCalls: [(id: TerminalID, cols: Int, rows: Int)] = []
     public private(set) var writtenTexts: [(id: TerminalID, text: String)] = []
     public private(set) var writeAttempts = 0
+    /// Yazıma tepki veren sahte TUI (karar 214).
+    public var onWrite: ((TerminalID, String) -> Void)?
     public private(set) var appliedFonts: [NSFont] = []
     public private(set) var appliedCursors: [(shape: TerminalCursorShape, blink: Bool)] = []
 
@@ -106,6 +108,7 @@ public final class FakeTerminalService: TerminalServicing {
         writeAttempts += 1
         if failWrites { throw LumiError.terminalNotFound(id) }
         writtenTexts.append((id, text))
+        onWrite?(id, text)
     }
 
     public func kill(id: TerminalID) throws {
@@ -117,11 +120,14 @@ public final class FakeTerminalService: TerminalServicing {
         processIDs[id]
     }
 
-    /// Karar 192: ön plan claude kapısı; yazılmamış terminal `nil` (bilinmiyor).
+    /// Karar 192: ön plan ajan kapısı; yazılmamış terminal `nil` (bilinmiyor).
     public var claudeForeground: [TerminalID: Bool] = [:]
+    /// Kapıya sorulan ajanlar (karar 214).
+    public private(set) var foregroundQueries: [AgentProvider] = []
 
-    public func isClaudeInForeground(_ id: TerminalID) async -> Bool? {
-        claudeForeground[id]
+    public func isAgentInForeground(_ id: TerminalID, provider: AgentProvider) async -> Bool? {
+        foregroundQueries.append(provider)
+        return claudeForeground[id]
     }
 
     // MARK: Karar 45 — hook kablosu

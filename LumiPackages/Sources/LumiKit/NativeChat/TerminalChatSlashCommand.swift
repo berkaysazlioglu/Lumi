@@ -1,13 +1,14 @@
 import Foundation
 
-/// Chat composer'ının `/` menüsündeki komut (karar 196): Claude Code'un
-/// yerleşik komutu ya da oturumun bildirdiği skill / özel komut.
+/// Chat composer'ının `/` menüsündeki komut (karar 196): ajanın yerleşik
+/// komutu ya da oturumun bildirdiği skill / özel komut.
 public struct TerminalChatSlashCommand: Sendable, Equatable, Identifiable {
     /// Komutun sonucu nerede görünür.
     public enum Surface: Sendable, Equatable {
         /// Transkripte düşer — chat'te okunur.
         case chat
-        /// Claude'un TUI'sinde bir ekran/seçici açar — terminalde sürdürülür.
+        /// TUI'de bir ekran/seçici açar ya da sonucunu yalnız orada yazar —
+        /// terminalde sürdürülür.
         case terminal
     }
 
@@ -18,26 +19,35 @@ public struct TerminalChatSlashCommand: Sendable, Equatable, Identifiable {
     public let argumentHint: String?
     public let surface: Surface
     public let isSkill: Bool
+    /// Codex skill'i `$ad` ile çağrılır ve mesajın içinde de geçebilir.
+    public let prefix: String
+
+    public static let commandPrefix = "/"
+    public static let mentionPrefix = "$"
 
     public init(
         name: String,
         summary: String,
         argumentHint: String? = nil,
         surface: Surface = .chat,
-        isSkill: Bool = false
+        isSkill: Bool = false,
+        prefix: String = commandPrefix
     ) {
         self.name = name
         self.summary = summary
         self.argumentHint = argumentHint
         self.surface = surface
         self.isSkill = isSkill
+        self.prefix = prefix
     }
 
     public var id: String { name }
     /// Argümansız gönderilemez (`/add-dir <path>`).
     public var requiresArgument: Bool { argumentHint?.hasPrefix("<") == true }
     /// Kullanıcının yazdığı biçim: `/compact`.
-    public var typed: String { "/" + name }
+    public var typed: String { prefix + name }
+    /// Seçilince yalnız taslağa yazılır, gönderilmez.
+    public var isMention: Bool { prefix == Self.mentionPrefix }
 }
 
 /// `/` menüsünün kataloğu ve eşleştirmesi — saf.
@@ -78,6 +88,16 @@ public enum TerminalChatSlashCommands {
         .init(name: "help", summary: "Show help", surface: .terminal),
     ]
 
+    /// Ajanın menüsü (karar 214).
+    public static func catalog(provider: AgentProvider?, skills: [TerminalChatSkill]) -> [TerminalChatSlashCommand] {
+        guard provider == .codex else { return catalog(skills: skills) }
+        return codexBuiltIn + skills.map {
+            TerminalChatSlashCommand(
+                name: $0.name, summary: $0.summary, isSkill: true, prefix: TerminalChatSlashCommand.mentionPrefix
+            )
+        }
+    }
+
     /// Menünün tamamı: yerleşikler + oturumun skill'leri (aynı adlı skill yerleşiği ezmez).
     public static func catalog(skills: [TerminalChatSkill]) -> [TerminalChatSlashCommand] {
         let builtInNames = Set(builtIn.map(\.name))
@@ -92,7 +112,26 @@ public enum TerminalChatSlashCommands {
     /// başlayanlar, sonra adında (plugin önekinden sonra dahil) geçenler.
     public static func matches(draft: String, in catalog: [TerminalChatSlashCommand]) -> [TerminalChatSlashCommand]? {
         guard draft.hasPrefix("/"), !draft.contains(where: \.isWhitespace) else { return nil }
-        let query = draft.dropFirst().lowercased()
+        return ranked(catalog, by: draft.dropFirst().lowercased())
+    }
+
+    /// Taslağın sonunda yazılan `$ad` (Codex). Kabuk biçimleri (`$HOME`, `$5`,
+    /// `$(`) skill değildir.
+    public static func mentionQuery(in draft: String) -> String? {
+        let token = draft.reversed().prefix { !$0.isWhitespace }.reversed()
+        guard token.first == "$" else { return nil }
+        let query = String(token.dropFirst())
+        guard query.allSatisfy({ $0.isLetter || $0.isNumber || "-_:.".contains($0) }), query.first?.isNumber != true,
+              query.count < 2 || query != query.uppercased() else { return nil }
+        return query
+    }
+
+    /// `mentionQuery`'ye uyan skill'ler.
+    public static func mentions(draft: String, in catalog: [TerminalChatSlashCommand]) -> [TerminalChatSlashCommand]? {
+        mentionQuery(in: draft).map { ranked(catalog.filter(\.isMention), by: $0.lowercased()) }
+    }
+
+    private static func ranked(_ catalog: [TerminalChatSlashCommand], by query: String) -> [TerminalChatSlashCommand] {
         guard !query.isEmpty else { return catalog }
         let prefixed = catalog.filter { $0.name.lowercased().hasPrefix(query) }
         let contained = catalog.filter {
@@ -113,11 +152,12 @@ public enum TerminalChatSlashCommands {
         return (String(name), args)
     }
 
-    /// Bu metin gönderilince Claude'un TUI'sinde bir ekran açılır mı — chat
-    /// onu gösteremez, görünüm terminale döner.
-    public static func opensTerminalScreen(_ text: String) -> Bool {
+    /// Bu metin gönderilince TUI'de bir ekran açılır mı — chat onu
+    /// gösteremez, görünüm terminale döner.
+    public static func opensTerminalScreen(_ text: String, provider: AgentProvider? = .claude) -> Bool {
         guard let command = parse(text) else { return false }
         let name = command.name.lowercased()
+        if provider == .codex { return codexBuiltIn.first { $0.name == name }?.surface == .terminal }
         // Chat'in kendi paneli açılamadıysa yan soru TUI'nin panelinde cevaplanır.
         if name == sideQuestionName { return true }
         if pickerWithoutArguments.contains(name) { return command.args.isEmpty }

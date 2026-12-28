@@ -52,6 +52,7 @@ final class TerminalChatMessageListLayoutTests: XCTestCase {
         var session = TerminalChatStore.Session()
         session.isOpen = true
         session.isLoaded = true
+        session.rawEntries = entries
         session.entries = entries
         session.window = TerminalChatStore.tailWindow(entries)
         return session
@@ -223,6 +224,32 @@ final class TerminalChatMessageListLayoutTests: XCTestCase {
         stage.model.session = session(entries)
         settle()
         try assertShowsTheBottom(stage, "yeni mesaj")
+    }
+
+    /// Karar 214: tur animasyonla açılıp katlanırken (satırlar araya girer /
+    /// çıkar) liste sonunda dipte durur ve satır konumları yerleşimin kendisidir.
+    func testUnfoldingATurnWithAnimationSettlesAtTheBottom() throws {
+        let entries = wildEntries(60, seed: 1).filter { $0.text.count < 2_000 }
+        let answer = TerminalChatEntry(id: "answer", author: .assistant, text: "Done.", timestamp: nil, turnID: "t")
+        let work = (0..<30).map { index in
+            TerminalChatEntry(
+                id: "work\(index)", author: .assistant, text: "", timestamp: nil, kind: .tools,
+                tools: [TerminalChatToolCall(id: "c\(index)", name: "Read", label: "a.swift", category: .read, isFinished: true)],
+                turnID: "t"
+            )
+        }
+        let stage = stage(session(entries + [answer]))
+        settle()
+        for rows in [entries + work + [answer], entries + [answer]] {
+            withAnimation(Theme.Chat.turnFold) { stage.model.session = session(rows) }
+            settle(0.6)
+            try assertShowsTheBottom(stage, "\(rows.count) satır")
+            let positions = try XCTUnwrap(pinView(in: stage.hosting)?.rows?.snapshot.rows)
+            XCTAssertEqual(positions.last?.id, "answer")
+            for (above, below) in zip(positions, positions.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(below.minY, above.maxY, "\(below.id) bir üsttekinin altında")
+            }
+        }
     }
 
     private func shortEntries(_ count: Int) -> [TerminalChatEntry] {

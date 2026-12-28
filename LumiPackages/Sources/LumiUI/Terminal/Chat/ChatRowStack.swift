@@ -1,14 +1,16 @@
+import LumiKit
 import SwiftUI
 
 /// Chat satırlarının dikey yığını (karar 210): `VStack(alignment: .leading)`
 /// gibi yerleşir, ayrıca her satırın nereye konduğunu `ChatRowPositions`'a yazar.
+/// Satırlar arası boşluk yığının değil satırındır (karar 214): iki komşuya da
+/// bağlıdır (`TerminalChatRhythm`) ve `GapAbove` ile gelir.
 ///
 /// Üste eski mesajlar eklenince (ya da üstteki bir görsel yüklenip boyu
 /// değişince) okunan yerin kaymaması için `ChatScrollPin` "ekrandaki satır
 /// ne kadar taşındı" sorusunu yanıtlamalıdır; belgenin boyu bunu söylemez —
 /// aynı anda alttan satır bırakılıyor ya da yeni mesaj geliyor olabilir.
 struct ChatRowStack: Layout {
-    let spacing: CGFloat
     let positions: ChatRowPositions
 
     /// Satırın kimliği; kimliksiz çocuklar (düğmeler, `Working…`) yalnız yerleşir.
@@ -16,9 +18,14 @@ struct ChatRowStack: Layout {
         static let defaultValue: String? = nil
     }
 
+    /// Satırın üstündeki boşluk (ölçeklenmiş); ilk satırda kullanılmaz.
+    struct GapAbove: LayoutValueKey {
+        static var defaultValue: CGFloat { Theme.Chat.gap(TerminalChatRhythm.block) }
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
-        let gaps = spacing * CGFloat(max(0, sizes.count - 1))
+        let gaps = subviews.dropFirst().reduce(0) { $0 + $1[GapAbove.self] }
         return CGSize(
             width: proposal.width ?? sizes.map(\.width).max() ?? 0,
             height: sizes.reduce(gaps) { $0 + $1.height }
@@ -29,14 +36,15 @@ struct ChatRowStack: Layout {
         var rows: [ChatRowPositions.Row] = []
         rows.reserveCapacity(subviews.count)
         var y: CGFloat = 0
-        for subview in subviews {
+        for (index, subview) in subviews.enumerated() {
+            if index > 0 { y += subview[GapAbove.self] }
             let proposal = ProposedViewSize(width: bounds.width, height: nil)
             let height = subview.sizeThatFits(proposal).height
             subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY + y), proposal: proposal)
             if let id = subview[RowID.self] {
                 rows.append(ChatRowPositions.Row(id: id, minY: y, maxY: y + height))
             }
-            y += height + spacing
+            y += height
         }
         positions.update(rows)
     }

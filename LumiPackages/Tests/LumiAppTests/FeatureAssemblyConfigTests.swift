@@ -371,6 +371,28 @@ final class FeatureAssemblyConfigTests: XCTestCase {
         XCTAssertTrue(assembly.terminalChat.isOpen(meta.id))
     }
 
+    /// Karar 214: `chat` bölümü chat store'una yansır; Codex kendi ayarıyla açılır.
+    func testChatPreferencesMirrorIntoChatStore() {
+        let assembly = build(TerminalFeatureAssembly())
+        let change = changed {
+            $0.chat.opensCodexByDefault = true
+            $0.chat.queuesFollowUps = false
+        }
+
+        assembly.configDidChange(old: change.old, new: change.new)
+        let meta = TerminalMeta(id: TerminalID(), name: "x", repoPath: "/repo", createdAt: Date(), provider: .codex)
+        shared.terminals.onSpawned?(meta)
+
+        XCTAssertEqual(assembly.terminalChat.preferences, change.new.chat)
+        XCTAssertTrue(assembly.terminalChat.isOpen(meta.id))
+    }
+
+    /// Karar 214: kuyruk tur bitişini terminal olaylarından öğrenir.
+    func testTerminalEventsReachTheChatQueue() {
+        _ = build(TerminalFeatureAssembly())
+        XCTAssertNotNil(shared.terminals.onEvent)
+    }
+
     // MARK: - 7. sessionTrigger → SessionScheduleAssembly
 
     func testSessionTriggerChangeReschedules() {

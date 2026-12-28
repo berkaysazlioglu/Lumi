@@ -16,6 +16,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable {
     case session
     case usage
     case terminal
+    case chat
     case appearance
     case notifications
     case shortcuts
@@ -35,6 +36,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable {
         case .usage:
             .init("Usage", icon: "gauge.with.dots.needle.bottom.50percent", group: .agents, UsageSettingsTab.self)
         case .terminal: .init("Terminal", icon: "terminal", group: .interface, TerminalSettingsTab.self)
+        case .chat: .init("Chat", icon: "bubble.left.and.text.bubble.right", group: .interface, ChatSettingsTab.self)
         case .appearance: .init("Appearance", icon: "paintpalette", group: .interface, AppearanceSettingsTab.self)
         case .notifications: .init("Notifications", icon: "bell", group: .interface, NotificationsSettingsTab.self)
         case .shortcuts: .init("Shortcuts", icon: "keyboard", group: .interface, ShortcutsSettingsTab.self)

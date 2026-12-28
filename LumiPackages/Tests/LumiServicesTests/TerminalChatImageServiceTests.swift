@@ -38,7 +38,7 @@ import UniformTypeIdentifiers
 
     private func records(_ fixture: Fixture) async -> [TerminalTranscriptRecord] {
         let source = TerminalChatTranscriptSource(home: fixture.home, pollInterval: .seconds(60))
-        var iterator = source.stream(sessionID: Self.sessionID, repoPath: Self.repo).makeAsyncIterator()
+        var iterator = source.stream(.claude(Self.sessionID, in: Self.repo)).makeAsyncIterator()
         guard case .snapshot(let records)? = await iterator.next() else { return [] }
         return records
     }

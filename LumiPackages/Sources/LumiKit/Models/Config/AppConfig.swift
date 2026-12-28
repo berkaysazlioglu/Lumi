@@ -88,6 +88,9 @@ public struct AppConfig: Sendable, Equatable {
     /// model kısayolu, resume) kartında terminal yerine chat görünümüyle
     /// açılır. Additive (karar 9): yoksa kapalı.
     public var claudeChatViewByDefault: Bool
+    /// Karar 214: chat görünümünün ayarları (Settings ▸ Chat). Additive
+    /// (karar 9): yoksa varsayılanlar.
+    public var chat: TerminalChatPreferences
     /// Mod klasörü adı → Lumi terminallerindeki Claude'a yüklensin mi (karar
     /// 142). Kaydı olmayan mod Lumi'ninse açık, kullanıcınınsa kapalıdır.
     /// Additive (karar 9): yoksa boş.
@@ -168,6 +171,7 @@ public struct AppConfig: Sendable, Equatable {
         claudeDefaultEffort: nil,
         sidebarAgentsSortedByStatus: false,
         claudeChatViewByDefault: false,
+        chat: TerminalChatPreferences(),
         claudeMods: [:],
         hubSuspendedClaudeMods: [:],
         claudeAccounts: [],
@@ -208,6 +212,7 @@ public struct AppConfig: Sendable, Equatable {
         claudeDefaultEffort: ClaudeEffortLevel? = nil,
         sidebarAgentsSortedByStatus: Bool = false,
         claudeChatViewByDefault: Bool = false,
+        chat: TerminalChatPreferences = TerminalChatPreferences(),
         claudeMods: [String: Bool] = [:],
         hubSuspendedClaudeMods: [String: Bool] = [:],
         claudeAccounts: [ClaudeAccount] = [],
@@ -247,6 +252,7 @@ public struct AppConfig: Sendable, Equatable {
         self.claudeDefaultEffort = claudeDefaultEffort
         self.sidebarAgentsSortedByStatus = sidebarAgentsSortedByStatus
         self.claudeChatViewByDefault = claudeChatViewByDefault
+        self.chat = chat
         self.claudeMods = claudeMods
         self.hubSuspendedClaudeMods = hubSuspendedClaudeMods
         self.claudeAccounts = claudeAccounts

@@ -79,6 +79,29 @@ public struct HighlightStyle: Sendable {
         set(nil, bold: true, "strong")
         return table
     }()
+
+    /// VS Code Dark+ — sohbetin nötr zemini (karar 214). hljs denetim akışı
+    /// sözcüklerini (`if`, `return`) ayırmaz; hepsi anahtar sözcük rengindedir.
+    public static let darkPlus: [String: ScopeStyle] = {
+        var table: [String: ScopeStyle] = [:]
+        func set(_ hex: UInt32, _ names: String...) {
+            for name in names { table[name] = ScopeStyle(color: NSColor(hex: hex)) }
+        }
+        set(0x6A9955, "comment", "quote", "doctag")
+        set(0x569CD6, "keyword", "literal", "variable.language", "section", "name", "selector-tag", "symbol", "link", "formula")
+        set(0xCE9178, "string", "deletion", "meta.string")
+        set(0xD16969, "regexp")
+        set(0xD7BA7D, "char.escape", "selector-class", "selector-id", "selector-attr", "selector-pseudo")
+        set(0xB5CEA8, "number", "addition")
+        set(0xDCDCAA, "title", "title.function")
+        set(0x4EC9B0, "type", "built_in", "title.class", "title.class.inherited")
+        set(0x9CDCFE, "attr", "attribute", "property", "variable", "template-variable", "variable.constant", "params")
+        set(0xC586C0, "meta", "template-tag")
+        set(0x6796E6, "bullet")
+        table["emphasis"] = ScopeStyle(color: nil, isItalic: true)
+        table["strong"] = ScopeStyle(color: nil, isBold: true)
+        return table
+    }()
 }
 
 public extension NSColor {

@@ -3,9 +3,9 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Chat görünümünün arama çubuğu (karar 154) — terminal aramasıyla (karar
-/// 144) aynı çerçeve ve tuşlar: yazdıkça arar, Enter sonraki, ⇧Enter önceki,
-/// Esc kapatır. Eşleşme birimi balondur; metin içi tüm geçişler vurgulanır.
+/// Chat görünümünün arama çubuğu (karar 154, 214): yazdıkça arar, Enter sonraki,
+/// ⇧Enter önceki, Esc kapatır. Eşleşme birimi mesajdır; metin içi tüm geçişler
+/// vurgulanır.
 struct TerminalChatSearchBar: View {
     let terminalID: TerminalID
     let search: TerminalChatStore.Search
@@ -23,45 +23,67 @@ struct TerminalChatSearchBar: View {
                     get: { search.query.isCaseSensitive },
                     set: { _ in store.toggleSearchCaseSensitive(terminalID) }
                 ),
-                activeColor: Theme.Chat.accent
+                activeColor: Theme.Chat.textStrong,
+                restColor: Theme.Chat.textMuted
             )
-            Text(search.statusText)
-                .font(Theme.Typography.mono(.caption))
-                .monospacedDigit()
-                .foregroundStyle(Theme.Chat.textMuted)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, Theme.Spacing.xxs)
-                .accessibilityLabel("Search results: \(search.statusText)")
-            SearchBarSeparator()
-            IconButton(systemName: "chevron.up", label: "Previous match", size: .caption) {
-                store.previousMatch(terminalID)
+            if search.query.needle != nil {
+                Text(search.statusText)
+                    .font(Theme.Typography.ui(.body))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.Chat.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, Theme.Spacing.xs)
+                    .accessibilityLabel("Search results: \(search.statusText)")
             }
-            IconButton(systemName: "chevron.down", label: "Next match", size: .caption) {
-                store.nextMatch(terminalID)
-            }
-            SearchBarSeparator()
-            IconButton(systemName: "xmark", label: "Close", size: .caption) {
-                store.closeSearch(terminalID)
-            }
+            divider
+            button("chevron.up", "Previous match") { store.previousMatch(terminalID) }
+            button("chevron.down", "Next match") { store.nextMatch(terminalID) }
+            divider
+            button("xmark", "Close") { store.closeSearch(terminalID) }
         }
-        .searchBarChrome(.chat)
+        .padding(.horizontal, Theme.Spacing.md)
+        .padding(.vertical, Theme.Spacing.xs)
+        .frame(maxWidth: Theme.Chat.findBarWidth)
+        .chatFloatingSurface(radius: Theme.Chat.floatingRadius)
         .environment(\.iconButtonTint, TerminalChatPalette.iconTint)
+        .padding(.top, Theme.Spacing.md)
+        .padding(.horizontal, Theme.Chat.gutter)
         .onAppear(perform: focusFieldIfRequested)
         .onChange(of: search.focusRequest) { focusFieldIfRequested() }
     }
 
+    private var divider: some View {
+        Rectangle()
+            .fill(Theme.Chat.composerBorder)
+            .frame(width: Theme.Stroke.hairline, height: Theme.Spacing.xl)
+            .accessibilityHidden(true)
+    }
+
+    private func button(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        IconButton(
+            systemName: icon, label: label, size: .label, weight: .medium, side: Theme.Chat.controlSide,
+            cornerRadius: Theme.Radius.lg, action: action
+        )
+    }
+
     private var field: some View {
-        TextField("Search chat...", text: Binding(
+        TextField("", text: Binding(
             get: { search.query.text },
             set: { store.setSearchText($0, for: terminalID) }
         ))
         .textFieldStyle(.plain)
-        .font(Theme.Typography.ui(.body))
-        .foregroundStyle(Theme.Chat.textPrimary)
+        .foregroundStyle(Theme.Chat.textStrong)
+        .background(alignment: .leading) {
+            // Sistem ipucu yazısı pencere görünümüne göre renklenir, chat zeminine göre değil.
+            if search.query.text.isEmpty {
+                Text("Find in chat").foregroundStyle(Theme.Chat.textMuted).lineLimit(1).accessibilityHidden(true)
+            }
+        }
+        .font(Theme.Typography.ui(.base))
         .frame(maxWidth: .infinity)
         .focused($isFieldFocused)
-        .accessibilityLabel("Search chat")
+        .accessibilityLabel("Find in chat")
         .onKeyPress(.return, phases: .down) { press in
             if press.modifiers.contains(.shift) {
                 store.previousMatch(terminalID)

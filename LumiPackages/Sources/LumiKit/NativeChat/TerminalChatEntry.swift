@@ -3,7 +3,8 @@ import Foundation
 /// Terminal kartının chat görünümündeki tek satır (karar 154, 192, 196):
 /// kullanıcı balonu, Claude'un markdown cevabı, ardışık araç çağrılarının tek
 /// soluk satırı, alt ajan kartı, slash komutu + çıktısı ya da sıkıştırma
-/// ayracı. Pikselleri değil görsellerin yerini taşır.
+/// ayracı. Pikselleri değil görsellerin yerini taşır. `var` alanlar yalnız
+/// `TerminalChatTimelineBuilder` içindir: büyüyen satır kopyalanmadan değişir.
 public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
     public enum Author: Sendable, Equatable {
         case user
@@ -24,24 +25,46 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         case report
         /// Sıkıştırma sınırı (`compaction`); `text` = özet.
         case compaction
+        /// Tek başına duran düşünce (`steps`'te tek `thought`).
+        case reasoning
+        /// Turun süresi + katlama düğmesi (`turn`).
+        case turnBar
+        /// Biten turun değiştirdiği dosyalar (`changedFiles`).
+        case changedFiles
+        /// Kutulu hata / uyarı (`alert`).
+        case alert
+        /// Tam genişlik ayraç (`divider`).
+        case divider
     }
 
     public let id: String
     public let author: Author
-    public let kind: Kind
+    public internal(set) var kind: Kind
     /// Görünen metin — kullanıcı balonunda baştaki/sondaki `[Image #N]` kırpılır.
-    public let text: String
+    public internal(set) var text: String
     /// Kopyalanan metin: transkriptteki özgün hâli.
-    public let copyText: String
+    public internal(set) var copyText: String
     public let timestamp: Date?
     /// Kullanıcı ekleri ya da (araç satırında) araç sonuçlarının görselleri.
-    public let images: [TerminalChatImage]
+    public internal(set) var images: [TerminalChatImage]
     /// Metinde kalan `[Image #N]` numaraları — küçük resimde `#N` rozeti çıkar.
     public let inlineImageNumbers: Set<Int>
-    public let tools: [TerminalChatToolCall]
-    public let agent: TerminalChatAgentRun?
-    public let compaction: TerminalChatCompaction?
+    /// `tools` / `reasoning` satırının üyeleri, sırasıyla (karar 214).
+    public internal(set) var steps: [TerminalChatRunStep]
+    public internal(set) var agent: TerminalChatAgentRun?
+    public internal(set) var compaction: TerminalChatCompaction?
     public let report: TerminalChatReport?
+    public let turn: TerminalChatTurn?
+    public let changedFiles: TerminalChatChangedFiles?
+    public let alert: TerminalChatAlert?
+    public let divider: TerminalChatDivider?
+    /// Satırın ait olduğu tur (`TerminalChatTurn.id`).
+    public internal(set) var turnID: String?
+    /// Kullanıcı balonunda: tur sürerken gönderildi (yönlendirme).
+    public let isSteer: Bool
+    /// Asistan düzyazısında: işin yanında söylenen söz — cevap değildir, eylem
+    /// satırı (kopyala / cevapla) taşımaz.
+    public let isNarration: Bool
     /// `notice` satırında: çıktı stderr'den geldi.
     public let isError: Bool
     /// Gönderildi, transkripte henüz düşmedi (karar 192 pending echo).
@@ -57,11 +80,19 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         images: [TerminalChatImage] = [],
         inlineImageNumbers: Set<Int> = [],
         tools: [TerminalChatToolCall] = [],
+        steps: [TerminalChatRunStep]? = nil,
         agent: TerminalChatAgentRun? = nil,
         compaction: TerminalChatCompaction? = nil,
         report: TerminalChatReport? = nil,
+        turn: TerminalChatTurn? = nil,
+        changedFiles: TerminalChatChangedFiles? = nil,
+        alert: TerminalChatAlert? = nil,
+        divider: TerminalChatDivider? = nil,
+        turnID: String? = nil,
+        isSteer: Bool = false,
         isError: Bool = false,
-        isPending: Bool = false
+        isPending: Bool = false,
+        isNarration: Bool = false
     ) {
         self.id = id
         self.author = author
@@ -71,13 +102,23 @@ public struct TerminalChatEntry: Identifiable, Equatable, Sendable {
         self.timestamp = timestamp
         self.images = images
         self.inlineImageNumbers = inlineImageNumbers
-        self.tools = tools
+        self.steps = steps ?? tools.map(TerminalChatRunStep.call)
         self.agent = agent
         self.compaction = compaction
         self.report = report
+        self.turn = turn
+        self.changedFiles = changedFiles
+        self.alert = alert
+        self.divider = divider
+        self.turnID = turnID
+        self.isSteer = isSteer
         self.isError = isError
         self.isPending = isPending
+        self.isNarration = isNarration
     }
+
+    /// Satırdaki araç çağrıları.
+    public var tools: [TerminalChatToolCall] { steps.compactMap(\.call) }
 }
 
 /// Chat araması: düz metin, isteğe bağlı büyük/küçük harf duyarlılığı.

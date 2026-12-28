@@ -21,6 +21,8 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         let onVisibilityChange: (Bool) -> Void
         /// Karar 200: bağlı view ekranda mı (pencere örtülü / kaydırma dışı).
         let onOnscreenChange: (Bool) -> Void
+        /// Karar 214: chat görünümü terminalin üstünü kaplıyor mu.
+        let onCoveredChange: (Bool) -> Void
     }
 
     private var entries: [TerminalID: Entry] = [:]
@@ -33,6 +35,9 @@ public final class TerminalViewRegistry: TerminalViewProviding {
     /// istek DÜŞER: sonraki bir reattach kullanıcının başka yere verdiği odağı
     /// geri çalmaz.
     private var pendingKeyboardFocusID: TerminalID?
+    /// Chat görünümünün üstünü kapladığı terminaller (karar 214).
+    private var coveredIDs: Set<TerminalID> = []
+    public var onCoveredFocusRequest: ((TerminalID) -> Void)?
 
     /// Karar 144: arama açıkken içerik değişip sayım yenilendi (`TerminalSearching`).
     public var onSearchResultsChanged: ((TerminalID, TerminalSearchSummary) -> Void)?
@@ -41,9 +46,13 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         view: NSView,
         for id: TerminalID,
         onVisibilityChange: @escaping (Bool) -> Void,
-        onOnscreenChange: @escaping (Bool) -> Void = { _ in }
+        onOnscreenChange: @escaping (Bool) -> Void = { _ in },
+        onCoveredChange: @escaping (Bool) -> Void = { _ in }
     ) {
-        entries[id] = Entry(view: view, onVisibilityChange: onVisibilityChange, onOnscreenChange: onOnscreenChange)
+        entries[id] = Entry(
+            view: view, onVisibilityChange: onVisibilityChange, onOnscreenChange: onOnscreenChange,
+            onCoveredChange: onCoveredChange
+        )
         (view as? DropAwareTerminalView)?.onSearchResultsChanged = { [weak self] summary in
             self?.onSearchResultsChanged?(id, summary)
         }
@@ -54,6 +63,7 @@ public final class TerminalViewRegistry: TerminalViewProviding {
     func unregister(_ id: TerminalID) {
         entries[id]?.view.removeFromSuperview()
         entries.removeValue(forKey: id)
+        coveredIDs.remove(id)
         if pendingKeyboardFocusID == id {
             pendingKeyboardFocusID = nil
         }
@@ -78,13 +88,42 @@ public final class TerminalViewRegistry: TerminalViewProviding {
         guard let id = pendingKeyboardFocusID,
               let view = entries[id]?.view,
               let window = view.window else { return }
+        guard !coveredIDs.contains(id) else {
+            pendingKeyboardFocusID = nil
+            // Önceki kart odakta kalmaz: seçim ona ait değil. Klavye zaten bu
+            // sohbetteyse (composer, karar kartı) olduğu yerde kalır.
+            if !Self.isKeyboardOver(view, in: window) { window.makeFirstResponder(nil) }
+            onCoveredFocusRequest?(id)
+            return
+        }
         if window.firstResponder === view || window.makeFirstResponder(view) {
             pendingKeyboardFocusID = nil
         }
     }
 
+    /// İlk yanıtlayıcı terminalin host'unun üstünde mi — örtüsü terminalin kardeş
+    /// görünümüdür, hiyerarşiden bulunmaz.
+    private static func isKeyboardOver(_ terminal: NSView, in window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder as? NSView, responder !== window.contentView,
+              let host = terminal.superview else { return false }
+        // Kayan metin alanının ekrandaki parçası (`visibleRect` sınırların dışına
+        // taşabilir); ölçülemiyorsa bütünü.
+        let part = responder.visibleRect.intersection(responder.bounds)
+        let visible = responder.convert(part.isEmpty ? responder.bounds : part, to: nil)
+        return host.convert(host.bounds, to: nil).contains(NSPoint(x: visible.midX, y: visible.midY))
+    }
+
     public func setOnscreen(_ isOnscreen: Bool, for id: TerminalID) {
         entries[id]?.onOnscreenChange(isOnscreen)
+    }
+
+    public func setCovered(_ isCovered: Bool, for id: TerminalID) {
+        guard let entry = entries[id] else { return }
+        if isCovered { coveredIDs.insert(id) } else { coveredIDs.remove(id) }
+        if isCovered, let window = entry.view.window, window.firstResponder === entry.view {
+            window.makeFirstResponder(nil)
+        }
+        entry.onCoveredChange(isCovered)
     }
 
     /// Kayıtlı canlı view (karar 144 araması).

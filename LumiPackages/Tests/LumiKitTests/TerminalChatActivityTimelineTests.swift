@@ -255,8 +255,8 @@ final class TerminalChatActivityTimelineTests: XCTestCase {
         )
         XCTAssertEqual(
             TerminalChatFormat.compactionTitle(TerminalChatCompaction(trigger: .manual, preTokens: 328_854, postTokens: 21_027)),
-            "Conversation compacted · 329k → 21k tokens"
+            "Context compacted · 329k → 21k tokens"
         )
-        XCTAssertEqual(TerminalChatFormat.compactionTitle(TerminalChatCompaction(trigger: .automatic)), "Conversation auto-compacted")
+        XCTAssertEqual(TerminalChatFormat.compactionTitle(TerminalChatCompaction(trigger: .automatic)), "Context auto-compacted")
     }
 }

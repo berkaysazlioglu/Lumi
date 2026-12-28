@@ -224,7 +224,8 @@ final class TerminalChatInteractionTests: XCTestCase {
         terminals.apply(.statusChanged(id, .working))
         composer.draft = "bir"
         store.addAttachments(paths: ["/a.png"], to: id)
-        await store.send(id)
+        // Karar 214: Claude'un kendi kuyruğuna yalnız yönlendirilen (⌘↩) mesaj düşer.
+        await store.send(id, alternate: true)
         enqueue(["[Image #1] bir", "iki"])
         composer.draft = "yarım"
         let start = written.count
@@ -308,7 +309,7 @@ final class TerminalChatInteractionTests: XCTestCase {
         await store.beginRewind(to: "u2", in: id)
         let option = try XCTUnwrap(composer.rewind?.menu.options.first)
         await store.applyRewind(option, in: id)
-        XCTAssertEqual(store.session(for: id)?.entries.map(\.id), ["u1", "a1"])
+        XCTAssertEqual(store.session(for: id)?.rawEntries.map(\.id), ["u1", "a1"])
         XCTAssertEqual(composer.draft, "düzelt\nikinci satır")
         XCTAssertNil(composer.rewind)
         XCTAssertEqual(Set(written.last ?? ""), ["\u{15}"])
@@ -320,7 +321,7 @@ final class TerminalChatInteractionTests: XCTestCase {
         await store.beginRewind(to: "u2", in: id)
         await store.applyRewind(try XCTUnwrap(composer.rewind?.menu.options.last), in: id)
         XCTAssertEqual(written.last, "3")
-        XCTAssertEqual(store.session(for: id)?.entries.count, 6)
+        XCTAssertEqual(store.session(for: id)?.rawEntries.count, 6)
         XCTAssertEqual(composer.draft, "")
     }
 

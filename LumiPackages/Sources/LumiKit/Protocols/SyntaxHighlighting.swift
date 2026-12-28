@@ -10,4 +10,23 @@ import Foundation
 @MainActor
 public protocol SyntaxHighlighting: AnyObject {
     func highlight(code: String, fileName: String, fontSize: CGFloat) async -> NSAttributedString
+    func highlight(
+        code: String, fileName: String, fontSize: CGFloat, palette: SyntaxHighlightPalette
+    ) async -> NSAttributedString
+}
+
+/// Renk kümesi: FileViewer'ın One Dark'ı ya da sohbetin (nötr zemin, karar 214)
+/// Dark+'ı.
+public enum SyntaxHighlightPalette: Sendable, Equatable {
+    case document
+    case chat
+}
+
+public extension SyntaxHighlighting {
+    /// Tek renk kümesi olan vurgulayıcı.
+    func highlight(
+        code: String, fileName: String, fontSize: CGFloat, palette: SyntaxHighlightPalette
+    ) async -> NSAttributedString {
+        await highlight(code: code, fileName: fileName, fontSize: fontSize)
+    }
 }

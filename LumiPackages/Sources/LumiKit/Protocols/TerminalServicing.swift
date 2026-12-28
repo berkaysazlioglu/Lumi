@@ -27,10 +27,10 @@ public protocol TerminalSessionControlling: AnyObject, Sendable {
     /// PTY çocuk sürecinin pid'i (Resource Manager alt ağaç toplamı için);
     /// oturum yoksa ya da süreç bitmişse `nil`.
     func processID(for id: TerminalID) -> Int32?
-    /// Karar 192: terminalin ön plan süreç grubu claude mı (`tcgetpgrp` +
+    /// Karar 192, 214: terminalin ön plan süreç grubu bu ajan mı (`tcgetpgrp` +
     /// argv — karar 141'in okuyucusu). `nil` = bilinmiyor (okunamadı, fake).
     /// Chat composer'ı metni PTY'ye yazmadan hemen önce sorar.
-    func isClaudeInForeground(_ id: TerminalID) async -> Bool?
+    func isAgentInForeground(_ id: TerminalID, provider: AgentProvider) async -> Bool?
     func killAll()
     func resize(id: TerminalID, cols: Int, rows: Int)
 
@@ -175,6 +175,16 @@ public protocol TerminalViewProviding: AnyObject {
     /// (odak, okunmamış rozeti) DEĞİŞMEZ. Host bildirir.
     func setOnscreen(_ isOnscreen: Bool, for id: TerminalID)
 
+    /// Chat görünümü terminalin üstünü kaplıyor mu (karar 214). `setOnscreen`'den
+    /// bağımsız ikinci bir nedendir: çizim ikisi de kalkınca, tam bir çizimle
+    /// döner. PTY, boyut ve ayrıştırma etkilenmez. Örtülü terminal klavye odağı
+    /// almaz: tuşlar görünmeyen prompt'a düşmesin.
+    func setCovered(_ isCovered: Bool, for id: TerminalID)
+
+    /// Örtülü terminale odak istendi (kart seçimi, kısayol, yüzey geçişi):
+    /// klavye onun yerine üstündeki sohbete gider.
+    var onCoveredFocusRequest: ((TerminalID) -> Void)? { get set }
+
     /// Bağlı TÜM view'ları tek çağrıda ayırır (Faz 4.4): route değişiminde
     /// SwiftUI dismantle sırasına güvenmek yerine açık, senkron bir kapanış.
     /// Her view için `onVisibilityChange(false)` akar; view'lar YOK EDİLMEZ.
@@ -194,6 +204,11 @@ public protocol TerminalViewProviding: AnyObject {
 public extension TerminalViewProviding {
     /// Çizim yapmayan sağlayıcılar (önizleme, test ikamesi) için varsayılan.
     func setOnscreen(_ isOnscreen: Bool, for id: TerminalID) {}
+    func setCovered(_ isCovered: Bool, for id: TerminalID) {}
+    var onCoveredFocusRequest: ((TerminalID) -> Void)? {
+        get { nil }
+        set {}
+    }
 }
 
 public extension TerminalViewProviding {
@@ -202,7 +217,7 @@ public extension TerminalViewProviding {
 
 public extension TerminalSessionControlling {
     /// Ön plan süreci okunamayan implementasyonlar (fake'ler, önizleme).
-    func isClaudeInForeground(_ id: TerminalID) async -> Bool? { nil }
+    func isAgentInForeground(_ id: TerminalID, provider: AgentProvider) async -> Bool? { nil }
 
     /// Emülatörü olmayan implementasyonlar (fake'ler, önizleme) düz snapshot'a düşer.
     func serializeScreenState(_ id: TerminalID) -> (data: Data, cols: Int, rows: Int) {

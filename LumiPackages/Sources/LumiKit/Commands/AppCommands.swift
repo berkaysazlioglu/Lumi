@@ -95,51 +95,57 @@ public enum AppCommands {
             key: "m", modifiers: [.command, .control], separatorBefore: true,
             referenceTitle: "Maximize Terminal", referenceOrder: 9
         ),
+        // Karar 214: kart header'ındaki terminal ⇄ chat düğmesi.
+        AppCommand(
+            id: .toggleChatView, title: "Switch Between Chat and Terminal", menu: .terminal,
+            key: "J", modifiers: [.command, .shift],
+            referenceTitle: "Switch Between Chat and Terminal", referenceOrder: 10
+        ),
         // Karar 144: terminal içi arama (Orca paritesi). ⌘F çubuğu açar —
         // açıksa alanı yeniden odaklar; ⌘G / ⇧⌘G çubuk açıkken eşleşmeler
         // arasında gezer ve odağı terminale verir.
         AppCommand(
             id: .findInTerminal, title: "Find…", menu: .terminal, key: "f",
-            separatorBefore: true, referenceTitle: "Find in Terminal", referenceOrder: 10
+            separatorBefore: true, referenceTitle: "Find in Terminal", referenceOrder: 11
         ),
         AppCommand(
             id: .findNextInTerminal, title: "Find Next", menu: .terminal, key: "g",
-            referenceTitle: "Find Next", referenceOrder: 11
+            referenceTitle: "Find Next", referenceOrder: 12
         ),
         AppCommand(
             id: .findPreviousInTerminal, title: "Find Previous", menu: .terminal, key: "G",
             modifiers: [.command, .shift],
-            referenceTitle: "Find Previous", referenceOrder: 12
+            referenceTitle: "Find Previous", referenceOrder: 13
         ),
 
         // MARK: View
         AppCommand(
             id: .toggleLeftSidebar, title: "Toggle Left Sidebar", menu: .view, key: "b",
-            referenceTitle: "Toggle Left Sidebar", referenceOrder: 13
+            referenceTitle: "Toggle Left Sidebar", referenceOrder: 14
         ),
         AppCommand(
             id: .toggleRightSidebar, title: "Toggle Right Sidebar", menu: .view, key: "B",
             modifiers: [.command, .shift],
-            referenceTitle: "Toggle Right Sidebar", referenceOrder: 14
+            referenceTitle: "Toggle Right Sidebar", referenceOrder: 15
         ),
         AppCommand(
             id: .toggleFocusMode, title: "Toggle Focus Mode", menu: .view, key: "F",
             modifiers: [.command, .shift], separatorBefore: true,
-            referenceTitle: "Focus Mode", referenceOrder: 15
+            referenceTitle: "Focus Mode", referenceOrder: 16
         ),
         // Karar 61: tüm arayüzü ölçekler (Electron `zoomIn`/`zoomOut`/
         // `resetZoom` paritesi) — yalnız terminal fontunu değil.
         AppCommand(
             id: .zoomIn, title: "Zoom In", menu: .view, key: "+",
-            separatorBefore: true, referenceTitle: "Zoom In", referenceOrder: 16
+            separatorBefore: true, referenceTitle: "Zoom In", referenceOrder: 17
         ),
         AppCommand(
             id: .zoomOut, title: "Zoom Out", menu: .view, key: "-",
-            referenceTitle: "Zoom Out", referenceOrder: 17
+            referenceTitle: "Zoom Out", referenceOrder: 18
         ),
         AppCommand(
             id: .resetZoom, title: "Actual Size", menu: .view, key: "0",
-            referenceTitle: "Actual Size", referenceOrder: 18
+            referenceTitle: "Actual Size", referenceOrder: 19
         ),
 
         // MARK: Window

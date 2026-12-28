@@ -64,6 +64,18 @@ final class HighlightJSEngineTests: XCTestCase {
         XCTAssertEqual(color(text, of: "class", in: code), NSColor(hex: 0xC678DD), "keyword")
     }
 
+    /// Karar 214: sohbet aynı motoru kendi renkleriyle kullanır.
+    func testChatPaletteUsesDarkPlusColors() async {
+        let code = "let a = \"x\" // note"
+        let engine = HighlightJSEngine()
+        let chat = await engine.highlight(code: code, fileName: "a.swift", fontSize: 12, palette: .chat)
+        XCTAssertEqual(color(chat, of: "let", in: code), NSColor(hex: 0x569CD6))
+        XCTAssertEqual(color(chat, of: "x", in: code), NSColor(hex: 0xCE9178))
+        XCTAssertEqual(color(chat, of: "note", in: code), NSColor(hex: 0x6A9955))
+        let document = await engine.highlight(code: code, fileName: "a.swift", fontSize: 12)
+        XCTAssertEqual(color(document, of: "let", in: code), NSColor(hex: 0xC678DD))
+    }
+
     func testShaderLabDelegatesProgramBlocksToHLSL() async {
         let code = """
         Shader "Custom/Unlit" {

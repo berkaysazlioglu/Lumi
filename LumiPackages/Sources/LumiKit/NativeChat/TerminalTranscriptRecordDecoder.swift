@@ -13,14 +13,18 @@ import Foundation
 /// ajan çağrısı / sonucu / teslim raporu, arka plan görev bildirimi,
 /// sıkıştırma sınırı + özeti, skill listesi (`TerminalTranscriptHarnessDecoding`);
 /// araç sonucunun metni kırpılarak taşınır.
+///
+/// Karar 214: düşünce (`ClaudeThinkingBlock`), tur sonu, kesme notu, API hatası
+/// (`ClaudeFailureDecoding`), görev listesi (`ClaudeTaskTools`) ve sonucun
+/// yapısal yanı (`ClaudeToolResultDecoding`) da çözülür.
 public enum TerminalTranscriptRecordDecoder {
-    /// Araç çıktısının ve ajan prompt'unun chat'te tutulan en fazla uzunluğu.
+    /// Araç çıktısının chat'te tutulan en fazla uzunluğu.
     static let toolOutputLimit = 4_000
-    static let agentPromptLimit = 6_000
-    private static let agentTools: Set<String> = ["Agent", "Task"]
     private static let skillListingType = "skill_listing"
     private static let taskNotificationMode = "task-notification"
 
+    /// Tur kullanıcı (ya da oturumun kapanması) yüzünden yarıda kaldı.
+    private static let interruptionNotes = ["[request interrupted", "[this turn ended before it finished"]
     private static let queuedCommandType = "queued_command"
     private static let queuedPromptMode = "prompt"
 
@@ -28,14 +32,19 @@ public enum TerminalTranscriptRecordDecoder {
         _ record: [String: Any],
         index: Int,
         line: TranscriptLineLocation,
-        fallbackCwd: String
+        fallbackCwd: String,
+        includesSidechain: Bool = false
     ) -> TerminalTranscriptRecord? {
-        // Eski sürümlerin ana transkripte yazdığı alt ajan mesajları konuşma değildir.
-        guard record["isSidechain"] as? Bool != true else { return nil }
+        // Eski sürümlerin ana transkripte yazdığı alt ajan mesajları konuşma
+        // değildir; alt ajanın kendi dosyasında ise her kayıt böyledir.
+        guard includesSidechain || record["isSidechain"] as? Bool != true else { return nil }
         let id = (record["uuid"] as? String) ?? "idx-\(index)"
         let stamp = timestamp(record["timestamp"] as? String)
         // Alt ajanın teslim raporu `isMeta` bir user kaydıdır — filtreden önce.
-        if let handback = TerminalTranscriptHarnessDecoding.handback(record) {
+        // Tur sürerken teslim edileni bir `attachment` taşır.
+        let attachment = record["attachment"] as? [String: Any]
+        if let handback = TerminalTranscriptHarnessDecoding.handback(record)
+            ?? attachment.flatMap(TerminalTranscriptHarnessDecoding.handback) {
             return TerminalTranscriptRecord(id: id, role: .user, timestamp: stamp, parts: [.taskUpdate(handback)])
         }
         if let bookkeeping = bookkeepingPart(record) {
@@ -61,23 +70,33 @@ public enum TerminalTranscriptRecordDecoder {
         var effort: ClaudeEffortLevel?
         var contextTokens: Int?
         var parentID: String?
+        var isSteer = false
         switch record["type"] as? String {
         case "user":
             role = .user
             parts = userRecordParts(record, context: context)
-            // Araç sonuçları aynı kayıttan dallanabilir; yalnız mesajlar sayılır.
-            if !parts.contains(where: \.isToolResult) { parentID = record["parentUuid"] as? String }
+            // Araç sonuçları ve kesme notu aynı kayıttan dallanabilir; yalnız mesajlar sayılır.
+            if !parts.contains(where: { $0.isToolResult || $0.isTurnEvent }) { parentID = record["parentUuid"] as? String }
         case "assistant":
             role = .assistant
             let message = record["message"] as? [String: Any]
-            parts = assistantParts(message?["content"])
             model = message?["model"] as? String
+            let text = plainText(message?["content"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if ClaudeFailureDecoding.isFailure(record) {
+                parts = ClaudeFailureDecoding.parts(record, text: text, at: stamp)
+            } else if ClaudeFailureDecoding.isSyntheticFiller(model: model, text: text) {
+                parts = []
+            } else {
+                parts = assistantParts(message?["content"], recordID: id, endedAt: stamp)
+            }
             effort = (record["effort"] as? String).flatMap(ClaudeEffortLevel.init(rawValue:))
             contextTokens = (message?["usage"] as? [String: Any]).flatMap(usedTokens)
         case "attachment":
-            guard let attachment = record["attachment"] as? [String: Any] else { return nil }
+            // `isMeta`: harness'in araya soktuğu tur — kullanıcı yazmadı.
+            guard let attachment, attachment["isMeta"] as? Bool != true else { return nil }
             role = attachment["type"] as? String == skillListingType ? .system : .user
             parts = attachmentParts(attachment, context: context)
+            isSteer = parts.contains(where: \.isPromptContent)
         case "system":
             switch record["subtype"] as? String {
             case "compact_boundary":
@@ -93,6 +112,9 @@ public enum TerminalTranscriptRecordDecoder {
                 // Komut da geri sarılmış konuşmayı sürdürebilir; çıktısı
                 // komutun kendisinden devam eder.
                 if case .command = part { parentID = record["parentUuid"] as? String }
+            case "turn_duration":
+                role = .system
+                parts = [.turn(.ended(outcome: .completed, durationMs: record["durationMs"] as? Int))]
             default:
                 return nil
             }
@@ -102,15 +124,18 @@ public enum TerminalTranscriptRecordDecoder {
         guard !parts.isEmpty || contextTokens != nil else { return nil }
         return TerminalTranscriptRecord(
             id: id, role: role, timestamp: stamp, parts: parts, model: model, effort: effort,
-            contextTokens: contextTokens, parentID: parentID
+            contextTokens: contextTokens, parentID: parentID, isSteer: isSteer
         )
     }
 
-    /// Mesaj olmayan kayıtlar (karar 211): kuyruk işlemleri ve izin modu.
+    /// Mesaj olmayan kayıtlar (karar 211): kuyruk işlemleri, izin modu ve
+    /// aracın fiilen başladığı an.
     private static func bookkeepingPart(_ record: [String: Any]) -> TerminalTranscriptRecord.Part? {
         switch record["type"] as? String {
         case "permission-mode":
             return (record["permissionMode"] as? String).flatMap(ClaudePermissionMode.init(rawValue:)).map { .permissionMode($0) }
+        case "call-started":
+            return (record["toolUseId"] as? String).map { .toolStarted(id: $0) }
         case "queue-operation":
             let content = record["content"] as? String ?? ""
             switch record["operation"] as? String {
@@ -220,7 +245,9 @@ public enum TerminalTranscriptRecordDecoder {
         // Karar 95: düz metin turu bütün olarak sınıflandırılır; araç sonucu ya da
         // görselle karışık turda her metin ayrı süzülür (kesme notu balon olmasın).
         guard others.isEmpty else {
-            return texts.flatMap(textParts) + others
+            // Kesme notu sonuçtan sonra işlenir: önce çağrı cevabını alır, sonra tur kapanır.
+            let parts = texts.flatMap(textParts)
+            return parts.filter { !$0.isTurnEvent } + others + parts.filter(\.isTurnEvent)
         }
         return texts.isEmpty ? [] : textParts(texts.joined(separator: "\n"))
     }
@@ -229,6 +256,10 @@ public enum TerminalTranscriptRecordDecoder {
     /// kısmına çevrilir; geri kalanı karar 95 filtresinden geçer.
     private static func textParts(_ raw: String) -> [TerminalTranscriptRecord.Part] {
         guard let text = trimmedText(raw) else { return [] }
+        let head = text.prefix(64).lowercased()
+        if interruptionNotes.contains(where: head.hasPrefix) {
+            return [.turn(.ended(outcome: .interrupted, durationMs: nil))]
+        }
         if let special = TerminalTranscriptHarnessDecoding.part(forUserText: text) { return [special] }
         return HarnessInjectedTurn.displayText(forUserText: text).map { [.text($0)] } ?? []
     }
@@ -245,15 +276,25 @@ public enum TerminalTranscriptRecordDecoder {
             return image(item, path: path + [.key("content"), .index(offset)], pasteNumber: nil, context: context)
         }
         let structured = context.structuredResult
-        let output = TerminalChatText.strippingANSI(plainText(block["content"]))
+        let isError = block["is_error"] as? Bool ?? false
+        let raw = TerminalChatText.strippingANSI(plainText(block["content"]))
+        let text = ClaudeToolResultDecoding.text(raw, isError: isError, structured: structured)
+        let output = structured.flatMap(ClaudeToolResultDecoding.answers) ?? text.output
+        let diff = structured.flatMap(TerminalChatDiff.result)
         let result = TerminalChatToolResult(
             toolUseID: block["tool_use_id"] as? String ?? "",
-            isError: block["is_error"] as? Bool ?? false,
+            isError: isError && !text.isInterrupted,
             images: images,
             output: TerminalChatText.clipped(output, limit: toolOutputLimit),
             backgroundTaskID: structured?["backgroundTaskId"] as? String,
             agent: structured.flatMap(TerminalTranscriptHarnessDecoding.agentOutcome),
-            diff: structured.flatMap(TerminalChatDiff.result)
+            diff: diff,
+            changes: structured.map { ClaudeToolResultDecoding.changes($0, diff: diff) } ?? [],
+            webHits: structured.map(ClaudeToolResultDecoding.webHits) ?? [],
+            isInterrupted: text.isInterrupted,
+            exitCode: text.exitCode,
+            durationMs: structured.flatMap(ClaudeToolResultDecoding.durationMs),
+            createdTaskID: ClaudeTaskTools.createdTaskID(structured: structured, output: raw)
         )
         let stopped = structured.flatMap(TerminalTranscriptHarnessDecoding.stoppedTask)
         return [.toolResult(result)] + (stopped.map { [.taskUpdate($0)] } ?? [])
@@ -275,43 +316,9 @@ public enum TerminalTranscriptRecordDecoder {
         )
     }
 
-    // MARK: - Asistan
-
-    private static func assistantParts(_ content: Any?) -> [TerminalTranscriptRecord.Part] {
-        if let string = content as? String {
-            return trimmedText(string).map { [.text($0)] } ?? []
-        }
-        guard let blocks = content as? [[String: Any]] else { return [] }
-        return blocks.compactMap { block in
-            switch block["type"] as? String {
-            case "text":
-                return trimmedText(block["text"]).map { .text($0) }
-            case "tool_use":
-                let name = block["name"] as? String ?? "tool"
-                let id = block["id"] as? String ?? ""
-                if let agent = agentRun(id: id, name: name, input: block["input"]) { return .agentUse(agent) }
-                return .toolUse(TerminalChatToolSummary.call(id: id, name: name, input: block["input"]))
-            default:
-                return nil   // thinking + tanınmayan → gösterilmez
-            }
-        }
-    }
-
-    private static func agentRun(id: String, name: String, input: Any?) -> TerminalChatAgentRun? {
-        guard agentTools.contains(name), let fields = input as? [String: Any],
-              let prompt = fields["prompt"] as? String else { return nil }
-        return TerminalChatAgentRun(
-            toolUseID: id,
-            description: trimmedText(fields["description"]) ?? "Agent",
-            agentType: fields["subagent_type"] as? String ?? "",
-            model: fields["model"] as? String,
-            prompt: TerminalChatText.clipped(prompt, limit: agentPromptLimit)
-        )
-    }
-
     // MARK: - Yardımcılar
 
-    private static func trimmedText(_ value: Any?) -> String? {
+    static func trimmedText(_ value: Any?) -> String? {
         guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return nil
         }
@@ -332,6 +339,19 @@ private extension TerminalTranscriptRecord.Part {
     var isToolResult: Bool {
         if case .toolResult = self { return true }
         return false
+    }
+
+    var isTurnEvent: Bool {
+        if case .turn = self { return true }
+        return false
+    }
+
+    /// Kullanıcının yazdığı mesajın parçası (bildirim ya da komut değil).
+    var isPromptContent: Bool {
+        switch self {
+        case .text, .image: true
+        default: false
+        }
     }
 }
 

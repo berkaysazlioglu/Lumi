@@ -40,6 +40,24 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
         /// Claude çalışırken gönderilen mesajların kuyruğu (karar 211).
         case queue(TerminalChatQueueOperation)
         case permissionMode(ClaudePermissionMode)
+        /// Ajanın düşüncesi (karar 214).
+        case reasoning(TerminalChatReasoning)
+        /// Görev listesinin yeni hâli; `callID` güncellemeyi yapan çağrıdır.
+        case taskList(TerminalChatTaskList, callID: String)
+        case turn(TerminalChatTurnEvent)
+        case alert(TerminalChatAlert)
+        /// Son `turns` tur geri sarıldı (Codex `thread_rolled_back`).
+        case rollback(turns: Int)
+        /// Oturumun context penceresi (token) — Codex transkriptte bildirir.
+        case contextWindow(Int)
+        /// Çağrı transkriptten geri çekildi (Codex'in canlı satırı, sonucu gelince).
+        case toolDropped(id: String)
+        /// Çağrı fiilen koşmaya başladı (izin beklemesi süreye girmesin).
+        case toolStarted(id: String)
+        /// İşin yanında kullanıcıya söylenen söz: düzyazı çizilir, cevap sayılmaz.
+        case narration(String)
+        /// Görev listesinde tek değişiklik (Claude `TaskCreate` / `TaskUpdate`).
+        case taskEdit(TerminalChatTaskEdit, call: TerminalChatToolCall)
     }
 
     /// Transkript kaydının `uuid`'si (yoksa `idx-N`).
@@ -56,11 +74,19 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
     /// Kullanıcı mesajında: devam ettiği kaydın `uuid`'si. Aynı kayıttan devam
     /// eden ikinci bir mesaj, konuşmanın oraya geri sarıldığını söyler (karar 211).
     public let parentID: String?
+    /// Ajanın kendi effort adı (Codex `minimal`…`ultra`); `effort` yalnız Claude'undur.
+    public let effortID: String?
+    /// Kaydın bildirdiği Codex izin düzeyi; satır üretmez.
+    public let codexPermission: CodexPermissionMode?
+    /// Kullanıcı mesajında: tur sürerken teslim edildi, yeni tur açmaz.
+    public let isSteer: Bool
 
     public init(
         id: String, role: Role, timestamp: Date?, parts: [Part],
         model: String? = nil, effort: ClaudeEffortLevel? = nil,
-        contextTokens: Int? = nil, parentID: String? = nil
+        contextTokens: Int? = nil, parentID: String? = nil,
+        effortID: String? = nil, isSteer: Bool = false,
+        codexPermission: CodexPermissionMode? = nil
     ) {
         self.id = id
         self.role = role
@@ -70,6 +96,9 @@ public struct TerminalTranscriptRecord: Sendable, Equatable {
         self.effort = effort
         self.contextTokens = contextTokens
         self.parentID = parentID
+        self.effortID = effortID
+        self.codexPermission = codexPermission
+        self.isSteer = isSteer
     }
 }
 
@@ -140,6 +169,9 @@ public struct TranscriptLineLocation: Sendable, Hashable {
 public enum TranscriptJSONPathStep: Sendable, Hashable {
     case key(String)
     case index(Int)
+    /// Dizideki N'inci görsel bloğu — yeri satır ayrıştırılmadan bilinmeyen
+    /// ham kopyada (Codex).
+    case image(Int)
 }
 
 public struct TranscriptImageLocation: Sendable, Hashable {
@@ -174,6 +206,21 @@ public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
     public var shell: TerminalChatShellRun?
     /// Dosya düzenlemesinin farkı (karar 211); sonuçla birlikte gelir.
     public var diff: TerminalChatDiff?
+    /// Karar 214: satırın ikonu ve cümlesi buna göre kurulur.
+    public var category: TerminalChatToolCategory
+    /// MCP sunucusu (`mcp__linear__list_issues` → `linear`).
+    public var server: String?
+    /// Ajanın komuta verdiği açıklama ("Run the parser tests").
+    public var summary: String?
+    /// Sonuç geldi (çıktı boş olsa da); `false` iken tur sürüyorsa koşuyordur.
+    public var isFinished: Bool
+    /// Tur durdurulduğu için yarıda kaldı — hata sayılmaz.
+    public var isInterrupted: Bool
+    public var exitCode: Int?
+    public var durationMs: Int?
+    /// Değişen dosyalar; tek dosyalık düzenlemede `diff` ile aynı fark.
+    public var changes: [TerminalChatFileChange]
+    public var webHits: [TerminalChatWebHit]
 
     public init(
         id: String,
@@ -185,7 +232,16 @@ public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
         images: [TerminalChatImage] = [],
         output: String? = nil,
         shell: TerminalChatShellRun? = nil,
-        diff: TerminalChatDiff? = nil
+        diff: TerminalChatDiff? = nil,
+        category: TerminalChatToolCategory = .other,
+        server: String? = nil,
+        summary: String? = nil,
+        isFinished: Bool = false,
+        isInterrupted: Bool = false,
+        exitCode: Int? = nil,
+        durationMs: Int? = nil,
+        changes: [TerminalChatFileChange] = [],
+        webHits: [TerminalChatWebHit] = []
     ) {
         self.id = id
         self.name = name
@@ -197,11 +253,20 @@ public struct TerminalChatToolCall: Sendable, Equatable, Identifiable {
         self.output = output
         self.shell = shell
         self.diff = diff
+        self.category = category
+        self.server = server
+        self.summary = summary
+        self.isFinished = isFinished
+        self.isInterrupted = isInterrupted
+        self.exitCode = exitCode
+        self.durationMs = durationMs
+        self.changes = changes
+        self.webHits = webHits
     }
 
     /// Satır açılınca gösterilecek bir şey var mı.
     public var hasDetail: Bool {
-        !detail.isEmpty || !(output ?? "").isEmpty
+        !detail.isEmpty || !(output ?? "").isEmpty || !changes.isEmpty || !webHits.isEmpty
     }
 }
 
@@ -218,10 +283,13 @@ public struct TerminalChatTranscriptCursor: Sendable, Equatable {
     public var offset: UInt64
     /// O ana kadar görülen boş olmayan satır sayısı (yedek kimlik sırası).
     public var lineIndex: Int
+    /// Codex: okunan dosya ve çözücünün satırlar arası durumu (karar 214).
+    public var codex: CodexRolloutCursor?
 
-    public init(offset: UInt64, lineIndex: Int) {
+    public init(offset: UInt64, lineIndex: Int, codex: CodexRolloutCursor? = nil) {
         self.offset = offset
         self.lineIndex = lineIndex
+        self.codex = codex
     }
 }
 

@@ -80,10 +80,10 @@ final class TerminalChatPendingTests: XCTestCase {
 
     func testComposerGate() {
         typealias Gate = TerminalChatComposerAvailability
-        XCTAssertEqual(Gate.evaluate(meta: nil, isAwaitingDecision: false), .claudeNotRunning)
-        XCTAssertEqual(Gate.evaluate(meta: meta(provider: nil, session: "s"), isAwaitingDecision: false), .claudeNotRunning)
-        XCTAssertEqual(Gate.evaluate(meta: meta(provider: .codex, session: "s"), isAwaitingDecision: false), .claudeNotRunning)
-        XCTAssertEqual(Gate.evaluate(meta: meta(provider: .claude, session: nil), isAwaitingDecision: false), .claudeNotRunning)
+        XCTAssertEqual(Gate.evaluate(meta: nil, isAwaitingDecision: false), .agentNotRunning)
+        XCTAssertEqual(Gate.evaluate(meta: meta(provider: nil, session: "s"), isAwaitingDecision: false), .agentNotRunning)
+        XCTAssertEqual(Gate.evaluate(meta: meta(provider: .codex, session: nil), isAwaitingDecision: false), .ready(isWorking: false), "Codex kimliği ilk turn'de gelir")
+        XCTAssertEqual(Gate.evaluate(meta: meta(provider: .claude, session: nil), isAwaitingDecision: false), .agentNotRunning)
         XCTAssertEqual(Gate.evaluate(meta: meta(provider: .claude, session: "s"), isAwaitingDecision: true), .awaitingDecision)
         XCTAssertEqual(Gate.evaluate(meta: meta(provider: .claude, session: "s", status: .working), isAwaitingDecision: false),
                        .ready(isWorking: true))

@@ -7,6 +7,12 @@ struct CopyIconButton: View {
 
     let text: String
     let label: String
+    var size: Theme.Typography.Size = .caption
+    var weight: Font.Weight = .bold
+    var side: CGFloat? = IconButton.defaultSide
+    var cornerRadius: CGFloat = Theme.Radius.sm
+    /// Onay tikinin rengi; `nil` = butonun kendi tonu.
+    var confirmedColor: Color?
 
     @State private var didCopy = false
 
@@ -14,11 +20,20 @@ struct CopyIconButton: View {
         IconButton(
             systemName: didCopy ? "checkmark" : "doc.on.doc",
             label: didCopy ? "Copied" : label,
-            size: .caption
+            size: size,
+            weight: weight,
+            side: side,
+            cornerRadius: cornerRadius
         ) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             didCopy = true
+        }
+        .transformEnvironment(\.iconButtonTint) { tint in
+            guard didCopy, let confirmedColor, let current = tint else { return }
+            tint = IconButtonTint(
+                rest: confirmedColor, hover: confirmedColor, hoverBackground: current.hoverBackground, fill: current.fill
+            )
         }
         .task(id: didCopy) {
             guard didCopy else { return }

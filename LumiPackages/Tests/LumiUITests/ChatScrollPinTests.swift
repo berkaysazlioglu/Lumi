@@ -91,10 +91,81 @@ final class ChatScrollPinTests: XCTestCase {
         fixture.scroll(to: 100)
 
         fixture.scroll(to: fixture.bottomOffset - 10)
+        XCTAssertFalse(fixture.pin.isPinned, "dibe yakın ama dipte değil")
+
+        fixture.scroll(to: fixture.bottomOffset - 3)
         fixture.grow(by: 400)
 
         XCTAssertTrue(fixture.pin.isPinned, "dibe eşik kadar yaklaşmak yeter")
         XCTAssertEqual(fixture.offset, fixture.bottomOffset, accuracy: 0.5)
+    }
+
+    /// Karar 214: ne kadar küçük olursa olsun yukarı kaydırma listeyi bırakır.
+    func testAnyUpwardScrollReleasesThePin() {
+        let fixture = makeFixture()
+
+        fixture.scroll(to: fixture.bottomOffset - 2)
+        fixture.grow(by: 400)
+
+        XCTAssertFalse(fixture.pin.isPinned)
+        XCTAssertEqual(fixture.offset, fixture.bottomOffset - 402, accuracy: 0.5)
+    }
+
+    /// Karar 214: okur dipteyken bir satır açar — içerik aşağı büyür, tıklanan
+    /// satır yerinde kalır. Aynı büyüme akan içerikten gelseydi liste izlerdi.
+    func testOpeningARowAtTheBottomKeepsItUnderThePointer() {
+        let (fixture, _) = makeRowsFixture(100..<120, readingAt: 0)
+        fixture.pin.pin()
+        let offset = fixture.offset
+
+        fixture.pin.holdReader()
+        place(100..<120, in: fixture, heights: [118: 460])
+        drainMainQueue()
+
+        XCTAssertFalse(fixture.pin.isPinned)
+        XCTAssertEqual(fixture.offset, offset, accuracy: 0.5)
+    }
+
+    /// `Jump to latest` yalnız dipten belirgin uzakta görünür.
+    func testFarFromTheEndIsReportedPastTheThreshold() {
+        let fixture = makeFixture()
+        var far: [Bool] = []
+        fixture.pin.onFarChange = { far.append($0) }
+
+        fixture.scroll(to: fixture.bottomOffset - ChatScrollPin.farDistance + 8)
+        drainMainQueue()
+        XCTAssertEqual(far, [], "bir iki satır yukarısı uzak değildir")
+
+        fixture.scroll(to: 100)
+        drainMainQueue()
+        fixture.pin.pin()
+        drainMainQueue()
+        XCTAssertEqual(far, [true, false])
+    }
+
+    /// Rayın çentiği kaydırma DURUNCA güncellenir ve en üstteki satırı söyler.
+    func testTopRowIsReportedOnceScrollingStops() {
+        let (fixture, _) = makeRowsFixture(100..<150, readingAt: 1000)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        var tops: [String?] = []
+        fixture.pin.onTopRowChange = { tops.append($0) }
+
+        for y in stride(from: CGFloat(1100), through: 2050, by: 95) { fixture.scroll(to: y) }
+        drainMainQueue()
+        XCTAssertTrue(tops.isEmpty, "kaydırırken bildirilmez")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(tops, ["r120"])
+    }
+
+    /// Mesaja gidince satır görünen alanın üstüne gelir (bir boşluk payıyla).
+    func testScrollingToARowPutsItAtTheTop() {
+        let (fixture, _) = makeRowsFixture(100..<150, readingAt: 4000)
+
+        fixture.pin.scrollToTop(of: "r110")
+        drainMainQueue()
+
+        XCTAssertEqual(fixture.offset, 1000 - Theme.Chat.gutter, accuracy: 0.5)
+        XCTAssertFalse(fixture.pin.isPinned)
     }
 
     func testPinRequestJumpsToTheBottomAndFollowsAgain() {
@@ -439,14 +510,14 @@ final class ChatScrollPinTests: XCTestCase {
         drainMainQueue()
 
         let scrollView = try XCTUnwrap(scrollView(in: host), "SwiftUI ScrollView bir NSScrollView'dur")
-        XCTAssertLessThanOrEqual(distanceToBottom(scrollView), ChatScrollPin.bottomTolerance)
+        XCTAssertLessThanOrEqual(distanceToBottom(scrollView), ChatScrollPin.rearmDistance)
 
         rows.count = 80
         drainMainQueue()
         host.layoutSubtreeIfNeeded()
         drainMainQueue()
         XCTAssertGreaterThan(scrollView.documentView?.frame.height ?? 0, 300 * 4, "içerik büyüdü")
-        XCTAssertLessThanOrEqual(distanceToBottom(scrollView), ChatScrollPin.bottomTolerance, "dipte kaldı")
+        XCTAssertLessThanOrEqual(distanceToBottom(scrollView), ChatScrollPin.rearmDistance, "dipte kaldı")
         XCTAssertTrue(pinned)
 
         // Yukarı çık: yeni satırlar artık yeri kaydırmaz.

@@ -162,6 +162,21 @@ final class ConfigCodecIntegrityTests: XCTestCase {
     /// yoluna giriyor), o yüzden fixture sabit bir UUID kullanır.
     private static let accountID = "11111111-1111-4111-8111-111111111111"
 
+    private static let nonDefaultChat: TerminalChatPreferences = {
+        var chat = TerminalChatPreferences()
+        chat.opensCodexByDefault = true
+        chat.textSize = 15
+        chat.codeSize = 14
+        chat.lineHeight = 1.8
+        chat.width = .full
+        chat.sendShortcut = .shiftEnter
+        chat.queuesFollowUps = false
+        chat.scrollsToLatestOnSend = false
+        chat.marksNewMessages = false
+        chat.showsTurnFileChanges = false
+        return chat
+    }()
+
     private static let nonDefaultConfig = AppConfig(
         projectsRoot: "/tmp/projects",
         onboardingCompleted: true,
@@ -200,6 +215,7 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         claudeDefaultEffort: .xhigh,
         sidebarAgentsSortedByStatus: true,
         claudeChatViewByDefault: true,
+        chat: ConfigCodecIntegrityTests.nonDefaultChat,
         claudeMods: ["image-preview": false, "mine": true],
         hubSuspendedClaudeMods: ["image-preview": true],
         claudeAccounts: [
@@ -334,6 +350,23 @@ extension ConfigCodecIntegrityTests {
         let value = UsageIndicators(claude: false, codex: true)
         assertOverlayMatchesFields(value, overlay: UsageIndicatorsCodec.overlay(value))
         XCTAssertEqual(UsageIndicatorsCodec.decode(UsageIndicatorsCodec.overlay(value)), value)
+    }
+
+    func testChatPreferencesCodecCoversEveryField() {
+        let value = Self.nonDefaultChat
+        assertOverlayMatchesFields(value, overlay: ChatPreferencesCodec.overlay(value))
+        XCTAssertEqual(ChatPreferencesCodec.decode(ChatPreferencesCodec.overlay(value)), value)
+    }
+
+    /// Bozuk ya da eksik değer varsayılana düşer, ölçü aralığa çekilir.
+    func testChatPreferencesDecodeIsTolerant() {
+        let defaults = TerminalChatPreferences()
+        XCTAssertEqual(ChatPreferencesCodec.decode(nil), defaults)
+        XCTAssertEqual(ChatPreferencesCodec.decode(["width": "huge", "sendShortcut": 3, "queuesFollowUps": "no"]), defaults)
+        let extreme = ChatPreferencesCodec.decode(["textSize": 90, "codeSize": 1, "lineHeight": 1.234])
+        XCTAssertEqual(extreme.textSize, TerminalChatPreferences.textSizeRange.upperBound)
+        XCTAssertEqual(extreme.codeSize, TerminalChatPreferences.codeSizeRange.lowerBound)
+        XCTAssertEqual(extreme.lineHeight, 1.2)
     }
 
     func testAdditionalPathCodecCoversEveryField() {

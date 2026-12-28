@@ -70,6 +70,7 @@ enum AppConfigCodec {
         if let value = JSONValue.bool(dict["claudeChatViewByDefault"]) {
             config.claudeChatViewByDefault = value
         }
+        config.chat = ChatPreferencesCodec.decode(nested(dict, "chat"))
         config.claudeMods = (dict["claudeMods"] as? [String: Any])?
             .compactMapValues { JSONValue.bool($0) } ?? [:]
         config.hubSuspendedClaudeMods = (dict["hubSuspendedClaudeMods"] as? [String: Any])?
@@ -118,6 +119,7 @@ enum AppConfigCodec {
             "claudeModelShortcutsEnabled": config.claudeModelShortcutsEnabled,
             "sidebarAgentsSortedByStatus": config.sidebarAgentsSortedByStatus,
             "claudeChatViewByDefault": config.claudeChatViewByDefault,
+            "chat": ChatPreferencesCodec.overlay(config.chat),
             "claudeMods": config.claudeMods,
             "hubSuspendedClaudeMods": config.hubSuspendedClaudeMods,
             "claudeAccounts": ClaudeAccountCodec.overlayList(config.claudeAccounts),

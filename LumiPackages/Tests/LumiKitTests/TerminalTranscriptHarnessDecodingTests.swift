@@ -44,7 +44,7 @@ final class TerminalTranscriptHarnessDecodingTests: XCTestCase {
         XCTAssertEqual(output.parts, [.commandOutput(text: "Session renamed to: yeni ad", isError: false)])
         XCTAssertNil(output.parentID)
         XCTAssertNil(try decode(#"{"type":"system","subtype":"local_command","uuid":"s3","content":"<local-command-stdout></local-command-stdout>"}"#))
-        XCTAssertNil(try decode(#"{"type":"system","subtype":"turn_duration","uuid":"s4","content":"<command-name>/x</command-name>"}"#))
+        XCTAssertNil(try decode(#"{"type":"system","subtype":"informational","uuid":"s4","content":"<command-name>/x</command-name>"}"#))
     }
 
     /// `/context`: terminal ızgarası yerine markdown tabloları; uzun listeler
@@ -215,7 +215,6 @@ final class TerminalTranscriptHarnessDecodingTests: XCTestCase {
         XCTAssertNil(try decode(#"""
         {"type":"user","uuid":"c3","repeatsCompactSummary":true,"message":{"content":"<local-command-stdout>Compacted (ctrl+o to see full summary)</local-command-stdout>"}}
         """#), "özeti yineleyen stdout ayrıca gösterilmez")
-        XCTAssertNil(try decode(#"{"type":"system","subtype":"turn_duration","uuid":"t1","durationMs":5}"#))
     }
 
     // MARK: - Skill listesi

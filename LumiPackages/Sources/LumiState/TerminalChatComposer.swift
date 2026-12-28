@@ -45,6 +45,12 @@ public final class TerminalChatComposer {
         public let detail: String
     }
 
+    struct PickedPermission: Equatable {
+        let mode: CodexPermissionMode
+        /// Seçim anında rollout'taki değer; değişince seçimin yerini rollout alır.
+        let replacing: CodexPermissionMode?
+    }
+
     /// Mesaj başına en çok ek.
     public nonisolated static let maxAttachments = 10
 
@@ -109,8 +115,64 @@ public final class TerminalChatComposer {
     public internal(set) var isRewinding = false
     public internal(set) var isEditingQueue = false
 
+    // MARK: Karar 214 — terminale yazma sırası ve Codex
+
+    /// Bu terminale yazan akışların sırası: gönderim, cevap, seçici, geri sarma.
+    @ObservationIgnored let lane = TerminalChatWriteLane()
+    /// Stop istendi, tur henüz bitmedi.
+    public internal(set) var isStopping = false
+    /// Kutuya yazılmış ama Enter'ı basılamamış mesaj: sıradaki gönderimden önce silinir.
+    @ObservationIgnored var unsentPaste: String?
+    /// Terminalin kutusundan taslağa alınan metin; kopyası gönderimde silinir.
+    @ObservationIgnored var pickedUpDraft: String?
+    /// Hiçbir hook'un bildirmediği bir ekran klavyeyi tutuyor (plan onayı, klasör
+    /// onayı, açık kalmış `/model`): kartı ekrandan kurulur.
+    /// Yazan: `TerminalChatStore.setScreenMenuOpen`.
+    public internal(set) var isScreenMenuOpen = false
+    /// Klavye mesaj kutusunda görülene dek ekran izlenir (açılış, açık diyalog).
+    public internal(set) var watchesScreen = false
+    @ObservationIgnored var screenReads = 0
+    /// Cevap bekleyen engelleyici karar var. Paralel araçlardan biri bitince
+    /// terminalin "karar bekliyor" bayrağı iner ama ötekinin diyaloğu açıktır.
+    public internal(set) var holdsDecision = false
+    /// Codex turu bitti; plan menüsü az sonra çizilebilir.
+    public internal(set) var awaitsPlanMenu = false
+    @ObservationIgnored var planMenuReads = 0
+    /// Codex'in durum satırındaki model ve effort.
+    public internal(set) var codexStatus: CodexScreen.Status?
+    public internal(set) var isCodexPlanMode = false
+    /// Chat'ten seçilen izin; rollout kendi değerini yazana dek gösterilir.
+    var pickedPermission: PickedPermission?
+    /// `Enable full access?` onayını bekleyen seçim.
+    @ObservationIgnored var pendingPermission: CodexPermissionMode?
+    public internal(set) var codexModels: [CodexModel] = []
+    public internal(set) var codexSkills: [TerminalChatSkill] = []
+    @ObservationIgnored var hasLoadedCodexCatalog = false
+
     /// `/btw` paneli.
     public let sideThread = TerminalChatSideThread()
+
+    // MARK: Karar 214
+
+    /// Tur bitince gidecek mesajlar (`TerminalChatStore+Queue`).
+    public internal(set) var queue = TerminalChatQueue()
+    @ObservationIgnored var queueTask: Task<Void, Never>?
+    @ObservationIgnored var stopTask: Task<Void, Never>?
+    /// Sıradaki mesajın cevap verdiği mesaj.
+    public internal(set) var reply: TerminalChatReply?
+    /// İzin / soru kartının katlanma, adım ve park edilmiş cevap durumu; kart
+    /// değişince baştan başlar (`prompt`).
+    var promptCard = TerminalChatPromptCard()
+    /// Kullanıcının bu kutuya son yazışı — beliren kartın rakam tuşları bir süre
+    /// uyur (`TerminalChatPromptKeyGuard`).
+    @ObservationIgnored public private(set) var lastTypedAt: Date?
+    /// Seçilmiş, ajanın henüz bildirmediği model / effort.
+    public internal(set) var pickedModelID: String?
+    public internal(set) var pickedEffortID: String?
+    @ObservationIgnored var modelTask: Task<Void, Never>?
+    @ObservationIgnored var effortTask: Task<Void, Never>?
+    /// Kapatılmış kullanım limiti kartı.
+    public internal(set) var dismissedLimit: TerminalChatUsageLimit?
 
     public init() {}
 
@@ -134,6 +196,28 @@ public final class TerminalChatComposer {
     /// Gönderilecek bir şey var mı (metin ya da görsel).
     public var hasContent: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+    }
+
+    /// Metin alanından gelen yazım.
+    public func type(_ text: String, now: Date = Date()) {
+        guard text != draft else { return }
+        lastTypedAt = now
+        draft = text
+    }
+
+    /// Gönderilecek metin (varsa cevap başlığıyla); taslak ve cevap boşalır.
+    /// Slash komutu cevabı taşımaz: sıradaki mesaja kalır.
+    func takeMessageText() -> String {
+        let text = draft
+        setDraft("")
+        guard let reply, TerminalChatSlashCommands.parse(text) == nil else { return text }
+        self.reply = nil
+        return TerminalChatQuote.message(text, replyingTo: reply)
+    }
+
+    /// Terminal kapandı.
+    func cancelTasks() {
+        [queueTask, stopTask, modelTask, effortTask, mentionTask].forEach { $0?.cancel() }
     }
 
     func requestFocus() {

@@ -51,6 +51,7 @@ public final class FakeServiceRegistry: ServiceRegistry {
     public var terminalTranscripts: any TerminalTranscriptReading = FakeTerminalTranscripts()
     public var terminalChatSource: any TerminalChatTranscriptSourcing = FakeTerminalChatSource(events: [])
     public var terminalChatImages: any TerminalChatImageServicing = FakeTerminalChatImages()
+    public var codexChatCatalog: any CodexChatCataloging = FakeCodexChatCatalog()
     public var usageServices: [AgentProvider: any UsageServicing]
 
     /// Somut fake'lere tipli erişim (kayıt okumak için).

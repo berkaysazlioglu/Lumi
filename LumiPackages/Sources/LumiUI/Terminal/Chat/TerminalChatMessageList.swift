@@ -2,10 +2,10 @@ import LumiKit
 import LumiState
 import SwiftUI
 
-/// Chat'in kaydırılan satır listesi (karar 154, 192): ortalı dar okuma sütunu,
-/// üstte `Load earlier messages`, sonda bekleyen balonlar ve terminal
-/// çalışırken `Working…`. Alttayken yeni içerikle birlikte kayar (dibe sabit —
-/// `ChatScrollPin`), yukarıdayken `Jump to bottom` çıkar.
+/// Chat'in kaydırılan satır listesi (karar 154, 192, 214): ortalı okuma sütunu,
+/// üstte `Load earlier messages`, sonda bekleyen balonlar ve ajan çalışırken
+/// etkinlik satırı. Alttayken yeni içerikle birlikte kayar (`ChatScrollPin`),
+/// yukarıdayken `Jump to latest` çıkar; sağ kenarda mesaj rayı durur.
 ///
 /// Listenin ucuna yaklaşınca sıradaki satırlar kendiliğinden gelir (karar 210):
 /// yukarı kaydırdıkça eskiler, aşağı dönerken yeniler; okunan satır yerinde
@@ -17,12 +17,13 @@ import SwiftUI
 /// liste hayali belgenin dibine oturup boş görünüyordu (kaydırınca düzeliyordu).
 /// Maliyeti pencerenin ağırlık sınırı (`TerminalChatWindow`) tutar.
 ///
-/// İçerik en az görünen alan kadar yüksektir (karar 209): kısa sohbet kutunun
-/// hemen üstünde durur ve "dip" SwiftUI'ın `defaultScrollAnchor`'ı ile
-/// `ChatScrollPin` için aynı konumdur. Kısa içerikte SwiftUI negatif konum, pin
-/// 0 istiyor; ikisi çekişirken liste içeriğin ötesine sıçrıyordu.
+/// İçerik en az görünen alan kadar yüksektir (karar 209): kısa sohbette "dip"
+/// SwiftUI'ın `defaultScrollAnchor`'ı ile `ChatScrollPin` için aynı konumdur.
+/// Kısa sohbet yukarıdan başlar (karar 214).
 struct TerminalChatMessageList: View {
     let meta: TerminalMeta
+    /// Ana sohbette terminalin, alt ajan görünümünde onun oturumunun kimliği.
+    var conversation: TerminalID?
     let session: TerminalChatStore.Session
     let store: TerminalChatStore
     let documents: TerminalChatDocumentCache
@@ -30,42 +31,51 @@ struct TerminalChatMessageList: View {
     let scrollToBottomRequest: Int
     /// Arka plan görev çipinden seçilen satır.
     var revealRequest: TerminalChatRevealRequest?
+    var navigator: TerminalChatNavigator?
+    /// Alt ajanın sohbeti: ray, cevap ve alıntı yok; çalışıp çalışmadığı
+    /// terminalin değil kartının durumudur.
+    var subagentIsRunning: Bool?
 
-    @State private var isAtBottom = true
     @State private var jumpRequest = 0
     @State private var rowPositions = ChatRowPositions()
+    @State private var ownNavigator = TerminalChatNavigator()
+    @State private var selection = TerminalChatSelection()
+    @State private var readerHold = TerminalChatReaderHold()
+
+    private var id: TerminalID { conversation ?? meta.id }
+    private var isReadOnly: Bool { subagentIsRunning != nil }
+    private var isWorking: Bool { subagentIsRunning ?? (meta.status == .working) }
+    private var place: TerminalChatNavigator { navigator ?? ownNavigator }
+    private var topPadding: CGFloat { isReadOnly ? Theme.Chat.gutter : Theme.Chat.columnTop }
 
     var body: some View {
+        let prompts = isReadOnly ? [] : TerminalChatRail.prompts(in: session.rawEntries)
         GeometryReader { geometry in
-            let column = min(Theme.Chat.columnWidth, max(0, geometry.size.width - Theme.Spacing.xl * 2))
+            let showsRail = !prompts.isEmpty && geometry.size.width >= Theme.Chat.railMinimumWidth
+            let column = TerminalChatColumn(
+                available: geometry.size.width, maximum: Theme.Chat.columnWidth,
+                gutter: Theme.Chat.gutter(width: geometry.size.width), reserved: showsRail ? Theme.Chat.railReserve : 0
+            )
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    rows(column: column)
-                        .frame(width: column)
-                        .padding(.horizontal, Theme.Spacing.xl)
-                        .padding(.top, Self.topPadding)
-                        .padding(.bottom, Theme.Spacing.lg)
-                        .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .bottom)
-                        .background {
-                            ChatScrollPin(
-                                pinRequest: scrollToBottomRequest &+ jumpRequest,
-                                rows: rowPositions,
-                                rowsTop: Self.topPadding,
-                                hasEarlier: session.hiddenCount > 0,
-                                hasLater: session.laterCount > 0,
-                                onPinnedChange: { pinned in
-                                    isAtBottom = pinned
-                                    store.setPinnedToBottom(pinned, for: meta.id)
-                                },
-                                onNearEdge: loadRows
-                            )
-                        }
+                    content(column: column, minHeight: geometry.size.height)
                 }
                 // Alttan satır gelirken dibe yaslanılmaz: SwiftUI listeyi her
                 // adımda yeni sona iterdi ve sohbet sonuna dek akıp giderdi.
                 .defaultScrollAnchor(session.laterCount > 0 ? nil : .bottom)
+                .overlay(alignment: .bottom) { TerminalChatBottomFade() }
                 .overlay(alignment: .bottom) {
-                    if !isAtBottom || session.laterCount > 0 { jumpToBottomButton }
+                    TerminalChatJumpButton(navigator: place, hasLaterRows: session.laterCount > 0, action: jumpToLatest)
+                        .padding(.bottom, Theme.Chat.jumpInset)
+                }
+                .overlay(alignment: .trailing) {
+                    if showsRail {
+                        TerminalChatRailView(
+                            prompts: prompts, entries: session.rawEntries, listHeight: geometry.size.height,
+                            navigator: place, onJump: { place.jump(to: $0, in: id, store: store) },
+                            onFind: { store.openSearch(id) }
+                        )
+                    }
                 }
                 .onChange(of: revealRequest) { _, request in
                     guard let request else { return }
@@ -80,44 +90,117 @@ struct TerminalChatMessageList: View {
                 }
             }
         }
+        .environment(\.chatNavigator, place)
+        .environment(\.chatReaderHold, readerHold)
     }
 
-    private static var topPadding: CGFloat { Theme.Spacing.xl }
+    private func content(column: TerminalChatColumn, minHeight: CGFloat) -> some View {
+        rows(column: column.width)
+            .frame(width: column.width)
+            .padding(.leading, column.leading)
+            .padding(.trailing, column.trailing)
+            .padding(.top, topPadding)
+            .padding(.bottom, Theme.Chat.columnBottom)
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .top)
+            .background { TerminalChatSelectionTracker(selection: selection) }
+            .background {
+                ChatScrollPin(
+                    pinRequest: scrollToBottomRequest &+ jumpRequest,
+                    rows: rowPositions,
+                    rowsTop: topPadding,
+                    hasEarlier: session.hiddenCount > 0,
+                    hasLater: session.laterCount > 0,
+                    readerHold: readerHold,
+                    topRequest: place.topRequest,
+                    onPinnedChange: { pinned in
+                        place.isAtEnd = pinned
+                        store.setPinnedToBottom(pinned, for: id)
+                    },
+                    onFarChange: { place.isFarFromEnd = $0 },
+                    onTopRowChange: { place.topRowID = $0 },
+                    onNearEdge: loadRows
+                )
+            }
+            .overlay {
+                TerminalChatContextMenuLayer(
+                    conversationID: id, store: store, documents: documents, positions: rowPositions,
+                    rowsTop: topPadding, selection: selection, isReadOnly: isReadOnly
+                )
+            }
+            .overlay {
+                if !isReadOnly { TerminalChatSelectionOffer(selection: selection, terminalID: id, store: store) }
+            }
+    }
 
     private func loadRows(_ request: ChatScrollPin.EdgeRequest) {
         switch request {
-        case .earlier(let keepID): store.scrollEarlier(meta.id, keepingThrough: keepID)
-        case .later(let keepID): store.scrollLater(meta.id, keepingFrom: keepID)
+        case .earlier(let keepID): store.scrollEarlier(id, keepingThrough: keepID)
+        case .later(let keepID): store.scrollLater(id, keepingFrom: keepID)
         }
     }
 
+    private func jumpToLatest() {
+        // Pencere eski bir yerdeyse önce sohbetin sonuna döner.
+        store.showLatest(id)
+        jumpRequest &+= 1
+    }
+
+    // MARK: - Satırlar
+
+    private struct Item: Identifiable {
+        let entry: TerminalChatEntry
+        let role: TerminalChatRowRole
+        var id: String { entry.id }
+    }
+
     private func rows(column: CGFloat) -> some View {
-        ChatRowStack(spacing: Theme.Chat.messageSpacing, positions: rowPositions) {
+        var roles = TerminalChatRowRole.roles(
+            for: session.visibleEntries, isWorking: isWorking, reachesEnd: session.laterCount == 0
+        )
+        // Alt ajanın cevabında kopyala / cevapla / dallan satırı yoktur.
+        if isReadOnly { for index in roles.indices { roles[index].answer = .none } }
+        let markerRow = isReadOnly ? nil : store.newMarkerRow(id)
+        return ChatRowStack(positions: rowPositions) {
             if session.hiddenCount > 0 {
-                loadEarlierButton
+                pageButton("Load earlier messages (\(session.hiddenCount))") { store.loadEarlier(id) }
             }
-            ForEach(session.visibleEntries) { entry in
-                row(entry, column: column)
-                    .id(entry.id)
-                    .layoutValue(key: ChatRowStack.RowID.self, value: entry.id)
+            ForEach(zip(session.visibleEntries, roles).map(Item.init)) { item in
+                if item.id == markerRow { TerminalChatNewMarkerRow() }
+                row(item.entry, role: item.role, column: column)
+                    .id(item.id)
+                    .layoutValue(key: ChatRowStack.RowID.self, value: item.id)
+                    .layoutValue(
+                        key: ChatRowStack.GapAbove.self,
+                        value: item.id == markerRow ? Theme.Chat.newMarkerGap : Theme.Chat.gap(item.role.gapAbove)
+                    )
             }
             if session.laterCount > 0 {
                 // Pencere eski bir yere atlamış: sohbetin devamı aşağıda.
-                loadLaterButton
+                pageButton("Load newer messages (\(session.laterCount))") { store.loadLater(id) }
             } else {
                 ForEach(session.pendingEntries) { entry in
                     row(entry, column: column).id(entry.id)
                 }
-                if meta.status == .working || session.isCompacting {
-                    workingRow
-                }
+                if isWorking || session.isCompacting { activityLine }
             }
         }
+        .environment(\.chatRowContext, TerminalChatRowContext(meta))
     }
 
-    private func row(_ entry: TerminalChatEntry, column: CGFloat) -> some View {
+    private var activityLine: some View {
+        TerminalChatActivityLine(meta: meta, session: session, documents: documents)
+            .layoutValue(
+                key: ChatRowStack.GapAbove.self,
+                value: Theme.Chat.gap(TerminalChatRhythm.gapAboveActivity(
+                    after: session.pendingEntries.last ?? session.visibleEntries.last
+                ))
+            )
+    }
+
+    private func row(_ entry: TerminalChatEntry, role: TerminalChatRowRole = .init(), column: CGFloat) -> some View {
         TerminalChatRow(
             entry: entry,
+            role: role,
             highlight: highlight,
             isCurrentMatch: entry.id == session.currentMatchID,
             documents: documents,
@@ -130,29 +213,7 @@ struct TerminalChatMessageList: View {
         return MarkdownTextHighlight(needle: needle, options: query.compareOptions)
     }
 
-    /// Tek yükleme göstergesi `LumiSpinner` (karar 175).
-    private var workingRow: some View {
-        HStack(spacing: Theme.Spacing.sm) {
-            LumiSpinner(size: .body, color: Theme.Chat.textMuted, label: "Claude is working")
-            Text(session.isCompacting ? "Compacting conversation…" : "Working…")
-                .font(Theme.Chat.meta)
-                .foregroundStyle(Theme.Chat.textMuted)
-        }
-    }
-
     /// Sayfa üstte / altta açılır; okunan yeri `ChatScrollPin` tutar.
-    private var loadEarlierButton: some View {
-        pageButton("Load earlier messages (\(session.hiddenCount))") {
-            store.loadEarlier(meta.id)
-        }
-    }
-
-    private var loadLaterButton: some View {
-        pageButton("Load newer messages (\(session.laterCount))") {
-            store.loadLater(meta.id)
-        }
-    }
-
     private func pageButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -162,33 +223,11 @@ struct TerminalChatMessageList: View {
         }
         .buttonStyle(HoverButtonStyle(
             foreground: Theme.Chat.textSecondary,
-            hoverForeground: Theme.Chat.textPrimary,
+            hoverForeground: Theme.Chat.textStrong,
             background: .clear,
             hoverBackground: Theme.Chat.hover,
             cornerRadius: Theme.Radius.md
         ))
         .frame(maxWidth: .infinity)
-    }
-
-    private var jumpToBottomButton: some View {
-        Button {
-            // Pencere eski bir yerdeyse önce sohbetin sonuna döner.
-            store.showLatest(meta.id)
-            jumpRequest &+= 1
-        } label: {
-            Label("Jump to bottom", systemImage: "arrow.down")
-                .font(Theme.Chat.meta.weight(.medium))
-                .padding(.horizontal, Theme.Spacing.lg)
-                .padding(.vertical, Theme.Spacing.xs)
-                .overlay(Capsule().stroke(Theme.Chat.composerBorder, lineWidth: Theme.Stroke.hairline))
-        }
-        .buttonStyle(HoverButtonStyle(
-            foreground: Theme.Chat.textPrimary,
-            hoverForeground: Theme.Chat.textPrimary,
-            background: Theme.Chat.composer,
-            hoverBackground: Theme.Chat.hover,
-            cornerRadius: Theme.Chat.composerRadius
-        ))
-        .padding(.bottom, Theme.Spacing.md)
     }
 }

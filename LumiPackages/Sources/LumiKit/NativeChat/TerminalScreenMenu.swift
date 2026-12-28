@@ -1,7 +1,8 @@
 import Foundation
 
-/// Claude'un TUI'sinde açık olan numaralı seçim menüsü, ekrandan okunmuş
-/// (karar 211): izin ve plan onayı, `/rewind` seçenekleri.
+/// TUI'de açık olan numaralı seçim menüsü, ekrandan okunmuş (karar 211): izin
+/// ve plan onayı, `/rewind` seçenekleri. `parse` Claude'unkini okur; Codex'inki
+/// `CodexScreen.menu`'dedir.
 ///
 /// Seçenekler sabit değildir — aynı aracın izni bir oturumda üç, ötekinde dört
 /// seçenek sunar ve `2`'nin anlamı değişir ("always allow…", "switch to
@@ -12,10 +13,13 @@ public struct TerminalScreenMenu: Sendable, Equatable {
         /// Basılacak rakam.
         public let number: Int
         public let label: String
+        /// Seçeneğin yanındaki açıklama (Codex).
+        public let detail: String
 
-        public init(number: Int, label: String) {
+        public init(number: Int, label: String, detail: String = "") {
             self.number = number
             self.label = label
+            self.detail = detail
         }
 
         public var id: Int { number }
@@ -141,12 +145,14 @@ public struct TerminalScreenMenu: Sendable, Equatable {
 public enum TerminalRewindScreen {
     private static let heading = "Rewind"
     private static let currentRow = "(current)"
+    /// Liste kaydırılınca `(current)` ekrandan çıkar; ipucu satırı kalır.
+    private static let listHint = "enter to continue"
     private static let ellipsis = "…"
 
     /// Mesaj listesi açık mı.
     public static func isListOpen(_ lines: [String]) -> Bool {
         lines.contains { $0.trimmingCharacters(in: .whitespaces) == heading }
-            && lines.contains { $0.contains(currentRow) }
+            && lines.contains { $0.contains(currentRow) || $0.contains(listHint) }
     }
 
     /// `/rewind`'ın herhangi bir adımı (liste ya da seçenekler) ekranda mı.

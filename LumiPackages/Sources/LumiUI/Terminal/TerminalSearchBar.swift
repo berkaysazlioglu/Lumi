@@ -115,43 +115,30 @@ struct TerminalSearchBar: View {
     }
 }
 
-/// Arama çubuğu çerçevesinin renkleri; chat yüzeyi (karar 192) kendi
-/// nötr gri paletini verir.
-struct SearchBarPalette {
-    var background = Theme.bgElevated
-    var border = Theme.border
-
-    static var chat: SearchBarPalette {
-        SearchBarPalette(background: Theme.Chat.composer, border: Theme.Chat.composerBorder)
-    }
-}
-
 /// Kart üstünde yüzen arama çubuğunun ortak çerçevesi — terminal araması
-/// (karar 144) ile chat araması (karar 154) aynı görünür.
+/// (karar 144).
 private struct SearchBarChrome: ViewModifier {
     private static let backgroundOpacity = 0.95
     private static let shadowOpacity = 0.35
-
-    var palette = SearchBarPalette()
 
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, Theme.Spacing.sm)
             .padding(.vertical, Theme.Spacing.xs)
             .frame(maxWidth: TerminalSearchBar.width)
-            .background(palette.background.opacity(Self.backgroundOpacity))
+            .background(Theme.bgElevated.opacity(Self.backgroundOpacity))
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.lg))
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.lg)
-                    .stroke(palette.border, lineWidth: Theme.Stroke.hairline)
+                    .stroke(Theme.border, lineWidth: Theme.Stroke.hairline)
             )
             .shadow(color: .black.opacity(Self.shadowOpacity), radius: Theme.Radius.lg, y: Theme.Spacing.xs)
     }
 }
 
 extension View {
-    func searchBarChrome(_ palette: SearchBarPalette = SearchBarPalette()) -> some View {
-        modifier(SearchBarChrome(palette: palette))
+    func searchBarChrome() -> some View {
+        modifier(SearchBarChrome())
     }
 }
 

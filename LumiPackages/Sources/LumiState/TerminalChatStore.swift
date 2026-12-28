@@ -19,7 +19,8 @@ public final class TerminalChatStore {
     public struct Search: Equatable {
         public var isOpen = false
         public var query = TerminalChatSearchQuery()
-        /// Eşleşen balonların `entries` indeksleri (eskiden yeniye).
+        /// Eşleşen balonların `rawEntries` indeksleri (eskiden yeniye); katlı
+        /// turun içindekiler de sayılır.
         public var matchIndices: [Int] = []
         /// `matchIndices` içindeki seçili konum.
         public var current: Int?
@@ -65,6 +66,12 @@ public final class TerminalChatStore {
         public var modelName: String?
         /// Oturumun şu anki effort seviyesi; bilinmiyorsa `nil`.
         public var effort: ClaudeEffortLevel?
+        /// Codex'in ham effort seviyesi (`minimal`…`persistent`).
+        public var effortID: String?
+        /// Codex'in transkriptteki izin ayarı.
+        public var codexPermission: CodexPermissionMode?
+        /// `/clear` gönderilen Codex thread'i: yenisi ilk mesajda doğana dek izlenmez.
+        public var clearedSessionID: String?
         /// Oturumun bildirdiği skill / özel komutlar (`/` menüsü).
         public var skills: [TerminalChatSkill] = []
         /// Chat'ten `/compact` gönderildi, sonucu henüz transkripte düşmedi:
@@ -78,6 +85,36 @@ public final class TerminalChatStore {
         public var permissionMode: ClaudePermissionMode?
         public var queue: [String] = []
         var popped: [String] = []
+
+        // MARK: Karar 214 — turlar
+
+        /// Katlanmamış satırlar; `entries` bunların çizilen hâlidir.
+        public var rawEntries: [TerminalChatEntry] = []
+        public var turns: [TerminalChatTurn] = []
+        /// Ajan çalışıyor mu — görünüm terminalin durumunu bildirir; son tur
+        /// ancak bununla "yürüyor" sayılır.
+        public var isWorking = false
+        /// Okurun açtığı (ya da okurken katlanmayan) biten turlar.
+        public var expandedTurns: Set<String> = []
+        public var taskList: TerminalChatTaskList?
+        public var liveReasoning: TerminalChatReasoning?
+        public var usageLimit: TerminalChatUsageLimit?
+        /// Transkriptin bildirdiği context penceresi (Codex).
+        public var contextWindow: Int?
+        /// Görünüm ajanın durumunu en az bir kez bildirdi.
+        var hasWorkingReport = false
+        /// Son projeksiyonda yürüyen tur.
+        var runningTurnID: String?
+        /// Ajan yeniden çalışmaya başladığında dinlenen, sonu bildirilmemiş tur.
+        var restedTurn: RestedTurn?
+
+        /// Turun o andaki satır sayısı: satırı artarsa tur gerçekten sürüyordur.
+        struct RestedTurn: Equatable {
+            let id: String
+            let rowCount: Int
+        }
+        /// Alt ajanın sohbeti katlanmaz: tur çubuğu ve dosya kartı yoktur.
+        public var foldsTurns = true
 
         public init() {}
 
@@ -102,7 +139,8 @@ public final class TerminalChatStore {
         public var currentMatchID: String? {
             guard search.isOpen, let current = search.current,
                   search.matchIndices.indices.contains(current) else { return nil }
-            return entries[search.matchIndices[current]].id
+            let index = search.matchIndices[current]
+            return rawEntries.indices.contains(index) ? rawEntries[index].id : nil
         }
 
         /// Balon metinlerinde vurgulanacak sorgu; arama kapalıyken yok.
@@ -131,17 +169,32 @@ public final class TerminalChatStore {
     /// Takip edilen transkriptin görünümsüz durumu (gözlenmez): artımlı
     /// kurucu, görülen kayıt kimlikleri ve dosyada kalınan yer.
     struct Transcript {
-        var sessionID: String
-        var repoPath: String
+        var reference: TerminalChatTranscriptReference?
         var builder = TerminalChatTimelineBuilder()
+        /// Biten turları hatırlar: her satırda yalnız değişen tur hesaplanır.
+        var projector = TerminalChatTurnProjector()
         var knownIDs: Set<String> = []
         var cursor: TerminalChatTranscriptCursor?
     }
 
     @ObservationIgnored var transcripts: [TerminalID: Transcript] = [:]
+    /// Codex hook'unun bildirdiği rollout dosyası, thread kimliğiyle. Gözlenir:
+    /// geri sarılan konuşma aynı kimlikle yeni dosyada sürer. Yalnız değişince yazılır.
+    var codexTranscriptPaths: [TerminalID: (threadID: String, path: String)] = [:]
     /// Liste dibe sabit mi — görünüm bildirir; pencere kırpması buna bakar.
     @ObservationIgnored var pinnedToBottom: [TerminalID: Bool] = [:]
     @ObservationIgnored private var documentCaches: [TerminalID: TerminalChatDocumentCache] = [:]
+    @ObservationIgnored var disclosureStates: [TerminalID: TerminalChatDisclosures] = [:]
+    /// Okur durumu: "NEW" çizgisi, açık alt ajan görünümü (karar 214).
+    @ObservationIgnored var readers: [TerminalID: TerminalChatReader] = [:]
+    /// Alt ajan oturumu → ana sohbetin terminali.
+    @ObservationIgnored var subagentOwners: [TerminalID: TerminalID] = [:]
+    /// Chat terminalin üstünü kapattı / açtı (karar 214): örtülü terminalin
+    /// çizimi durur, PTY'si ve ayrıştırması sürer. Kapanışta sohbet ekrandan
+    /// kalkmadan ÖNCE çağrılır ki ilk kare güncel olsun.
+    @ObservationIgnored public var onCoverageChange: (TerminalID, Bool) -> Void = { _, _ in }
+    /// Chat ayarları (karar 214); config aynası.
+    public internal(set) var preferences = TerminalChatPreferences()
 
     @ObservationIgnored fileprivate var cells: [TerminalID: SessionCell] = [:]
     /// Hücre eklendi / silindi: henüz oturumu olmayan terminali izleyen
@@ -188,6 +241,10 @@ public final class TerminalChatStore {
     /// eylemler sunulmaz.
     @ObservationIgnored let screens: (any TerminalScreenReading)?
     @ObservationIgnored let sideQuestions: (any ClaudeSideQuestioning)?
+    /// Codex'in model ve skill listesi (karar 214).
+    @ObservationIgnored let codexCatalog: (any CodexChatCataloging)?
+    /// Claude'un gönderme tuşu; yoksa Enter.
+    @ObservationIgnored let submitKeys: (any ClaudeSubmitKeyReading)?
     /// `@dosya` araması; yalnız proje checkout'larında (ev dizini taranmaz).
     @ObservationIgnored let files: TerminalChatFileIndex?
     /// Karar 195: `claudeChatViewByDefault` ayarının aynası.
@@ -200,7 +257,9 @@ public final class TerminalChatStore {
         scheduler: any KeystrokeScheduling = LiveKeystrokeScheduler(),
         screens: (any TerminalScreenReading)? = nil,
         sideQuestions: (any ClaudeSideQuestioning)? = nil,
-        files: TerminalChatFileIndex? = nil
+        files: TerminalChatFileIndex? = nil,
+        codexCatalog: (any CodexChatCataloging)? = nil,
+        submitKeys: (any ClaudeSubmitKeyReading)? = nil
     ) {
         self.source = source
         self.terminals = terminals
@@ -209,6 +268,8 @@ public final class TerminalChatStore {
         self.screens = screens
         self.sideQuestions = sideQuestions
         self.files = files
+        self.codexCatalog = codexCatalog
+        self.submitKeys = submitKeys
     }
 
     public func session(for id: TerminalID) -> Session? {
@@ -217,6 +278,13 @@ public final class TerminalChatStore {
 
     public func isOpen(_ id: TerminalID) -> Bool {
         sessions[id]?.isOpen == true
+    }
+
+    /// Terminalin izlenecek transkripti; Codex'te hook'un bildirdiği dosyayla.
+    public func transcript(for meta: TerminalMeta) -> TerminalChatTranscriptReference? {
+        guard let reference = meta.chatTranscript, reference.sessionID != sessions[meta.id]?.clearedSessionID else { return nil }
+        guard let known = codexTranscriptPaths[meta.id], known.threadID == reference.sessionID else { return reference }
+        return reference.with(transcriptPath: known.path)
     }
 
     // MARK: - Görünüm
@@ -232,11 +300,20 @@ public final class TerminalChatStore {
     /// kullanıcının o terminal için verdiği karar ezilmez. Klavyeyi görünüm
     /// alır — yalnız kart aktifse.
     public func terminalSpawned(_ meta: TerminalMeta) {
-        guard opensByDefault, meta.claudeSessionID != nil, sessions[meta.id] == nil else { return }
+        guard opensInChat(meta), sessions[meta.id] == nil else { return }
         pruneClosedTerminals()
         var session = Session()
         session.isOpen = true
+        chatWillToggle(meta.id, isOpening: true)
         sessions[meta.id] = session
+        // Ajan daha çizilmedi; klasör onayı gibi bir açılış ekranı çıkabilir.
+        watchScreen(meta.id)
+    }
+
+    /// Codex thread kimliğini ilk turn'de bildirir: doğarken sağlayıcısı yeter
+    /// (karar 214).
+    private func opensInChat(_ meta: TerminalMeta) -> Bool {
+        meta.provider == .codex ? preferences.opensCodexByDefault : opensByDefault && meta.claudeSessionID != nil
     }
 
     /// Header düğmesi: terminal ⇄ chat. Açılınca kart seçilir (klavye o kartın
@@ -247,14 +324,21 @@ public final class TerminalChatStore {
         pruneClosedTerminals()
         var session = sessions[id] ?? Session()
         session.isOpen.toggle()
+        chatWillToggle(id, isOpening: session.isOpen)
         if session.isOpen {
             if terminals.activeTerminalID != id { terminals.focus(id) }
             composer(for: id).requestFocus()
+            session.isLoaded = session.clearedSessionID != nil && session.clearedSessionID == terminals.meta(for: id)?.codexSessionID
         } else {
             transcripts[id] = nil
             documentCaches[id] = nil
             pinnedToBottom[id] = nil
             session.entries = []
+            session.rawEntries = []
+            session.turns = []
+            session.runningTurnID = nil
+            session.restedTurn = nil
+            session.liveReasoning = nil
             session.pending = []
             session.backgroundTasks = []
             session.compactionBaseline = nil
@@ -265,7 +349,12 @@ public final class TerminalChatStore {
             session.search.current = nil
         }
         sessions[id] = session
-        if !session.isOpen { terminals.focus(id) }
+        if session.isOpen {
+            chatOpened(id)
+        } else {
+            chatClosed(id)
+            terminals.focus(id)
+        }
     }
 
     /// Transkripti takip eder; çağıran görev iptal edilene kadar dönmez.
@@ -275,11 +364,11 @@ public final class TerminalChatStore {
     /// Aynı oturumun takibi kesilip yeniden başlarsa (görünüm yeniden kuruldu,
     /// kart ekrana geri geldi) satırlar yerinde durur ve dosya kalınan yerden
     /// sürdürülür (karar 207) — eskiden her seferinde baştan okunuyordu.
-    public func follow(_ id: TerminalID, sessionID: String, repoPath: String) async {
+    public func follow(_ id: TerminalID, _ transcript: TerminalChatTranscriptReference) async {
         guard sessions[id] != nil else { return }
-        let resume = resumeCursor(for: id, sessionID: sessionID, repoPath: repoPath)
-        if resume == nil { restartTranscript(id, sessionID: sessionID, repoPath: repoPath) }
-        for await update in source.updates(sessionID: sessionID, repoPath: repoPath, resumingAt: resume) {
+        let resume = resumeCursor(for: id, transcript)
+        if resume == nil { restartTranscript(id, transcript) }
+        for await update in source.updates(transcript, resumingAt: resume) {
             guard !Task.isCancelled, isOpen(id) else { break }
             apply(update.event, to: id)
             transcripts[id]?.cursor = update.cursor
@@ -287,23 +376,41 @@ public final class TerminalChatStore {
     }
 
     /// Kalınan yer: yalnız aynı transkript yüklenmişse ve kaynak yer bildirdiyse.
-    private func resumeCursor(for id: TerminalID, sessionID: String, repoPath: String) -> TerminalChatTranscriptCursor? {
-        guard let transcript = transcripts[id], transcript.sessionID == sessionID,
-              transcript.repoPath == repoPath, sessions[id]?.isLoaded == true else { return nil }
+    private func resumeCursor(
+        for id: TerminalID, _ reference: TerminalChatTranscriptReference
+    ) -> TerminalChatTranscriptCursor? {
+        guard let transcript = transcripts[id], transcript.reference == reference,
+              sessions[id]?.isLoaded == true else { return nil }
         return transcript.cursor
     }
 
-    private func restartTranscript(_ id: TerminalID, sessionID: String, repoPath: String) {
-        if sessions[id]?.followedSessionID != sessionID { sessions[id]?.pending = [] }
-        transcripts[id] = Transcript(sessionID: sessionID, repoPath: repoPath)
-        sessions[id]?.followedSessionID = sessionID
+    func restartTranscript(_ id: TerminalID, _ reference: TerminalChatTranscriptReference) {
+        // Kimliği yeni öğrenilen sohbet (Codex'in ilk turn'ü) aynı sohbettir:
+        // onu başlatan mesajın balonu kalır. Kimlik DEĞİŞTİYSE bekleyenler düşer.
+        if let followed = sessions[id]?.followedSessionID, followed != reference.sessionID {
+            sessions[id]?.pending = []
+        }
+        // Aynı sohbet yeniden açıldı: okurun açtığı turlar açık kalır.
+        if sessions[id]?.followedSessionID != reference.sessionID { sessions[id]?.expandedTurns = [] }
+        transcripts[id] = Transcript(reference: reference)
+        sessions[id]?.followedSessionID = reference.sessionID
         sessions[id]?.entries = []
+        sessions[id]?.rawEntries = []
+        sessions[id]?.turns = []
+        sessions[id]?.runningTurnID = nil
+        sessions[id]?.restedTurn = nil
+        sessions[id]?.taskList = nil
+        sessions[id]?.liveReasoning = nil
+        sessions[id]?.usageLimit = nil
+        sessions[id]?.contextWindow = nil
         sessions[id]?.backgroundTasks = []
         sessions[id]?.modelName = nil
         sessions[id]?.effort = nil
         sessions[id]?.skills = []
         sessions[id]?.compactionBaseline = nil
         sessions[id]?.modelID = nil
+        sessions[id]?.effortID = nil
+        sessions[id]?.codexPermission = nil
         sessions[id]?.contextTokens = nil
         sessions[id]?.permissionMode = nil
         sessions[id]?.queue = []
@@ -321,6 +428,21 @@ public final class TerminalChatStore {
         return cache
     }
 
+    /// Açık satırların hafızası; terminal kapanana dek yaşar.
+    public func disclosures(for id: TerminalID) -> TerminalChatDisclosures {
+        if let state = disclosureStates[id] { return state }
+        let state = TerminalChatDisclosures()
+        disclosureStates[id] = state
+        return state
+    }
+
+    /// Config aynasının tek yazarı — bootstrap ve `configDidChange` buradan geçer.
+    public func applyPreferences(_ preferences: TerminalChatPreferences) {
+        guard self.preferences != preferences else { return }
+        self.preferences = preferences
+        for id in sessions.ids { reproject(id) }
+    }
+
     /// Görselin diskteki dosyası (özgün ya da transkriptten önbelleğe yazılan).
     public func imageFile(for image: TerminalChatImage) async -> URL? {
         await images.file(for: image)
@@ -331,8 +453,9 @@ public final class TerminalChatStore {
     /// işlenmez (karar 207).
     func apply(_ event: TerminalChatTranscriptEvent, to id: TerminalID) {
         guard var session = sessions[id] else { return }
-        var transcript = transcripts[id]
-            ?? Transcript(sessionID: session.followedSessionID ?? "", repoPath: terminals.meta(for: id)?.repoPath ?? "")
+        // Sözlükten çıkarılır: kurucu yerinde değişsin, her satırda kopyalanmasın.
+        var transcript = transcripts.removeValue(forKey: id)
+            ?? Transcript(reference: terminals.meta(for: id)?.chatTranscript)
         switch event {
         case .snapshot(let records):
             transcript.builder = TerminalChatTimelineBuilder()
@@ -341,13 +464,16 @@ public final class TerminalChatStore {
             session.isLoaded = true
         case .append(let records):
             let fresh = records.filter { !transcript.knownIDs.contains($0.id) }
-            guard !fresh.isEmpty else { return }
+            guard !fresh.isEmpty else {
+                transcripts[id] = transcript
+                return
+            }
             transcript.knownIDs.formUnion(fresh.map(\.id))
             transcript.builder.add(fresh)
         }
-        transcripts[id] = transcript
         // Terminal doğmadan önce başlatılmış görevleri koşturan süreç artık yok.
         let snapshot = transcript.builder.snapshot(liveSince: terminals.meta(for: id)?.createdAt)
+        transcripts[id] = transcript
         install(snapshot, in: &session, of: id)
         sessions[id] = session
         refreshMatches(for: id, keepingCurrent: true)
@@ -355,34 +481,47 @@ public final class TerminalChatStore {
 
     /// Kurucunun anlık görüntüsünü oturuma yazar; pencere okunan yeri korur.
     func install(_ snapshot: TerminalChatSnapshot, in session: inout Session, of id: TerminalID) {
-        let previous = session.entries
-        session.entries = snapshot.entries
-        session.window = Self.window(
-            session.window, from: previous, to: snapshot.entries, isPinnedToBottom: pinnedToBottom[id] ?? true
-        )
+        session.rawEntries = snapshot.entries
+        session.turns = snapshot.turns
+        session.taskList = snapshot.taskList
+        session.liveReasoning = snapshot.liveReasoning
+        session.usageLimit = snapshot.usageLimit
+        session.contextWindow = snapshot.contextWindow
+        refreshProjection(of: &session, in: id)
         session.backgroundTasks = snapshot.backgroundTasks
         session.modelName = snapshot.modelName
         session.effort = snapshot.effort
         session.skills = snapshot.skills
         session.modelID = snapshot.modelID
+        session.effortID = snapshot.effortID
+        session.codexPermission = snapshot.codexPermission
         session.contextTokens = snapshot.contextTokens
         session.permissionMode = snapshot.permissionMode
         session.queue = snapshot.queue
         session.popped = snapshot.popped
         // Sınır satırı (ya da komutun hata çıktısı) geldi: sıkıştırma bitti.
-        if let baseline = session.compactionBaseline, session.entries.count != baseline {
+        if let baseline = session.compactionBaseline, session.rawEntries.count != baseline {
             session.compactionBaseline = nil
         }
-        session.pending = TerminalChatPendingEchoes.retiring(session.pending, entries: session.entries)
+        session.pending = TerminalChatPendingEchoes.retiring(session.pending, entries: session.rawEntries)
+    }
+
+    /// Bir konuşmanın bütün izleri bırakılır.
+    func releaseConversation(_ id: TerminalID) {
+        sessions[id] = nil
+        transcripts[id] = nil
+        documentCaches[id] = nil
+        disclosureStates[id] = nil
+        pinnedToBottom[id] = nil
     }
 
     /// Kapanmış terminallerin kayıtları düşer.
     private func pruneClosedTerminals() {
-        for id in sessions.ids where terminals.meta(for: id) == nil {
-            sessions[id] = nil
-            transcripts[id] = nil
-            documentCaches[id] = nil
-            pinnedToBottom[id] = nil
+        for id in sessions.ids where !isReadOnlyConversation(id) && terminals.meta(for: id) == nil {
+            dropSubagents(of: id)
+            releaseConversation(id)
+            readers[id] = nil
+            codexTranscriptPaths[id] = nil
         }
         composers = composers.filter { terminals.meta(for: $0.key) != nil }
     }
@@ -396,7 +535,7 @@ public extension TerminalChatStore {
 }
 
 private struct InertTerminalChatSource: TerminalChatTranscriptSourcing {
-    func stream(sessionID: String, repoPath: String) -> AsyncStream<TerminalChatTranscriptEvent> {
+    func stream(_ transcript: TerminalChatTranscriptReference) -> AsyncStream<TerminalChatTranscriptEvent> {
         AsyncStream { $0.finish() }
     }
 }
