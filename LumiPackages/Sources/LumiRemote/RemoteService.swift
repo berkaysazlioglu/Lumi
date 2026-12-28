@@ -41,6 +41,11 @@ public final class RemoteService: RemoteServicing {
     private let connection: any RelayConnecting
     /// Mac'ten Mac'e kanalı (docs/design/08) — telefon kanalından ayrı ikinci relay bağlantısı.
     private let hubConnection: any RelayConnecting
+    /// Yerel ağ dinleyicisi (karar 216) — aynı hub protokolünü sunucusuz konuşur.
+    private let directConnection: any RelayConnecting
+    private var directInboundTask: Task<Void, Never>?
+    private var directActive = false
+    public private(set) var directStatus = RemoteDirectStatus()
     /// Hub şifresi + `hubKey`; `nil` ise (Keychain enjekte edilmedi) hub kanalı hiç açılmaz.
     let hubSecrets: RemoteHubSecrets?
     private var hubInboundTask: Task<Void, Never>?
@@ -116,6 +121,7 @@ public final class RemoteService: RemoteServicing {
         repos: any RepoServicing,
         connection: (any RelayConnecting)? = nil,
         hubConnection: (any RelayConnecting)? = nil,
+        directConnection: (any RelayConnecting)? = nil,
         hubSecrets: RemoteHubSecrets? = nil,
         chatSource: any ChatTranscriptSourcing,
         trust: any ClaudeWorkspaceTrusting = NoopClaudeWorkspaceTrust(),
@@ -135,6 +141,7 @@ public final class RemoteService: RemoteServicing {
         self.repos = repos
         self.connection = connection ?? RelayConnection()
         self.hubConnection = hubConnection ?? RelayConnection()
+        self.directConnection = directConnection ?? DirectHubListener()
         self.hubSecrets = hubSecrets
         self.commandHandler = RemoteCommandHandler(
             terminal: terminal, trust: trust, chatSessions: chatSessions,
@@ -157,9 +164,11 @@ public final class RemoteService: RemoteServicing {
         if currentConfig != previous { broadcaster.send(.configChanged(currentConfig)) }
         guard !running else { return }
         let hubHello = await hubHelloIfReady()
-        let mobileOn = currentConfig.enabled
-        guard mobileOn || hubHello != nil else { return }
-        guard let endpoint = currentConfig.endpoint else { return }
+        let directHello = await directHelloIfReady()
+        guard !running else { return }
+        let endpoint = currentConfig.endpoint
+        let mobileOn = currentConfig.enabled && endpoint != nil
+        guard mobileOn || hubHello != nil || directHello != nil else { return }
         blockedChannel = nil
         setServerIssue(nil)
         running = true
@@ -181,6 +190,15 @@ public final class RemoteService: RemoteServicing {
             hubInboundTask = Task { [weak self] in
                 for await inbound in hubStream {
                     await self?.handleInbound(inbound, channel: .hub)
+                }
+            }
+        }
+        if directHello != nil {
+            let directStream = await directConnection.inbound()
+            guard myEpoch == epoch else { return }
+            directInboundTask = Task { [weak self] in
+                for await inbound in directStream {
+                    await self?.handleInbound(inbound, channel: .direct)
                 }
             }
         }
@@ -207,18 +225,24 @@ public final class RemoteService: RemoteServicing {
                 }
             }
         }
-        if mobileOn {
+        if mobileOn, let endpoint {
             mobileActive = true
             await connection.start(endpoint: endpoint, hello: ["role": "mac", "token": currentConfig.token])
             guard myEpoch == epoch else { return }
             setState(.connecting)
         }
-        if let hubHello {
+        if let hubHello, let endpoint {
             hubActive = true
             nonisolated(unsafe) let hello = hubHello
             await hubConnection.start(endpoint: endpoint, hello: hello)
             guard myEpoch == epoch else { return }
             setHubState(.connecting)
+        }
+        if let directHello {
+            directActive = true
+            nonisolated(unsafe) let hello = directHello
+            await directConnection.start(
+                endpoint: DirectHubListener.endpoint(port: currentConfig.directPort), hello: hello)
         }
     }
 
@@ -277,29 +301,36 @@ public final class RemoteService: RemoteServicing {
         subscribers.removeAll()
         chatHost?.stop()
         hubInboundTask?.cancel(); hubInboundTask = nil
-        let wasMobile = mobileActive, wasHub = hubActive
+        directInboundTask?.cancel(); directInboundTask = nil
+        let wasMobile = mobileActive, wasHub = hubActive, wasDirect = directActive
         mobileActive = false
         hubActive = false
+        directActive = false
         if wasMobile { await connection.stop() }
         if wasHub { await hubConnection.stop() }
+        if wasDirect { await directConnection.stop() }
+        setDirectStatus(RemoteDirectStatus())
         setState(.disconnected)
         setHubState(.disconnected)
         setHubControllers([])
     }
 
     public func updateConfig(_ mutate: @Sendable (inout RemoteConfig) -> Void) async {
-        var config = await configService.load()
-        let old = config
-        mutate(&config)
-        await configService.save(config)
+        let (old, config) = await configService.update(mutate)
         currentConfig = config
         guard old != config else { return }
         broadcaster.send(.configChanged(config))
         // Yalnız hub adı değiştiyse bağlantılar kopmaz — relay'e bildirilir (docs/design/08).
+        // Adresle eklenen hub'lar controller tarafınındır; bu Mac'in kanallarını etkilemez.
         var renamedOnly = old
+        renamedOnly.directHubs = config.directHubs
+        if renamedOnly == config { return }
         renamedOnly.hubName = config.hubName
-        if renamedOnly == config, hubActive {
-            await sendOnHub(type: "hub_update", payload: ["name": effectiveHubName])
+        let channels = activeControllerChannels
+        if renamedOnly == config, !channels.isEmpty {
+            for channel in channels {
+                await send(type: "hub_update", payload: ["name": effectiveHubName], on: channel)
+            }
             return
         }
         await restart()
@@ -330,10 +361,14 @@ public final class RemoteService: RemoteServicing {
             case .hub:
                 setHubState(newState)
                 // Relay hub soketi düşünce controller'larını da kapatır; izleyicileri bırak.
-                if newState == .disconnected { dropHubControllers(where: { _ in true }) }
+                if newState == .disconnected { dropHubControllers(on: .hub) }
+            case .direct:
+                directStateChanged(newState)
+                if newState == .disconnected { dropHubControllers(on: .direct) }
             }
-        case .closed(let code, _):
-            rlog("inbound[\(channel)] relay kapattı code=\(code)")
+        case .closed(let code, let reason):
+            rlog("inbound[\(channel)] kanal kapandı code=\(code)")
+            if channel == .direct { directListenFailed(reason: reason) }
         case .rejected(let issue):
             rlog("inbound[\(channel)] sunucu reddetti: \(issue.rawValue)")
             blockedChannel = nil
@@ -348,15 +383,16 @@ public final class RemoteService: RemoteServicing {
             rlog("inbound[\(channel)] message type=\(type) action=\(payload["action"] as? String ?? "-") session=\(payload["sessionId"] as? String ?? "-")")
             switch type {
             case "welcome":
-                if channel == .hub { dropHubControllers(where: { _ in true }) }
+                if channel.carriesControllers { dropHubControllers(on: channel) }
                 await sendSessions()
                 await sendRepos()
                 await sendProjects()
                 await sendUsage()
-                await resyncChatSubscriptions()
-            case "attach_request" where channel == .hub:
-                await handleAttachRequest(payload)
-            case "controller_left" where channel == .hub:
+                // Yeni açılan dinleyicinin izleyicisi yoktur; öbür kanalların akışı bozulmaz.
+                if channel != .direct { await resyncChatSubscriptions() }
+            case "attach_request" where channel.carriesControllers:
+                await handleAttachRequest(payload, on: channel)
+            case "controller_left" where channel.carriesControllers:
                 if let from { dropHubControllers(where: { $0 == from }) }
             case "subscribe":
                 let mode: RemoteSubscribers.Mode = RemoteProtocol.decodeSubscribeMode(payload) == "chat" ? .chat : .terminal
@@ -365,7 +401,7 @@ public final class RemoteService: RemoteServicing {
             case "unsubscribe":
                 handleUnsubscribe(payload, subscribers: Self.unsubscribers(payload, from: from, channel: channel))
             case "input":
-                handleInput(payload, from: channel == .hub ? from : nil)
+                handleInput(payload, from: channel.carriesControllers ? from : nil)
             case "prompt_respond":
                 handlePromptRespond(payload)
             case "chat_send":
@@ -679,7 +715,7 @@ public final class RemoteService: RemoteServicing {
         // snapshot ile canlı baytlar hub emülatörüyle aynı adımda üretilir (arada kayıp yok)
         // ve hub terminali boyut değiştirince yeni boyutta snapshot gelir. Akış await'ten
         // önce açılır — gönderim sürerken gelen baytlar akışta bekler.
-        let mirror = hubActive && !subscribers.hubConnections(watching: id, mode: .terminal).isEmpty
+        let mirror = !activeControllerChannels.isEmpty && !subscribers.hubConnections(watching: id, mode: .terminal).isEmpty
             ? terminal.subscribeScreenMirror(id) : nil
 
         // (a) telefon: düz scrollback (seq=0, otoriter cols/rows) + canlı `data` (değişmez).
@@ -1061,7 +1097,7 @@ public final class RemoteService: RemoteServicing {
     /// Telefon tek izleyicidir. Hub'da additive `mode` yalnız o modu bırakır; yoksa
     /// controller'ın iki modu da bırakılır.
     static func unsubscribers(_ payload: [String: Any], from: String?, channel: RemoteChannel) -> [String] {
-        guard channel == .hub else { return [RemoteSubscribers.phone] }
+        guard channel.carriesControllers else { return [RemoteSubscribers.phone] }
         switch payload["mode"] as? String {
         case "chat": return [RemoteSubscribers.hubSubscriber(from, mode: .chat)]
         case "terminal": return [RemoteSubscribers.hubSubscriber(from, mode: .terminal)]
@@ -1188,6 +1224,22 @@ public final class RemoteService: RemoteServicing {
         releaseOwnerlessGrids()
     }
 
+    /// Yalnız kapanan kanalın controller'ları düşer; öbür kanaldakiler çalışmayı sürdürür.
+    private func dropHubControllers(on channel: RemoteChannel) {
+        dropHubControllers(where: { RemoteChannel.owning($0) == channel })
+    }
+
+    func setDirectStatus(_ status: RemoteDirectStatus) {
+        guard directStatus != status else { return }
+        directStatus = status
+        broadcaster.send(.directStatusChanged(status))
+    }
+
+    /// Controller taşıyan açık kanallar.
+    var activeControllerChannels: [RemoteChannel] {
+        (hubActive ? [.hub] : []) + (directActive ? [.direct] : [])
+    }
+
     /// Yayın: açık her kanala (telefon + hub'a bağlı controller'lar) gider.
     ///
     /// `[String: Any]` Sendable değildir; payload gönderildikten sonra hiçbir yerde
@@ -1195,10 +1247,10 @@ public final class RemoteService: RemoteServicing {
     private func broadcast(type: String, payload: [String: Any]) async {
         nonisolated(unsafe) let frame = payload
         if mobileActive { await connection.send(type: type, payload: frame) }
-        guard hubActive else { return }
         switch Self.hubAudience(type) {
         case .everyone:
-            await hubConnection.send(type: type, payload: frame)
+            if hubActive { await hubConnection.send(type: type, payload: frame) }
+            if directActive { await directConnection.send(type: type, payload: frame) }
         case .chatWatchers:
             // Mesaj içeriği yalnız o terminalin chat'ini açmış controller'lara; diğerleri
             // durumu `sessions`'tan görür (relay maliyeti, karar 143 ek).
@@ -1222,30 +1274,29 @@ public final class RemoteService: RemoteServicing {
 
     /// Frame'i terminali `mode`'da izleyen her controller'a hedefli (`to`) gönderir.
     private func sendToWatchers(_ id: TerminalID, mode: RemoteSubscribers.Mode, type: String, payload: [String: Any]) async {
-        guard hubActive else { return }
         for connection in subscribers.hubConnections(watching: id, mode: mode) {
             var targeted = payload
             if !connection.isEmpty { targeted["to"] = connection }
             nonisolated(unsafe) let frame = targeted
-            await hubConnection.send(type: type, payload: frame)
+            await send(type: type, payload: frame, on: .owning(connection))
         }
     }
 
     /// Cevap: yalnız isteğin geldiği kanala; hub kanalında yalnız isteyen controller'a (`to`).
     private func reply(type: String, payload: [String: Any], to from: String?, on channel: RemoteChannel) async {
         var targeted = payload
-        if channel == .hub, let from { targeted["to"] = from }
-        nonisolated(unsafe) let frame = targeted
-        switch channel {
-        case .mobile: await connection.send(type: type, payload: frame)
-        case .hub: await hubConnection.send(type: type, payload: frame)
-        }
+        if channel.carriesControllers, let from { targeted["to"] = from }
+        await send(type: type, payload: targeted, on: channel)
     }
 
-    func sendOnHub(type: String, payload: [String: Any]) async {
-        guard hubActive else { return }
+    /// Kanal kapalıysa frame düşer.
+    func send(type: String, payload: [String: Any], on channel: RemoteChannel) async {
         nonisolated(unsafe) let frame = payload
-        await hubConnection.send(type: type, payload: frame)
+        switch channel {
+        case .mobile: if mobileActive { await connection.send(type: type, payload: frame) }
+        case .hub: if hubActive { await hubConnection.send(type: type, payload: frame) }
+        case .direct: if directActive { await directConnection.send(type: type, payload: frame) }
+        }
     }
 
     /// Test hook'u — verilen chat sessionId'si için aktif köprü task'ı var mı.

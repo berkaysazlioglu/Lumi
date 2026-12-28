@@ -23,6 +23,7 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
     private var remoteService: RemoteService!
     private var controllerService: RemoteControllerService!
     private var configTask: Task<Void, Never>?
+    private var directHubsTask: Task<Void, Never>?
     private var services: (any ServiceRegistry)!
     private weak var shared: SharedStores?
     /// Kota göstergeleri → telefon (karar 128).
@@ -69,6 +70,12 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
             images: services.terminalChatImages,
             toasts: shared.toasts,
             cacheDirectory: caches.appendingPathComponent("com.lumi.app/remote-chat-images", isDirectory: true)))
+        // Karar 216: adresle eklenen hub'ların kaydı `remote.json`'dadır; yazımlar sırayla gider.
+        let (changes, changed) = AsyncStream.makeStream(of: [DirectHub].self)
+        controllerService.onDirectHubsChanged = { changed.yield($0) }
+        directHubsTask = Task { [remoteService] in
+            for await hubs in changes { await remoteService?.updateConfig { $0.directHubs = hubs } }
+        }
     }
 
     func start() async {
@@ -154,6 +161,7 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
     func shutdown() async {
         usageBridge.stop()
         configTask?.cancel()
+        directHubsTask?.cancel()
         controllerStore.stop()
         remoteService.stop()
     }
@@ -162,7 +170,7 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
     /// kapanınca önceki durumlarına döner. Durum değişmiyorsa config'e yazılmaz.
     private func syncHubClaudeMods() {
         guard let settings = shared?.settings else { return }
-        let isSharing = remoteService.currentConfig.hubEnabled
+        let isSharing = remoteService.currentConfig.isSharedAsHub
         guard ClaudeMods.applyingHubSharing(isSharing, to: settings.current) != settings.current else { return }
         settings.apply { $0 = ClaudeMods.applyingHubSharing(isSharing, to: $0) }
     }
@@ -175,5 +183,6 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
                 controllerId: config.hubId,
                 name: remoteService.effectiveHubName,
                 ownHubId: config.hubId))
+        controllerService.loadDirectHubs(config.directHubs)
     }
 }

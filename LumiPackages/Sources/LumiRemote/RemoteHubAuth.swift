@@ -1,4 +1,5 @@
 import CommonCrypto
+import CryptoKit
 import Foundation
 import LumiKit
 
@@ -63,8 +64,9 @@ public struct RemoteHubSecrets: Sendable {
     public static let service = "com.lumi.remote-hub"
     static let passwordAccount = "password"
     static let hubKeyAccount = "hub-key"
+    static let directIdentityAccount = "direct-identity"
 
-    private let keychain: any KeychainAccessing
+    fileprivate let keychain: any KeychainAccessing
 
     public init(keychain: any KeychainAccessing) {
         self.keychain = keychain
@@ -100,6 +102,30 @@ public struct RemoteHubSecrets: Sendable {
                 return key
             } catch {
                 rlog("hub: hubKey Keychain'e yazılamadı: \(error)")
+                return nil
+            }
+        }
+    }
+}
+
+extension RemoteHubSecrets {
+    /// Yerel ağdaki controller'ların sabitlediği imza anahtarı (karar 216); yoksa üretilir.
+    /// Okunamıyor ya da bozuksa `nil` — yenisi üretilmez, yoksa bütün controller'lar
+    /// bu Mac'i sahte sayardı.
+    func directIdentity() async -> Curve25519.Signing.PrivateKey? {
+        switch await keychain.password(service: Self.service, account: Self.directIdentityAccount) {
+        case .found(let stored):
+            return Data(base64Encoded: stored).flatMap { try? Curve25519.Signing.PrivateKey(rawRepresentation: $0) }
+        case .failed:
+            return nil
+        case .missing:
+            let key = Curve25519.Signing.PrivateKey()
+            do {
+                try await keychain.setPassword(
+                    key.rawRepresentation.base64EncodedString(), service: Self.service, account: Self.directIdentityAccount)
+                return key
+            } catch {
+                rlog("direct: kimlik anahtarı Keychain'e yazılamadı: \(error)")
                 return nil
             }
         }

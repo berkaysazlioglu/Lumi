@@ -20,18 +20,17 @@ struct RemoteSidebar: View {
                                  isSelected: page == .mobile, isCollapsed: isCollapsed) { page = .mobile }
                     RemoteNavRow(icon: "desktopcomputer", title: "This Mac", detail: thisMacDetail,
                                  isSelected: page == .thisMac, isCollapsed: isCollapsed) { page = .thisMac }
-                    if remote.hasServer {
-                        Rectangle()
-                            .fill(Theme.border)
-                            .frame(height: Theme.Stroke.hairline)
-                            .padding(.vertical, Theme.Spacing.md)
-                        RemoteHubsSection(
-                            controller: controller,
-                            isCollapsed: isCollapsed,
-                            isTerminalPage: page == .terminal,
-                            expand: { setCollapsed(false) },
-                            showTerminal: { page = .terminal })
-                    }
+                    Rectangle()
+                        .fill(Theme.border)
+                        .frame(height: Theme.Stroke.hairline)
+                        .padding(.vertical, Theme.Spacing.md)
+                    RemoteHubsSection(
+                        controller: controller,
+                        hasServer: remote.hasServer,
+                        isCollapsed: isCollapsed,
+                        isTerminalPage: page == .terminal,
+                        expand: { setCollapsed(false) },
+                        showTerminal: { page = .terminal })
                 }
                 .padding(.horizontal, isCollapsed ? Theme.Spacing.xs : Theme.Spacing.md)
                 .padding(.vertical, Theme.Spacing.md)
@@ -69,6 +68,7 @@ struct RemoteSidebar: View {
     }
 
     private var thisMacDetail: String? {
+        if remote.directStatus.isListening { return "sharing" }
         guard remote.hasServer else { return "no server" }
         guard remote.config.hubEnabled else { return nil }
         return remote.hubState == .connected ? "sharing" : remote.hubState.rawValue

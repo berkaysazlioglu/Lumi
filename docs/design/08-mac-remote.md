@@ -110,3 +110,21 @@ Ham ayna hub'ın `cols×rows` ızgarasına bağlıdır; farklı boyuttaki pencer
 ## Tam chat (karar 215, 2026-12-28)
 
 `sessions[*].chat` (`RemoteChatDescriptor`, `version`) hub'ın tam chat'i sunduğunu söyler. Controller `command{action:"chat_rpc", sessionId, body}` gönderir; `body` JSON kodlu `RemoteChatRequest`'tir (`follow`, `watchHooks`, `unfollow`, `write`, `isAgentInForeground`, `submitKey`, `codexModels`, `codexSkills`, `sideQuestion`, `files`, `image`, `attach`, `fork`). Cevap `command_result{commandId, ok, data:{part, parts, body}}`; akışlarda `commandId` = `chat:<streamID>`. `body` parçaları birleşince zlib + JSON `RemoteChatReply` / `RemoteChatPush` olur. Ekran mevcut `subscribe{mode:terminal}` akışından görünmez bir aynada okunur. Biçim uyumsuz değişirse `RemoteChatDescriptor.currentVersion` artırılır; sürümü tutmayan hub sade chat'le (`RemoteChatView`) gösterilir.
+
+## Doğrudan bağlantı — yerel ağ (karar 216)
+
+Controller, relay sunucusu olmadan hub'ın kendi TCP dinleyicisine bağlanır. Uygulama protokolü relay'dekiyle aynıdır (`hello{attach}` → `welcome`, sonra aynı frame'ler), bu yüzden `RemoteHubLink` ve `RemoteService` iki yolu ayırt etmez; ikisi de `RelayConnecting` dikişinin arkasındadır.
+
+**Çerçeve:** 4 bayt büyük uçlu uzunluk + gövde. El sıkışma:
+
+1. Controller → hub: `"lumi-direct-v1"` + geçici X25519 açık anahtarı (32).
+2. Hub → controller: geçici X25519 (32) + kalıcı Ed25519 açık anahtarı (32) + imza (64). İmza `SHA256("lumi-direct-v1" + 1. mesaj + iki anahtar)` üzerindedir.
+3. Oturum anahtarları: HKDF-SHA256 (tuz = aynı özet), yön başına ayrı. Sonraki her çerçeve ChaCha20-Poly1305 ile mühürlüdür; nonce artan sayaçtır.
+4. Hub (şifreli): `identity{hubId, name}`. Controller anahtarı sabitlenenle karşılaştırır; uymuyorsa ya da henüz sabitlenmemişse şifreyi göndermeden kapatır.
+5. Controller (şifreli): `hello{role:"controller", controllerId, name, attach:{password}}`. Hub `attach_request` → `attach_result` yolundan doğrular ve `welcome` döner. Ret, `close{code, reason}` zarfıyla söylenir (kodlar relay'inkiler).
+
+**Kimlikler.** Hub bağlantı kimlikleri `direct-` ile başlar (`RemoteChannel.owning`). Controller'da hub kimliği yereldir (`lan-<uuid>`): Keychain'deki şifre ve `remote.json` kaydı buna bağlıdır, adres hub'ın kimliği değildir.
+
+**Yaşam döngüsü.** `DirectHubConnection` tek denemedir; kopunca `4004` yayınlar ve zamanlamayı `RemoteControllerService+Direct` yapar. TCP keepalive uyuyan karşı tarafı ~25 sn'de fark eder; 32 MB okunmamış veri biriken bağlantı kesilir.
+
+**Yer.** `LumiRemote/Direct/*`, `LumiKit/Models/DirectHubModels`, `LumiState/Remote/RemoteControllerStore+Direct`, `LumiUI/Remote/RemoteDirectSection`.

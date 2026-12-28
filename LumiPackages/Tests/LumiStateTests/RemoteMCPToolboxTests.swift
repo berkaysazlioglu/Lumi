@@ -52,11 +52,33 @@ private final class ScriptedController: RemoteControllerServicing {
     func chatEvents(hubId: String, sessionId: String, afterId: String?) -> AsyncStream<RemoteChatEvent> { AsyncStream { $0.finish() } }
     func sendChat(hubId: String, sessionId: String, text: String) {}
     func respondPrompt(hubId: String, sessionId: String, itemId: String, revision: Int, answer: RemotePromptAnswer) {}
+    func addDirectHub(address: DirectHubAddress, name: String) async -> RemoteHubInfo {
+        let hub = RemoteHubInfo(id: "lan-1", name: name.isEmpty ? "Build Mac" : name, isOnline: true,
+                                address: address.description, fingerprint: "AAAA-BBBB")
+        hubs.append(hub)
+        return hub
+    }
     func events() -> AsyncStream<RemoteControllerEvent> { AsyncStream { $0.finish() } }
 }
 
 @MainActor
 struct RemoteMCPToolboxTests {
+    /// Karar 216: yerel ağdaki hub adresle eklenir; aynı adlı iki yoldan bağlı olan seçilir.
+    @Test func hubsAreAddedByAddressAndTheKeyIsReported() async throws {
+        let controller = ScriptedController()
+        let toolbox = RemoteMCPToolbox(controller: controller)
+        let bad = await call(toolbox, RemoteMCPTools.addHub, ["address": "not an address"])
+        #expect(bad.isError)
+        let added = await call(toolbox, RemoteMCPTools.addHub, ["address": "192.168.1.20"])
+        #expect(!added.isError && added.text.contains("lan-1") && added.text.contains("AAAA-BBBB"))
+        #expect(await call(toolbox, RemoteMCPTools.listHubs).text.contains("192.168.1.20:47600"))
+        #expect(try toolbox.resolveHub(["hub": "build mac"]).id == "hub-build")
+
+        controller.connectResult = .rejected(reason: "confirm_key")
+        let first = await call(toolbox, RemoteMCPTools.connectHub, ["hub": "lan-1", "password": "pw"])
+        #expect(first.isError && first.text.contains("AAAA-BBBB"))
+    }
+
     private func call(_ toolbox: RemoteMCPToolbox, _ name: String, _ args: [String: Any] = [:]) async -> MCPToolResult {
         await toolbox.call(name: name, arguments: try! JSONSerialization.data(withJSONObject: args))
     }

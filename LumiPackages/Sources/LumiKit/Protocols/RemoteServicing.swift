@@ -29,6 +29,12 @@ public protocol RemoteServicing: AnyObject, Sendable {
     func disconnectAllControllers() async
     /// Relay sunucusunun adresi + token'ı (karar 146); değişince kanallar yeniden kurulur.
     func setServer(url: String, token: String) async
+
+    // MARK: Yerel ağ (karar 216)
+
+    var directStatus: RemoteDirectStatus { get }
+    /// Yerel ağdan doğrudan bağlantıyı açar/kapatır; şifre yoksa dinleyici açılmaz.
+    func setDirectSharing(enabled: Bool, port: UInt16) async
 }
 
 /// Hub'ı olmayan istemciler (önizleme, test sahteleri) için no-op'lar.
@@ -42,4 +48,6 @@ public extension RemoteServicing {
     func disconnectAllControllers() async {}
     var serverIssue: RemoteServerIssue? { nil }
     func setServer(url: String, token: String) async {}
+    var directStatus: RemoteDirectStatus { RemoteDirectStatus() }
+    func setDirectSharing(enabled: Bool, port: UInt16) async {}
 }

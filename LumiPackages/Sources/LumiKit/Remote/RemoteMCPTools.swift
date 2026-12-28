@@ -6,6 +6,7 @@ import Foundation
 public enum RemoteMCPTools {
 
     public static let listHubs = "remote_list_hubs"
+    public static let addHub = "remote_add_hub"
     public static let connectHub = "remote_connect_hub"
     public static let listTerminals = "remote_list_terminals"
     public static let readTerminal = "remote_read_terminal"
@@ -22,10 +23,19 @@ public enum RemoteMCPTools {
         MCPToolSpec(
             name: listHubs,
             description: """
-            List the other Macs (hubs) shared on this Lumi network: name, id, whether they are online \
-            and whether this Mac is connected to them. Use the name or id as `hub` in the other tools.
+            List the other Macs (hubs): those shared on the user's Lumi server and those added by address on \
+            the local network (`address`). Returns name, id, whether they are online and whether this Mac is connected to them. Use the name or id as `hub` in the other tools.
             """,
             inputSchema: #"{"type":"object","properties":{},"additionalProperties":false}"#
+        ),
+        MCPToolSpec(
+            name: addHub,
+            description: """
+            Add a Mac on the local network as a hub by its address, when the user gives one. The other Mac \
+            must have Remote ▸ This Mac ▸ Allow Direct Connections turned on. Returns its id and key \
+            fingerprint; then use remote_connect_hub.
+            """,
+            inputSchema: #"{"type":"object","properties":{"address":{"type":"string","description":"IP address or host name, optionally with a port: 192.168.1.20, 192.168.1.20:47600, mac.local, [fd00::1]:47600."},"name":{"type":"string","description":"Optional display name."}},"required":["address"],"additionalProperties":false}"#
         ),
         MCPToolSpec(
             name: connectHub,

@@ -23,6 +23,7 @@ public final class RemoteMCPToolbox: MCPToolHandling {
         do {
             switch name {
             case RemoteMCPTools.listHubs: return listHubs()
+            case RemoteMCPTools.addHub: return try await addHub(args)
             case RemoteMCPTools.connectHub: return try await connectHub(args)
             case RemoteMCPTools.listTerminals: return try listTerminals(args)
             case RemoteMCPTools.readTerminal: return try await readTerminal(args)
@@ -44,12 +45,29 @@ public final class RemoteMCPToolbox: MCPToolHandling {
 
     private func listHubs() -> MCPToolResult {
         guard controller.directoryState == .connected || !controller.hubs.isEmpty else {
-            return .failure("This Mac is not on a Lumi network (Lumi ▸ Remote ▸ Network), or the relay is unreachable.")
+            return .failure("No hubs: this Mac isn't connected to a Lumi server (Lumi ▸ Remote ▸ This Mac) and no hub was added by address. Use remote_add_hub if the user gives you one.")
         }
         let hubs = controller.hubs.map { hub -> [String: Any] in
-            ["name": hub.name, "id": hub.id, "online": hub.isOnline, "connection": Self.describe(controller.linkState(hub.id))]
+            var row: [String: Any] = ["name": hub.name, "id": hub.id, "online": hub.isOnline,
+                                      "connection": Self.describe(controller.linkState(hub.id))]
+            if let address = hub.address { row["address"] = address }
+            return row
         }
         return MCPToolResult(text: Self.json(["hubs": hubs]))
+    }
+
+    /// Karar 216: yerel ağdaki hub'ı adresiyle ekler; şifre `remote_connect_hub`'da istenir.
+    private func addHub(_ args: [String: Any]) async throws -> MCPToolResult {
+        guard let raw = args["address"] as? String, let address = DirectHubAddress(raw) else {
+            throw ToolFailure("address must be an IP address or host name, optionally with a port (192.168.1.20:47600).")
+        }
+        let hub = await controller.addDirectHub(address: address, name: args["name"] as? String ?? "")
+        var row: [String: Any] = ["name": hub.name, "id": hub.id, "address": hub.address ?? address.description, "online": hub.isOnline]
+        if let fingerprint = hub.fingerprint { row["key_fingerprint"] = fingerprint }
+        if !hub.isOnline {
+            row["note"] = "Saved, but it didn't answer. Allow Direct Connections must be on in Remote ▸ This Mac on that Mac."
+        }
+        return MCPToolResult(text: Self.json(row))
     }
 
     private func connectHub(_ args: [String: Any]) async throws -> MCPToolResult {
@@ -65,6 +83,9 @@ public final class RemoteMCPToolbox: MCPToolHandling {
             case .rejected(let reason):
                 if reason == "password_required" {
                     return .failure("password required: ask the user for \(hub.name)'s Lumi hub password.")
+                }
+                if reason == "confirm_key" {
+                    return .failure("First connection to \(hub.name); the password was not sent. Its key is \(controller.hubs.first { $0.id == hub.id }?.fingerprint ?? "unknown"). Ask the user to compare it with Remote ▸ This Mac on that Mac, then connect again.")
                 }
                 return .failure(RemoteControllerStore.describeRejection(reason))
             case .waitingForHub:
@@ -186,6 +207,9 @@ public final class RemoteMCPToolbox: MCPToolHandling {
         }
         if let hub = controller.hubs.first(where: { $0.id == raw }) { return hub }
         let matches = controller.hubs.filter { $0.name.caseInsensitiveCompare(raw) == .orderedSame }
+        // Aynı Mac hem sunucuda hem yerel ağda olabilir: bağlı olan yol kastedilmiştir.
+        let connected = matches.filter { controller.linkState($0.id).isConnected }
+        if matches.count > 1, connected.count == 1 { return connected[0] }
         guard matches.count == 1, let hub = matches.first else {
             throw ToolFailure(matches.isEmpty ? "No hub named \(raw); see remote_list_hubs." : "Several hubs are named \(raw); use the id.")
         }

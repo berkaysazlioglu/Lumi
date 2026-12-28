@@ -18,6 +18,11 @@ public struct RemoteConfig: Sendable, Equatable {
     public var hubEnabled: Bool
     public var hubId: String
     public var hubName: String
+    /// Bu Mac yerel ağda doğrudan bağlantı kabul ediyor mu (karar 216).
+    public var directEnabled: Bool
+    public var directPort: UInt16
+    /// Adresle eklenen hub'lar (karar 216).
+    public var directHubs: [DirectHub]
 
     public static let defaults = RemoteConfig(enabled: false, relayUrl: "", token: "")
 
@@ -31,7 +36,10 @@ public struct RemoteConfig: Sendable, Equatable {
         serverToken: String = "",
         hubEnabled: Bool = false,
         hubId: String = "",
-        hubName: String = ""
+        hubName: String = "",
+        directEnabled: Bool = false,
+        directPort: UInt16 = DirectHubAddress.defaultPort,
+        directHubs: [DirectHub] = []
     ) {
         self.enabled = enabled
         self.relayUrl = relayUrl
@@ -40,7 +48,13 @@ public struct RemoteConfig: Sendable, Equatable {
         self.hubEnabled = hubEnabled
         self.hubId = hubId
         self.hubName = hubName
+        self.directEnabled = directEnabled
+        self.directPort = directPort
+        self.directHubs = directHubs
     }
+
+    /// Bu Mac başka Mac'lere açık mı (sunucudan ya da yerel ağdan).
+    public var isSharedAsHub: Bool { hubEnabled || directEnabled }
 
     /// Bağlanılacak sunucu; adres ya da token eksik/geçersizse `nil` (hiçbir kanal açılmaz).
     public var endpoint: RelayEndpoint? {
@@ -130,6 +144,8 @@ public enum RemoteEvent: Sendable, Equatable {
     case hubStateChanged(RemoteConnectionState)
     /// Hub'a bağlı controller'lar değişti.
     case hubControllersChanged([RemoteHubController])
+    /// Yerel ağ dinleyicisinin durumu (karar 216).
+    case directStatusChanged(RemoteDirectStatus)
     /// `remote.json` değişti (sunucu, hub ayarları…) — controller kendini yeniden kurar.
     case configChanged(RemoteConfig)
     /// Sunucu bağlantıyı kalıcı olarak reddetti; `nil` sorun giderildi (karar 146).

@@ -224,6 +224,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Lumi needs microphone access for Claude Code voice mode.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Lumi connects to other Macs on your network that you add by address in Remote.</string>
     <key>NSDesktopFolderUsageDescription</key>
     <string>Claude Code sessions running inside Lumi may read or write files here.</string>
     <key>NSDocumentsFolderUsageDescription</key>

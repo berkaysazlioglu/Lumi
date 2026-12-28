@@ -58,10 +58,10 @@ public struct RemoteRouteView: View {
             RemotePageScroll {
                 LumiSectionTitle(
                     title: "This Mac",
-                    description: "Share this Mac with other Macs on the same server, or connect to their terminals.")
+                    description: "Share this Mac with other Macs, through your server or directly on the local network.")
                 VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
                     RemoteServerSection(remote: remote, directoryIssue: controller.directoryIssue)
-                    if remote.hasServer { RemoteThisMacSection(remote: remote) }
+                    RemoteThisMacSection(remote: remote)
                 }
             }
         case .terminal:
@@ -75,7 +75,9 @@ public struct RemoteRouteView: View {
     }
 
     private var placeholderText: String {
-        if !remote.hasServer { return "Connect to a server in This Mac to see other Macs." }
+        if !remote.hasServer, controller.hubs.isEmpty {
+            return "Connect to a server in This Mac, or add a hub by its IP address."
+        }
         if controller.hubs.isEmpty { return "No other Mac is sharing on this server yet." }
         return "Pick a terminal on a hub to mirror it here."
     }

@@ -10,13 +10,22 @@ public struct RemoteHubInfo: Sendable, Equatable, Identifiable {
     public var isOnline: Bool
     public var lastSeenAt: Date?
     public var controllerCount: Int
+    /// Adresle eklenen hub'ın adresi (karar 216); sunucudan görülen hub'da `nil`.
+    public var address: String?
+    /// Sabitlenen kimliğin parmak izi (yalnız adresle eklenen hub).
+    public var fingerprint: String?
 
-    public init(id: String, name: String, isOnline: Bool, lastSeenAt: Date? = nil, controllerCount: Int = 0) {
+    public var isDirect: Bool { address != nil }
+
+    public init(id: String, name: String, isOnline: Bool, lastSeenAt: Date? = nil, controllerCount: Int = 0,
+                address: String? = nil, fingerprint: String? = nil) {
         self.id = id
         self.name = name
         self.isOnline = isOnline
         self.lastSeenAt = lastSeenAt
         self.controllerCount = controllerCount
+        self.address = address
+        self.fingerprint = fingerprint
     }
 }
 

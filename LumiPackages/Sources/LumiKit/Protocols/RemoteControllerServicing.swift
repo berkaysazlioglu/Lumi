@@ -48,11 +48,25 @@ public protocol RemoteControllerServicing: AnyObject {
     /// İzin / soru kartını cevaplar (`prompt_respond`).
     func respondPrompt(hubId: String, sessionId: String, itemId: String, revision: Int, answer: RemotePromptAnswer)
 
+    // MARK: Adresle eklenen hub'lar (karar 216)
+
+    /// Hub'ı listeye ekler (aynı adres varsa onu döner) ve kimliğini öğrenmeyi dener.
+    func addDirectHub(address: DirectHubAddress, name: String) async -> RemoteHubInfo
+    func removeDirectHub(_ hubId: String) async
+    /// Boş ad hub'ın kendi adına döner.
+    func renameDirectHub(_ hubId: String, name: String)
+
     func events() -> AsyncStream<RemoteControllerEvent>
 }
 
 public extension RemoteControllerServicing {
     var directoryIssue: RemoteServerIssue? { nil }
+
+    func addDirectHub(address: DirectHubAddress, name: String) async -> RemoteHubInfo {
+        RemoteHubInfo(id: address.description, name: name, isOnline: false, address: address.description)
+    }
+    func removeDirectHub(_ hubId: String) async {}
+    func renameDirectHub(_ hubId: String, name: String) {}
 
     func requestGrid(hubId: String, sessionId: String, grid: TerminalGrid) {}
 

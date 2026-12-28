@@ -41,12 +41,14 @@ final class RemoteFullChatTests: XCTestCase {
         return (parts[0], parts[1])
     }
 
+    private static let lanPort = Int.random(in: 49_200...60_000)
+
     private var ref: RemoteSessionRef { RemoteSessionRef(hubId: hubID, sessionId: id.description) }
     private var full: RemoteHubChat { store.fullChat(ref)!.hub }
 
     private func start(
         _ provider: AgentProvider, source: any TerminalChatTranscriptSourcing = FakeTerminalChatSource(events: []),
-        images: FakeTerminalChatImages = FakeTerminalChatImages(), latency: Duration = .zero
+        images: FakeTerminalChatImages = FakeTerminalChatImages(), latency: Duration = .zero, overLAN: Bool = false
     ) async throws {
         hubID = "hub-" + UUID().uuidString
         root = FileManager.default.temporaryDirectory.appendingPathComponent("lumi-full-chat-\(UUID().uuidString)")
@@ -55,7 +57,8 @@ final class RemoteFullChatTests: XCTestCase {
         let (url, token) = (Self.liveRelay?.url ?? "wss://test.invalid", Self.liveRelay?.token ?? "server-token-1234567890")
         try InProcessRelay.json([
             "enabled": false, "relayUrl": url, "token": "tok", "serverToken": token,
-            "hubEnabled": true, "hubId": hubID, "hubName": "Build Mac",
+            "hubEnabled": !overLAN, "hubId": hubID, "hubName": "Build Mac",
+            "directEnabled": overLAN, "directPort": Self.lanPort,
         ]).write(to: paths.remoteFile)
 
         stub = try ChatAgentStub(provider: provider, mode: .composer)
@@ -88,8 +91,14 @@ final class RemoteFullChatTests: XCTestCase {
         store.configure(
             endpoint: RelayEndpoint(url: url, token: token),
             identity: RemoteControllerIdentity(controllerId: "controller-0001", name: "Laptop", ownHubId: "own"))
-        let store = self.store!, ref = self.ref
+        let store = self.store!
+        if overLAN {
+            let hub = self.hub!
+            await waitUntil(timeout: .seconds(5), "dinleyici açılmadı: \(hub.directStatus)") { hub.directStatus.isListening }
+            hubID = await controller.addDirectHub(address: DirectHubAddress(host: "127.0.0.1", port: UInt16(Self.lanPort)), name: "").id
+        }
         await waitUntil(timeout: .seconds(5), "hub listelenmedi") { !store.hubs.isEmpty }
+        let ref = self.ref
         await store.connect(hubId: ref.hubId, password: "pw", remember: false)
         await waitUntil(timeout: .seconds(5), "tam chat gelmedi") { store.fullChat(ref) != nil }
         store.select(ref)
@@ -139,6 +148,19 @@ final class RemoteFullChatTests: XCTestCase {
             XCTAssertEqual(chat.composer(for: id).draft, "")
             try await tearDown()
         }
+    }
+
+    /// Aynı chat, sunucusuz yerel ağ bağlantısında (karar 216): gerçek şifreli soket.
+    func testFullChatWorksOverADirectConnection() async throws {
+        let long = String(repeating: "yerel ağ ", count: 200_000)
+        try await start(.claude, source: FakeTerminalChatSource(events: [.snapshot([record("a1", long)])]), overLAN: true)
+        let chat = full.chat, stub = self.stub!, id = self.id!
+        await chat.follow(id, try XCTUnwrap(full.terminals.meta(for: id)?.chatTranscript))
+        XCTAssertEqual(chat.session(for: id)?.rawEntries.first?.text.count ?? 0, long.trimmingCharacters(in: .whitespaces).count, accuracy: 1)
+        chat.composer(for: id).draft = "yerel ağdan selam"
+        await chat.send(id)
+        await waitUntil(timeout: .seconds(8), "mesaj ulaşmadı") { !stub.submitted.isEmpty }
+        XCTAssertEqual(stub.submitted, ["yerel ağdan selam"])
     }
 
     /// Hub'ın ekranı controller'ın gördüğünden farklıysa tek bayt yazılmaz.

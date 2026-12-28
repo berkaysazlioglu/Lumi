@@ -39,7 +39,7 @@ public final class RemoteControllerStore {
     /// Son başarısız eylemin kullanıcıya gösterilecek açıklaması.
     public private(set) var lastError: String?
 
-    private let service: any RemoteControllerServicing
+    let service: any RemoteControllerServicing
     private var consumeTask: Task<Void, Never>?
     @ObservationIgnored private var chatSessions: [RemoteSessionRef: RemoteChatSession] = [:]
 
@@ -314,7 +314,7 @@ public final class RemoteControllerStore {
         case RemoteServerIssue.unauthorized.rawValue: return RemoteServerIssue.unauthorized.message
         case RemoteServerIssue.tokenRevoked.rawValue: return RemoteServerIssue.tokenRevoked.message
         case RemoteServerIssue.networkNotAllowed.rawValue: return RemoteServerIssue.networkNotAllowed.message
-        default: return "Connection refused (\(reason))."
+        default: return describeDirectRejection(reason) ?? "Connection refused (\(reason))."
         }
     }
 }
