@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// SIGTERM'i düzgün kapanışa çevirir (karar 222): `install-on-quit.sh --now`
+/// SIGTERM'i düzgün kapanışa çevirir (karar 223): `install-on-quit.sh --now`
 /// Lumi'yi onay dialogu olmadan kapatır, ayarlar yine diske iner.
 ///
 /// Kapanış `deadline` içinde bitmezse (kilitli main thread, açık modal panel,

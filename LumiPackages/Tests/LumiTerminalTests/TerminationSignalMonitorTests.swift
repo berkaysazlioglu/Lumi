@@ -2,7 +2,7 @@ import Darwin
 import XCTest
 @testable import LumiTerminal
 
-/// Karar 222: SIGTERM süreci öldürmez, kapanış akışına devredilir.
+/// karar 223: SIGTERM süreci öldürmez, kapanış akışına devredilir.
 @MainActor
 final class TerminationSignalMonitorTests: XCTestCase {
     func testSIGTERMIsHandedToTheQuitFlowInsteadOfKillingTheProcess() async {

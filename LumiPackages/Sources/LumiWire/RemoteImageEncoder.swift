@@ -2,7 +2,20 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Uzak terminale yapıştırılan görseli relay frame'ine sığdırır (karar 143 ek).
+/// Uzak terminale yapıştırılan görsel — relay'in frame sınırına sığacak şekilde kodlanmış.
+public struct RemotePastedImage: Sendable, Equatable {
+    public let data: Data
+    /// `png` ya da `jpg`.
+    public let ext: String
+
+    public init(data: Data, ext: String) {
+        self.data = data
+        self.ext = ext
+    }
+}
+
+/// Uzak terminale yapıştırılan görseli relay frame'ine sığdırır (karar 143 ek);
+/// telefon da gönderdiği görseli bununla küçültür (karar 222).
 ///
 /// Saf ImageIO — iş parçacığı güvenli, main dışında koşabilir. Zaten PNG/JPEG olan ve
 /// sınırlar içindeki görsel bayt bayt korunur; değilse uzun kenar Claude'un kullandığı

@@ -10,7 +10,8 @@ import XCTest
 /// `LumiDropdown`, `LumiSegmented`, `SettingsToggleField` ve
 /// `LumiActionButton` kullanılır.
 ///
-/// Remote route'unun kuralı daha geniştir (bütün `LumiUI/Remote/**`): native
+/// Remote'un kuralı daha geniştir (bütün `LumiUI/Remote/**` ve Projects ▸ `Remote`
+/// bölümü, `LumiUI/Sidebar/Remote/**`): native
 /// `Menu` / `contextMenu` yerine `PopoverMenu` (+ `onRightClick`),
 /// `ProgressView` yerine `LumiSpinner`, çıplak `TextField` yerine
 /// `LumiTextInput`, `.borderless` buton yerine `IconButton` /
@@ -47,8 +48,8 @@ final class SettingsNativeControlLintTests: XCTestCase {
         "Shell/OnboardingView.swift",
     ]
 
-    /// Remote route'u (sidebar, hub ağacı, ayna başlığı, chat).
-    private static let remotePaths = ["Remote"]
+    /// Remote route'u (sayfalar, ayna başlığı, chat) ve Projects panelindeki hub ağacı.
+    private static let remotePaths = ["Remote", "Sidebar/Remote"]
 
     func testSettingsSurfacesUseLumiControlsOnly() throws {
         XCTAssertEqual(try Self.offenders(in: Self.scannedPaths, rule: Self.nativeControl), [],
@@ -78,7 +79,7 @@ final class SettingsNativeControlLintTests: XCTestCase {
             #"LumiToggleSwitch(isOn: $remember, label: Self.rememberTitle)"#,
             #"LumiSpinner(size: .caption, label: "Syncing")"#,
             #"LumiTextInput(text: $text, placeholder: "Password", isSecure: true)"#,
-            #"RemoteTextButton(title: "Dismiss") { controller.dismissError() }"#,
+            #"RemoteTextButton(title: "Stop", kind: .destructive) { interrupt() }"#,
             #"IconButton(systemName: "plus", label: "Open a terminal on the hub") { open() }"#,
             #".onRightClick { showsMenu = true }"#,
             #".buttonStyle(.plain)"#,

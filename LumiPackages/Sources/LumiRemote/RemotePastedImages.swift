@@ -37,6 +37,18 @@ enum RemotePastedImages {
     /// Görseli yazar, eskileri temizler ve terminale yazılacak metni döner.
     static func store(_ data: Data, format: Format,
                       directory: URL = defaultDirectory, now: Date = Date()) throws -> String {
+        let url = try storeFile(data, format: format, directory: directory, now: now)
+        return url.path.contains(where: { " '\"\\$`!*?[]();&|<>".contains($0) }) ? shellQuoted(url.path) : url.path
+    }
+
+    /// Yüklenmiş görselin dosyası; ad bu dizinin dışına çıkamaz.
+    static func storedFile(named name: String, in directory: URL) -> URL? {
+        guard name.range(of: #"^pasted-[0-9]+-[0-9a-f]+\.(png|jpg)$"#, options: .regularExpression) != nil else { return nil }
+        let url = directory.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    static func storeFile(_ data: Data, format: Format, directory: URL, now: Date = Date()) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         prune(directory, now: now)
@@ -44,7 +56,7 @@ enum RemotePastedImages {
         let url = directory.appendingPathComponent(
             "pasted-\(stamp)-\(UUID().uuidString.prefix(8).lowercased()).\(format.rawValue)")
         try data.write(to: url, options: .atomic)
-        return url.path.contains(where: { " '\"\\$`!*?[]();&|<>".contains($0) }) ? shellQuoted(url.path) : url.path
+        return url
     }
 
     static var defaultDirectory: URL {

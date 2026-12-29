@@ -17,7 +17,7 @@ nonisolated(unsafe) private let sweepSlots: UnsafeMutablePointer<pid_t> = {
     return pointer
 }()
 
-/// Karar 222: açıkken ilk SIGTERM süreci öldürmez, `TerminationSignalMonitor`'a
+/// Karar 223: açıkken ilk SIGTERM süreci öldürmez, `TerminationSignalMonitor`'a
 /// bırakılır; ikincisi eskisi gibi süpürüp öldürür. Signal handler'dan okunur.
 nonisolated(unsafe) private var defersNextTermination: Int32 = 0
 

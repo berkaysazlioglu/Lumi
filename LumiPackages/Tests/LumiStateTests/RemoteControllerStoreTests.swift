@@ -2,80 +2,82 @@ import Testing
 import Foundation
 @testable import LumiState
 import LumiKit
+import LumiTestSupport
 
 // Remote route'unun seçim mantığı (docs/design/08, Faz 3).
 
 @MainActor
-private final class FakeController: RemoteControllerServicing {
-    var directoryState: RemoteConnectionState = .disconnected
-    var hubs: [RemoteHubInfo] = []
-    var nextSessionId: String? = "new-session"
-    var startError: Error?
-    private let broadcaster = EventBroadcaster<RemoteControllerEvent>()
-
-    func emit(_ event: RemoteControllerEvent) { broadcaster.send(event) }
-    func linkState(_ hubId: String) -> RemoteHubLinkState { .connected }
-    func snapshot(_ hubId: String) -> RemoteHubSnapshot? { nil }
-    func configure(endpoint: RelayEndpoint?, identity: RemoteControllerIdentity) {}
-    func stop() {}
-    func connect(hubId: String, password: String?, remember: Bool) async {}
-    func disconnect(hubId: String) {}
-    func hasRememberedPassword(hubId: String) async -> Bool { false }
-    func terminalOutput(hubId: String, sessionId: String) -> AsyncStream<RemoteTerminalChunk> { AsyncStream { $0.finish() } }
-    func sendInput(hubId: String, sessionId: String, data: Data) { inputs.append(data) }
-    func sendText(hubId: String, sessionId: String, text: String, submit: Bool) async throws {}
-    func readTerminal(hubId: String, sessionId: String) async throws -> RemoteTerminalReading { .screen("") }
-    private(set) var startedAt: [(path: String, kind: RemoteSessionKind)] = []
-    func startSession(hubId: String, checkoutPath: String, kind: RemoteSessionKind, prompt: String) async throws -> String? {
-        startedAt.append((checkoutPath, kind))
-        if let startError { throw startError }
-        return nextSessionId
-    }
-    private(set) var closed: [String] = []
-    func closeSession(hubId: String, sessionId: String) async throws { closed.append(sessionId) }
-    func events() -> AsyncStream<RemoteControllerEvent> { broadcaster.stream() }
-
-    // Chat (karar 143 ek)
-    private(set) var chatSubscriptions: [String?] = []
-    private(set) var chatSent: [String] = []
-    private(set) var answers: [(itemId: String, revision: Int, answer: RemotePromptAnswer)] = []
-    private(set) var inputs: [Data] = []
-    private var chatContinuation: AsyncStream<RemoteChatEvent>.Continuation?
-
-    func chatEvents(hubId: String, sessionId: String, afterId: String?) -> AsyncStream<RemoteChatEvent> {
-        chatSubscriptions.append(afterId)
-        let (stream, continuation) = AsyncStream.makeStream(of: RemoteChatEvent.self)
-        chatContinuation = continuation
-        return stream
-    }
-    func emitChat(_ event: RemoteChatEvent) { chatContinuation?.yield(event) }
-    func sendChat(hubId: String, sessionId: String, text: String) { chatSent.append(text) }
-    func respondPrompt(hubId: String, sessionId: String, itemId: String, revision: Int, answer: RemotePromptAnswer) {
-        answers.append((itemId, revision, answer))
-    }
-}
-
-@MainActor
 struct RemoteControllerStoreTests {
     @Test func startedSessionBecomesTheSelection() async {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let store = RemoteControllerStore(service: fake)
         await store.startSession(hubId: "build", checkoutPath: "/p", kind: .shell)
         #expect(store.selectedSession == RemoteSessionRef(hubId: "build", sessionId: "new-session"))
-        #expect(store.selectedHubId == "build")
+        #expect(store.page == .terminal)
     }
 
-    @Test func failedStartShowsTheReason() async {
-        let fake = FakeController()
+    /// Projects panelinden (oturum açık değilken) başarısız olan eylem de görünür: tek
+    /// kanal toast, başlığı hub'ın adı.
+    @Test func failedStartIsReportedAsAToastWithoutASelection() async {
+        let fake = FakeRemoteControllerService(hubs: [RemoteHubInfo(id: "build", name: "Build Mac", isOnline: true)])
         fake.startError = RemoteControllerError.failed("unknown_repo")
-        let store = RemoteControllerStore(service: fake)
-        await store.startSession(hubId: "build", checkoutPath: "/p", kind: .shell)
+        let toasts = ToastStore(autoDismissAfter: 60)
+        let store = RemoteControllerStore(service: fake, toasts: toasts)
+
+        let started = await store.startSession(hubId: "build", checkoutPath: "/p", kind: .shell)
+
+        #expect(started == nil)
         #expect(store.lastError == "The hub refused: unknown_repo")
         #expect(store.selectedSession == nil)
+        #expect(store.page == .thisMac)
+        #expect(toasts.toasts.map(\.kind) == [.error])
+        #expect(toasts.toasts.map(\.title) == ["Build Mac"])
+        #expect(toasts.toasts.map(\.message) == ["The hub refused: unknown_repo"])
+
+        await store.startSession(hubId: "build", checkoutPath: "/p", kind: .shell)
+        #expect(toasts.toasts.count == 1, "ekrandaki toast'ın aynısı eklenmez")
+    }
+
+    /// Aynı (zaten seçili) terminale yeniden tıklamak da başka sayfadan ona döner.
+    @Test func selectingAlwaysOpensTheTerminalPage() {
+        let store = RemoteControllerStore(service: FakeRemoteControllerService())
+        let ref = RemoteSessionRef(hubId: "build", sessionId: "s1")
+        #expect(store.page == .thisMac)
+        store.select(ref)
+        #expect(store.page == .terminal)
+        store.page = .thisMac
+        #expect(store.selectedSession == ref, "sayfa değişimi seçimi düşürmez")
+        store.select(ref)
+        #expect(store.page == .terminal)
+    }
+
+    /// Akordeon yok: birine bağlanmak ya da ondan terminal seçmek ötekini etkilemez.
+    @Test func hubsStayConnectedSideBySide() async {
+        let fake = FakeRemoteControllerService()
+        let store = RemoteControllerStore(service: fake)
+        store.start()
+        func snapshot(_ id: String) -> RemoteHubSnapshot {
+            RemoteHubSnapshot(sessions: [RemoteSessionInfo(id: id, repoName: "lumi", status: "idle")])
+        }
+        fake.emitConnected("build", snapshot("b1"))
+        fake.emitConnected("office", snapshot("o1"))
+        await waitUntil { store.snapshots.count == 2 }
+
+        store.select(RemoteSessionRef(hubId: "build", sessionId: "b1"))
+        await store.connect(hubId: "office", password: nil, remember: true)
+        #expect(store.selectedSession == RemoteSessionRef(hubId: "build", sessionId: "b1"))
+        store.select(RemoteSessionRef(hubId: "office", sessionId: "o1"))
+        #expect(store.linkState("build").isConnected && store.linkState("office").isConnected)
+        #expect(store.snapshots["build"] == snapshot("b1"))
+        #expect(store.snapshots["office"] == snapshot("o1"))
+
+        store.disconnect(hubId: "build")
+        #expect(store.selectedSession == RemoteSessionRef(hubId: "office", sessionId: "o1"))
+        #expect(fake.disconnects == ["build"])
     }
 
     @Test func selectionClearsWhenTheTerminalDisappearsFromTheHub() async throws {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let store = RemoteControllerStore(service: fake)
         store.start()
         store.select(RemoteSessionRef(hubId: "build", sessionId: "s1"))
@@ -88,11 +90,12 @@ struct RemoteControllerStoreTests {
         fake.emit(.snapshotChanged(hubId: "build", RemoteHubSnapshot(sessions: [])))
         await waitUntil { store.selectedSession == nil }
         #expect(store.selectedSession == nil)
+        #expect(store.page == .terminal, "sayfa boş durumla açık kalır")
     }
 
     /// ⌘T: seçili uzak terminalin checkout'unda yeni Claude; serbest terminalde/seçimsiz no-op.
     @Test func commandTOpensClaudeBesideTheSelectedTerminal() async throws {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let store = RemoteControllerStore(service: fake)
         store.start()
         #expect(!store.startSessionBesideSelection())
@@ -109,15 +112,15 @@ struct RemoteControllerStoreTests {
         store.select(RemoteSessionRef(hubId: "build", sessionId: "s1"))
         #expect(store.startSessionBesideSelection())
         await waitUntil { store.selectedSession?.sessionId == "new-session" }
-        #expect(fake.startedAt.map(\.path) == ["/p/wt"])
-        #expect(fake.startedAt.first?.kind == .claude(model: nil))
+        #expect(fake.starts.map(\.checkoutPath) == ["/p/wt"])
+        #expect(fake.starts.first?.kind == .claude(model: nil))
         #expect(store.selectedSession == RemoteSessionRef(hubId: "build", sessionId: "new-session"))
     }
 
     /// Kullanıcı kararı 2026-11-09: Claude terminali chat'te açılır; diğerleri ham aynada.
     /// Başlıktan seçilen görünüm terminal başına kalır.
     @Test func claudeTerminalsOpenInChatOthersInTheMirror() async throws {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let store = RemoteControllerStore(service: fake)
         store.start()
         fake.emit(.linkChanged(hubId: "build", .connected))
@@ -135,7 +138,7 @@ struct RemoteControllerStoreTests {
 
     /// ⌘W Remote route'unda seçili HUB terminalini kapatır; seçim yoksa hiçbir şey yapmaz.
     @Test func closeSelectedSessionClosesTheHubTerminal() async throws {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let store = RemoteControllerStore(service: fake)
         store.start()
         store.closeSelectedSession()
@@ -144,17 +147,17 @@ struct RemoteControllerStoreTests {
             RemoteSessionInfo(id: "s1", repoName: "lumi", status: "idle"),
         ])))
         await waitUntil { store.snapshots["build"] != nil }
-        #expect(fake.closed.isEmpty)
+        #expect(fake.closes.isEmpty)
         store.select(RemoteSessionRef(hubId: "build", sessionId: "s1"))
         store.closeSelectedSession()
-        await waitUntil { !fake.closed.isEmpty && store.selectedSession == nil }
-        #expect(fake.closed == ["s1"])
+        await waitUntil { !fake.closes.isEmpty && store.selectedSession == nil }
+        #expect(fake.closes.map(\.sessionId) == ["s1"])
         #expect(store.selectedSession == nil)
     }
 
     /// Taslak oturumda durur: başka terminale geçip dönünce (görünüm yeniden kurulur) kalır.
     @Test func composerDraftSurvivesSwitchingTerminals() {
-        let store = RemoteControllerStore(service: FakeController())
+        let store = RemoteControllerStore(service: FakeRemoteControllerService())
         store.chatSession(chatRef).composerDraft = "half-written"
         _ = store.chatSession(RemoteSessionRef(hubId: "build", sessionId: "other"))
         #expect(store.chatSession(chatRef).composerDraft == "half-written")
@@ -193,7 +196,7 @@ private func approval(_ itemId: String, state: ChatPromptState = .pending) -> Ch
 @MainActor
 struct RemoteChatSessionTests {
     @Test func snapshotAnchorsAppendsAndUnanchoredAppendsAreDropped() async throws {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let chat = RemoteChatSession(ref: chatRef, service: fake)
         chat.start()
         #expect(chat.isSyncing)
@@ -209,7 +212,7 @@ struct RemoteChatSessionTests {
     }
 
     @Test func sentMessageShowsUntilTheTranscriptEchoesIt() {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let chat = RemoteChatSession(ref: chatRef, service: fake)
         chat.start()
         chat.apply(.snapshot([message("a0", .assistant, "Merhaba")], hasEarlier: false))
@@ -222,7 +225,7 @@ struct RemoteChatSessionTests {
     }
 
     @Test func reopeningAsksOnlyForWhatIsMissing() {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let chat = RemoteChatSession(ref: chatRef, service: fake)
         chat.start()
         chat.apply(.snapshot([message("m1", .user, "a"), message("m2", .assistant, "b")], hasEarlier: false))
@@ -238,7 +241,7 @@ struct RemoteChatSessionTests {
     }
 
     @Test func promptsComeAndGoWithTheHubsBroadcast() {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let chat = RemoteChatSession(ref: chatRef, service: fake)
         chat.apply(.prompt(approval("p1")))
         #expect(chat.activePrompt?.itemId == "p1")
@@ -250,7 +253,7 @@ struct RemoteChatSessionTests {
     }
 
     @Test func stopSendsEscOnceAndClearsWhenTheTurnEnds() {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let chat = RemoteChatSession(ref: chatRef, service: fake)
         chat.interrupt()
         #expect(fake.inputs.isEmpty, "boştaki Claude'a Esc gitmez")
@@ -264,7 +267,7 @@ struct RemoteChatSessionTests {
     }
 
     @Test func storeKeepsOneChatPerTerminalAndDropsItWhenTheTerminalCloses() async throws {
-        let fake = FakeController()
+        let fake = FakeRemoteControllerService()
         let store = RemoteControllerStore(service: fake)
         store.start()
         #expect(store.chatSession(chatRef) === store.chatSession(chatRef))

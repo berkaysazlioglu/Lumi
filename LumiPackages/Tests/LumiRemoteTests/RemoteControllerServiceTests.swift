@@ -16,7 +16,7 @@ private final class ControllerFixture {
     private(set) var service: RemoteControllerService!
 
     init() {
-        service = RemoteControllerService(keychain: keychain) { [unowned self] in
+        service = RemoteControllerService(keychain: keychain, scheduler: InstantScheduler()) { [unowned self] in
             let connection = FakeRelayConnection()
             self.connections.append(connection)
             return connection
@@ -208,6 +208,54 @@ struct RemoteControllerServiceTests {
         #expect(await f.link.lastStrings(type: "unsubscribe") == ["sessionId": "s1", "mode": "chat"])
     }
 
+    /// Karar 221: ajana metin bracketed paste ile, Enter ayrı komutla gider.
+    @Test func textForAnAgentIsPastedThenSubmittedSeparately() async throws {
+        let f = ControllerFixture()
+        try await f.configure()
+        try await f.connectAccepted()
+        let service = f.service!
+        let send = Task { try await service.sendText(hubId: "build", sessionId: "s1", text: "line 1\nline 2", submit: true) }
+        try await f.answerLastCommand()
+        try await send.value
+        #expect(await f.link.allStrings(type: "input").map { $0["data"] } == [
+            Data("\u{1B}[200~line 1\nline 2\u{1B}[201~".utf8).base64EncodedString(),
+        ])
+        let command = try #require(await f.link.allStrings(type: "command").last)
+        #expect(command["action"] == "send_text" && command["text"] == "")
+        let types = await f.link.sentTypes()
+        #expect(try #require(types.firstIndex(of: "input")) < #require(types.firstIndex(of: "command")))
+    }
+
+    /// Yapıştırmayla Enter arasında menü açıldıysa Enter onu cevaplardı.
+    @Test func enterIsNotPressedOnceTheAgentAsks() async throws {
+        let f = ControllerFixture()
+        try await f.configure()
+        try await f.connectAccepted()
+        await f.link.injectInbound(type: "sessions", payload: ["sessions": [
+            ["id": "s1", "repoName": "lumi", "status": "working", "provider": "claude", "awaitingDecision": true],
+        ]])
+        try await waitUntil { f.service.snapshot("build")?.session("s1")?.awaitingDecision == true }
+        await #expect(throws: RemoteControllerError.decisionPending) {
+            try await f.service.sendText(hubId: "build", sessionId: "s1", text: "next", submit: true)
+        }
+        #expect(await f.link.count(type: "command") == 0)
+    }
+
+    /// Shell satırı olduğu gibi gider.
+    @Test func textForAShellIsSentAsOneLine() async throws {
+        let f = ControllerFixture()
+        try await f.configure()
+        try await f.connectAccepted()
+        await f.link.injectInbound(type: "sessions", payload: ["sessions": [["id": "sh", "repoName": "lumi", "status": "idle"]]])
+        try await waitUntil { f.service.snapshot("build")?.session("sh") != nil }
+        let service = f.service!
+        let send = Task { try await service.sendText(hubId: "build", sessionId: "sh", text: "git pull", submit: true) }
+        try await f.answerLastCommand()
+        try await send.value
+        #expect(await f.link.allStrings(type: "command").last?["text"] == "git pull")
+        #expect(await f.link.count(type: "input") == 0)
+    }
+
     /// Ekran okuması `read_screen` komutuyla düz metin alır; açık aynanın aboneliğine dokunmaz.
     @Test func screenReadUsesTheReadScreenCommand() async throws {
         let f = ControllerFixture()
@@ -226,6 +274,17 @@ struct RemoteControllerServiceTests {
         #expect(await f.link.count(type: "subscribe") == 1)
         #expect(await f.link.count(type: "unsubscribe") == 0, "açık ayna varken abonelik bırakılmaz")
         _ = mirror
+    }
+
+    /// Karar 221: hub'ın emülatörü yazılmamış hücreyi NUL döker.
+    @Test func screenReadTurnsUntouchedCellsIntoSpaces() async throws {
+        let f = ControllerFixture()
+        try await f.configure()
+        try await f.connectAccepted()
+        let service = f.service!
+        let read = Task { try await service.readScreen(hubId: "build", sessionId: "s1") }
+        try await f.answerLastCommand(data: ["text": "❯\u{0}1.\u{0}Yes\n\u{0}\u{0}2.\u{0}No\n"])
+        #expect(try await read.value == "❯ 1. Yes\n  2. No\n")
     }
 
     /// `read_screen`'i bilmeyen eski hub'da scrollback snapshot'ına düşülür.

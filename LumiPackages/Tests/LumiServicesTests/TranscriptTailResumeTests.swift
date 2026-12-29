@@ -36,7 +36,7 @@ final class TranscriptTailResumeTests: XCTestCase {
     }
 
     private func steps(resumingAt start: TranscriptTail.Position?) -> AsyncStream<Step> {
-        TranscriptTail.stream(file: file, pollInterval: .milliseconds(15), resumingAt: start) { lines, isSnapshot, position in
+        TranscriptTail.stream(file: TranscriptFile(file), pollInterval: .milliseconds(15), resumingAt: start) { lines, isSnapshot, position, _ in
             // Boş olmayan her okuma ve ilk anlık görüntü bildirilir.
             guard isSnapshot || !lines.isEmpty else { return nil }
             return Step(lines: lines.map { String(decoding: $0.data, as: UTF8.self) }, isSnapshot: isSnapshot, position: position)

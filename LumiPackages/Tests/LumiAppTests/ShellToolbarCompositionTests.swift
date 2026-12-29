@@ -378,6 +378,7 @@ private struct ShellFixture {
             fileViewer: FileViewerStore(git: git, toasts: toasts),
             settings: shared.settings,
             remote: RemoteStore(service: FakeRemoteService()),
+            remoteController: RemoteControllerStore(service: FakeRemoteControllerService()),
             sessionSchedule: SessionScheduleStore(starter: FakeSessionStarterService()),
             looseTerminals: LooseTerminalStore(config: config, toasts: toasts),
             toasts: toasts,

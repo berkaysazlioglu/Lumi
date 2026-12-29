@@ -52,6 +52,18 @@ struct RemoteCommandHandlerTests {
         #expect(meta.provider == nil)
     }
 
+    /// Karar 221: controller metni önce yapıştırır, sonra boş `send_text` ile yalnız Enter bastırır.
+    @Test func emptySendTextOnlyPressesEnter() async throws {
+        let term = FakeTerminalService()
+        let meta = try term.spawn(repoPath: "/repo", task: nil, command: "claude")
+        let handler = RemoteCommandHandler(terminal: term, trust: FakeClaudeWorkspaceTrust(), config: FakeConfigService())
+        let result = await handler.handle([
+            "action": "send_text", "sessionId": meta.id.description, "text": "", "commandId": "cmd-1",
+        ])
+        #expect(result.ok)
+        #expect(term.writtenTexts.last?.text == "\r")
+    }
+
     // MARK: - kind=chat start_session (karar 80: telefon chat'i de claude TERMİNALİ açar)
 
     /// Karar 80: telefon-başlatılan chat, başsız stream-json değil, masaüstünde de

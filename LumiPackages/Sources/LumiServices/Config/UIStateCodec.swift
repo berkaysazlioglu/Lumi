@@ -111,6 +111,19 @@ enum UIStateCodec {
         if let collapsed = JSONValue.bool(dict["sourceControlChangesCollapsed"]) {
             state.sourceControlChangesCollapsed = collapsed
         }
+        // Additive: Projects ▸ `Remote` daraltması (karar 150 kuralı). Yoksa nil → açık.
+        if let collapsed = JSONValue.bool(dict["sidebarRemoteCollapsed"]) {
+            state.sidebarRemoteCollapsed = collapsed
+        }
+        if let raw = dict["collapsedRemoteHubs"] as? [Any] {
+            state.collapsedRemoteHubs = raw.compactMap { $0 as? String }
+        }
+        if let raw = dict["collapsedRemoteProjects"] as? [Any] {
+            state.collapsedRemoteProjects = raw.compactMap { $0 as? String }
+        }
+        if let raw = dict["collapsedRemoteAgentLists"] as? [Any] {
+            state.collapsedRemoteAgentLists = raw.compactMap { $0 as? String }
+        }
         return state
     }
 
@@ -208,6 +221,19 @@ enum UIStateCodec {
         }
         if let collapsed = state.sourceControlChangesCollapsed {
             overlay["sourceControlChangesCollapsed"] = collapsed
+        }
+        // Additive: Projects ▸ `Remote` daraltması — aynı nil/boş kuralı.
+        if let collapsed = state.sidebarRemoteCollapsed {
+            overlay["sidebarRemoteCollapsed"] = collapsed
+        }
+        if let hubs = state.collapsedRemoteHubs {
+            overlay["collapsedRemoteHubs"] = hubs
+        }
+        if let projects = state.collapsedRemoteProjects {
+            overlay["collapsedRemoteProjects"] = projects
+        }
+        if let agentLists = state.collapsedRemoteAgentLists {
+            overlay["collapsedRemoteAgentLists"] = agentLists
         }
         // legacyGridColumns YAZILMAZ: yalnız okuma yönlü migration girdisi;
         // ham `gridColumns` anahtarı merge'le diskte aynen kalır.

@@ -20,6 +20,7 @@ public actor DemoRelayClient: RelayClienting {
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var streamTask: Task<Void, Never>?
     private var terminalSeq: [String: Int] = [:]
+    private var images: [String: Data] = [:]
 
     public static let defaultReplyDelay: Duration = .seconds(2)
     public static let defaultConnectDelay: Duration = .milliseconds(400)
@@ -143,6 +144,17 @@ public actor DemoRelayClient: RelayClienting {
         case let .sendText(sessionId, text):
             spawn { await self.runChatTurn(sessionId, text: text) }
             reply(id, ok: true)
+        case .readImage(_, let imageId):
+            let data = imageId == DemoImages.boardID ? DemoImages.board() : images[imageId]
+            reply(id, ok: data != nil, error: data == nil ? "image_not_found" : nil,
+                  data: data.map { ["image": $0.base64EncodedString(), "ext": "png"] })
+        case .uploadImage(_, let image):
+            let name = "demo-image-\(images.count + 1)"
+            images[name] = image.data
+            reply(id, ok: true, data: ["name": name])
+        case let .sendMessage(sessionId, text, images):
+            spawn { await self.runChatTurn(sessionId, text: text, images: images) }
+            reply(id, ok: true)
         case .pressKey, .getHistory:
             reply(id, ok: true)
         }
@@ -211,9 +223,9 @@ public actor DemoRelayClient: RelayClienting {
 
     // MARK: Chat turns
 
-    private func runChatTurn(_ sid: String, text: String) async {
+    private func runChatTurn(_ sid: String, text: String, images: [String] = []) async {
         guard world.session(sid) != nil else { return }
-        let userMessages = world.appendChat(sid, nowMs: nowMs) { $0.user(text) }
+        let userMessages = world.appendChat(sid, nowMs: nowMs) { $0.user(text, images: images) }
         emit(.message(.chatAppend(sessionId: sid, messages: userMessages)))
         beginTurn(sid, tool: nil, streamingText: DemoReplies.streamingPreview(for: text))
         try? await Task.sleep(for: replyDelay)
@@ -300,9 +312,9 @@ public actor DemoRelayClient: RelayClienting {
     }
 
     private func reply(_ commandId: String, ok: Bool, error: String? = nil,
-                       sessionId: String? = nil, branches: [String]? = nil) {
+                       sessionId: String? = nil, branches: [String]? = nil, data: [String: String]? = nil) {
         emit(.message(.commandResult(CommandResult(commandId: commandId, ok: ok, error: error,
-                                                   sessionId: sessionId, branches: branches))))
+                                                   sessionId: sessionId, branches: branches, data: data))))
     }
 
     private func emit(_ event: ClientEvent) {

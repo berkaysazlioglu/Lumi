@@ -4,6 +4,8 @@ import Foundation
 public enum TUIItem: Sendable, Equatable {
     /// `> prompt`
     case user(String)
+    /// An image the user attached; the id is asked from the Mac (decision 222).
+    case image(id: String)
     /// `⏺ prose` (markdown)
     case assistant(String)
     /// `⏺ Name(preview)` + `⎿ output`; `result == nil` while it runs.
@@ -15,10 +17,13 @@ public enum TUIItem: Sendable, Equatable {
 public struct TUIToolResult: Sendable, Equatable {
     public let output: String
     public let isError: Bool
+    /// Ids of the images the tool returned (decision 222) — e.g. a file Claude `Read`.
+    public let images: [String]
 
-    public init(output: String, isError: Bool) {
+    public init(output: String, isError: Bool, images: [String] = []) {
         self.output = output
         self.isError = isError
+        self.images = images
     }
 }
 
@@ -29,17 +34,22 @@ public func tuiItems(for turn: FoldedTurn) -> [TUIItem] {
     var items: [TUIItem] = []
     var openTools: [Int] = []
     for message in [turn.message] + turn.toolActivity {
+        let hasImages = message.blocks.contains { if case .image = $0 { true } else { false } }
         for block in message.blocks {
             switch block {
             case let .text(text, _):
-                items.append(message.role == .user ? .user(text) : .assistant(text))
+                guard message.role == .user else { items.append(.assistant(text)); continue }
+                let shown = hasImages ? ChatImagePlaceholders.trimmingEnds(text) : text
+                if !shown.isEmpty { items.append(.user(shown)) }
             case let .toolCall(name, preview, _):
                 openTools.append(items.count)
                 items.append(.tool(name: name, preview: preview, result: nil))
-            case let .toolResult(output, isError):
-                attach(TUIToolResult(output: output, isError: isError), to: &items, open: &openTools)
+            case let .toolResult(output, isError, images):
+                attach(TUIToolResult(output: output, isError: isError, images: images), to: &items, open: &openTools)
             case let .subagentGroup(_, agents):
                 items += agents.map { .subagent(label: $0.label, state: $0.state) }
+            case let .image(id):
+                items.append(.image(id: id))
             case .imageRef, .unknown:
                 continue
             }

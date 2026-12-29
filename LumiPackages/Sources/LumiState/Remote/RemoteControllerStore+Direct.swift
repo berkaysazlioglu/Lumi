@@ -19,7 +19,6 @@ public extension RemoteControllerStore {
 
     func removeDirectHub(_ hubId: String) async {
         if selectedSession?.hubId == hubId { selectedSession = nil }
-        if selectedHubId == hubId { selectedHubId = nil }
         await service.removeDirectHub(hubId)
     }
 

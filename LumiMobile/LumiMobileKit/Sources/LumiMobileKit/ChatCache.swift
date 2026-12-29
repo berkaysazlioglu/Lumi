@@ -40,7 +40,8 @@ public final class FileChatCache: ChatCaching, @unchecked Sendable {
     public static let maxMessages = 200
     /// 2: build 495 could cache a list built from unanchored appends (no history before
     /// them); bumping drops those files once, and the next subscribe fetches in full.
-    private static let formatVersion = 2
+    /// 3: older files hold no image ids (decision 222), and a delta subscribe would never add them.
+    private static let formatVersion = 3
 
     private let directory: URL
     private let queue = DispatchQueue(label: "com.lumi.mobile.chat-cache", qos: .utility)

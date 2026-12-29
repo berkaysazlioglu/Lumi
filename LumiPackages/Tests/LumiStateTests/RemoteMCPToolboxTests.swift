@@ -20,7 +20,7 @@ private final class ScriptedController: RemoteControllerServicing {
                 RemoteSessionInfo(id: "bbbbbbbb-2222", repoName: "game", status: "idle"),
             ],
             projects: [RemoteProjectNode(path: "/w/game", name: "Game", checkouts: [
-                RemoteCheckoutNode(path: "/w/game", title: "main", kind: "root", branch: "main", agentIds: ["aaaaaaaa-1111", "bbbbbbbb-2222"]),
+                RemoteCheckoutNode(path: "/w/game", title: "main", kind: "original", branch: "main", agentIds: ["aaaaaaaa-1111", "bbbbbbbb-2222"]),
             ])]),
     ]
     var reading: RemoteTerminalReading = .screen("")
@@ -29,6 +29,12 @@ private final class ScriptedController: RemoteControllerServicing {
     private(set) var started: [(String, RemoteSessionKind, String)] = []
     private(set) var inputs: [(String, Data)] = []
     private(set) var disconnected: [String] = []
+
+    func setStatus(_ id: String, _ status: String, awaitingDecision: Bool = false) {
+        guard let index = snapshots["hub-build"]?.sessions.firstIndex(where: { $0.id == id }) else { return }
+        snapshots["hub-build"]?.sessions[index].status = status
+        snapshots["hub-build"]?.sessions[index].awaitingDecision = awaitingDecision
+    }
 
     func linkState(_ hubId: String) -> RemoteHubLinkState { links[hubId] ?? .disconnected }
     func snapshot(_ hubId: String) -> RemoteHubSnapshot? { snapshots[hubId] }
@@ -49,6 +55,7 @@ private final class ScriptedController: RemoteControllerServicing {
     func closeSession(hubId: String, sessionId: String) async throws {}
     func sendText(hubId: String, sessionId: String, text: String, submit: Bool) async throws { sent.append((sessionId, text, submit)) }
     func readTerminal(hubId: String, sessionId: String) async throws -> RemoteTerminalReading { reading }
+    func readScreen(hubId: String, sessionId: String) async throws -> String { "" }
     func chatEvents(hubId: String, sessionId: String, afterId: String?) -> AsyncStream<RemoteChatEvent> { AsyncStream { $0.finish() } }
     func sendChat(hubId: String, sessionId: String, text: String) {}
     func respondPrompt(hubId: String, sessionId: String, itemId: String, revision: Int, answer: RemotePromptAnswer) {}
@@ -142,12 +149,31 @@ struct RemoteMCPToolboxTests {
 
     @Test func sendSubmitsByDefault() async {
         let controller = ScriptedController()
+        controller.setStatus("aaaaaaaa-1111", "waiting-seen")
         let toolbox = RemoteMCPToolbox(controller: controller)
         _ = await call(toolbox, RemoteMCPTools.sendToTerminal, ["hub": "Build Mac", "terminal_id": "aaaaaaaa-1111", "text": "git pull"])
         _ = await call(toolbox, RemoteMCPTools.sendToTerminal, ["hub": "Build Mac", "terminal_id": "aaaaaaaa-1111", "text": "y", "submit": false])
         #expect(controller.sent.map(\.2) == [true, false])
         let empty = await call(toolbox, RemoteMCPTools.sendToTerminal, ["hub": "Build Mac", "terminal_id": "aaaaaaaa-1111", "text": ""])
         #expect(empty.isError)
+    }
+
+    /// Karar 221: çalışan ya da karar bekleyen ajana prompt yazılmaz; shell'e hep yazılır.
+    @Test func sendRefusesABusyAgent() async {
+        let controller = ScriptedController()
+        let toolbox = RemoteMCPToolbox(controller: controller)
+        let args: [String: Any] = ["hub": "Build Mac", "terminal_id": "aaaaaaaa-1111", "text": "next"]
+        let busy = await call(toolbox, RemoteMCPTools.sendToTerminal, args)
+        #expect(busy.isError && busy.text.contains("still working") && busy.text.contains("Nothing was sent"))
+        controller.setStatus("aaaaaaaa-1111", "working", awaitingDecision: true)
+        let asking = await call(toolbox, RemoteMCPTools.sendToTerminal, args)
+        #expect(asking.isError && asking.text.contains("remote_press_key"))
+        #expect(controller.sent.isEmpty)
+
+        controller.setStatus("aaaaaaaa-1111", "error")
+        #expect(!(await call(toolbox, RemoteMCPTools.sendToTerminal, args)).isError)
+        #expect(!(await call(toolbox, RemoteMCPTools.sendToTerminal, ["hub": "Build Mac", "terminal_id": "bbbbbbbb-2222", "text": "ls"])).isError)
+        #expect(controller.sent.map(\.0) == ["aaaaaaaa-1111", "bbbbbbbb-2222"])
     }
 
     @Test func startOnlyAcceptsKnownCheckoutsAndModels() async {

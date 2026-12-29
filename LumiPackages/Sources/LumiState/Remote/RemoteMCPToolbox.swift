@@ -12,10 +12,20 @@ public final class RemoteMCPToolbox: MCPToolHandling {
     static let minimumIdPrefix = 6
     static let connectTimeout: Duration = .seconds(15)
 
-    private let controller: any RemoteControllerServicing
+    let controller: any RemoteControllerServicing
+    let now: @MainActor () -> ContinuousClock.Instant
+    let sleep: @MainActor (Duration) async -> Void
+    /// Bu araçlarla az önce prompt verilen terminaller (`+Wait`).
+    var prompts: [String: RemotePromptMark] = [:]
 
-    public init(controller: any RemoteControllerServicing) {
+    public init(
+        controller: any RemoteControllerServicing,
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
+        sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    ) {
         self.controller = controller
+        self.now = now
+        self.sleep = sleep
     }
 
     public func call(name: String, arguments: Data) async -> MCPToolResult {
@@ -28,6 +38,7 @@ public final class RemoteMCPToolbox: MCPToolHandling {
             case RemoteMCPTools.listTerminals: return try listTerminals(args)
             case RemoteMCPTools.readTerminal: return try await readTerminal(args)
             case RemoteMCPTools.sendToTerminal: return try await sendToTerminal(args)
+            case RemoteMCPTools.waitForTerminal: return try await waitForTerminal(args)
             case RemoteMCPTools.startTerminal: return try await startTerminal(args)
             case RemoteMCPTools.closeTerminal: return try await closeTerminal(args)
             case RemoteMCPTools.pressKey: return try pressKey(args)
@@ -120,7 +131,7 @@ public final class RemoteMCPToolbox: MCPToolHandling {
     private func readTerminal(_ args: [String: Any]) async throws -> MCPToolResult {
         let hub = try connectedHub(args)
         let session = try resolveTerminal(args, hub: hub)
-        let header = "\(hub.name) / \(session.repoName) / \(Self.title(session)) — \(Self.status(session))"
+        let header = Self.header(session, hub: hub)
         switch try await controller.readTerminal(hubId: hub.id, sessionId: session.id) {
         case .transcript(let messages):
             let limit = Self.limit(args["limit"], default: Self.defaultMessageLimit)
@@ -137,7 +148,13 @@ public final class RemoteMCPToolbox: MCPToolHandling {
         let session = try resolveTerminal(args, hub: hub)
         guard let text = args["text"] as? String, !text.isEmpty else { throw ToolFailure("text is required.") }
         let submit = args["submit"] as? Bool ?? true
+        if submit, let reason = Self.refusal(session) {
+            throw ToolFailure("\(Self.title(session)) on \(hub.name) \(reason) Nothing was sent.")
+        }
         try await controller.sendText(hubId: hub.id, sessionId: session.id, text: text, submit: submit)
+        if submit, session.provider != nil {
+            notePrompt(hub: hub, sessionId: session.id, .sent(lastActivityAt: session.lastActivityAt))
+        }
         return MCPToolResult(text: "Sent to \(Self.title(session)) on \(hub.name)\(submit ? " and pressed Enter" : "").")
     }
 
@@ -163,6 +180,7 @@ public final class RemoteMCPToolbox: MCPToolHandling {
         }
         let prompt = kind == .shell ? "" : (args["prompt"] as? String ?? "")
         let id = try await controller.startSession(hubId: hub.id, checkoutPath: path, kind: kind, prompt: prompt)
+        if let id, !prompt.isEmpty { notePrompt(hub: hub, sessionId: id, .newTerminal) }
         return MCPToolResult(text: id.map { "Started terminal \($0) on \(hub.name)." } ?? "Started a terminal on \(hub.name).")
     }
 
@@ -216,7 +234,7 @@ public final class RemoteMCPToolbox: MCPToolHandling {
         return hub
     }
 
-    private func connectedHub(_ args: [String: Any]) throws -> RemoteHubInfo {
+    func connectedHub(_ args: [String: Any]) throws -> RemoteHubInfo {
         let hub = try resolveHub(args)
         guard controller.linkState(hub.id) == .connected else {
             throw ToolFailure("Not connected to \(hub.name); call remote_connect_hub first.")
@@ -247,14 +265,34 @@ public final class RemoteMCPToolbox: MCPToolHandling {
                 "agent": session.provider?.rawValue ?? "shell", "status": Self.status(session)]
     }
 
+    static func header(_ session: RemoteSessionInfo, hub: RemoteHubInfo) -> String {
+        "\(hub.name) / \(session.repoName) / \(title(session)) — \(status(session))"
+    }
+
     static func title(_ session: RemoteSessionInfo) -> String {
         if let title = session.title, !title.isEmpty { return title }
         return session.provider?.rawValue.capitalized ?? "Shell"
     }
 
+    static func activity(_ session: RemoteSessionInfo) -> AgentActivityState {
+        AgentActivityState(status: TerminalStatus(rawValue: session.status) ?? .idle,
+                           isAwaitingDecision: session.awaitingDecision)
+    }
+
+    /// Ajan prompt'u şimdi alamıyorsa nedeni (yerel `send_to_terminal`'ın kuralı,
+    /// karar 198): çalışırken yazılan metin süren işe, karar beklerken yazılan
+    /// metin izin menüsüne gider. Shell'in durumu turn taşımaz, ona hep yazılır.
+    static func refusal(_ session: RemoteSessionInfo) -> String? {
+        guard session.provider != nil else { return nil }
+        switch activity(session) {
+        case .running: return "is still working; wait for it with remote_wait_for_terminal."
+        case .awaitingDecision: return "is waiting for a decision; see it with remote_wait_for_terminal and answer it with remote_press_key."
+        case .done, .failed, .idle: return nil
+        }
+    }
+
     static func status(_ session: RemoteSessionInfo) -> String {
-        switch AgentActivityState(status: TerminalStatus(rawValue: session.status) ?? .idle,
-                                  isAwaitingDecision: session.awaitingDecision) {
+        switch activity(session) {
         case .running: "running"
         case .awaitingDecision: "awaiting-decision"
         case .done: "done"

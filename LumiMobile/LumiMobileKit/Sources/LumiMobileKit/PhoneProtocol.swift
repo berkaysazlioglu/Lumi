@@ -40,6 +40,12 @@ public enum CommandAction: Sendable, Equatable {
     case deleteSession(sessionId: String)
     case setModel(sessionId: String, model: String)
     case addProject(path: String)
+    /// Decision 222: one image of the chat, by the id its message carries.
+    case readImage(sessionId: String, imageId: String)
+    /// Decision 222: hands an image to the Mac; the reply names it for `sendMessage`.
+    case uploadImage(sessionId: String, image: RemotePastedImage)
+    /// Decision 222: a chat message with uploaded images; the reply says whether it was sent.
+    case sendMessage(sessionId: String, text: String, images: [String])
     /// Decision 132: the new order of the projects the phone shows.
     case reorderProjects(paths: [String])
     /// Decision 132: replaces the project's whole appearance (absent field = default).
@@ -228,6 +234,20 @@ public enum PhoneProtocol {
             payload["action"] = "set_model"
             payload["sessionId"] = sessionId
             payload["model"] = model
+        case .readImage(let sessionId, let imageId):
+            payload["action"] = "read_image"
+            payload["sessionId"] = sessionId
+            payload["imageId"] = imageId
+        case .uploadImage(let sessionId, let image):
+            payload["action"] = "upload_image"
+            payload["sessionId"] = sessionId
+            payload["data"] = image.data.base64EncodedString()
+            payload["ext"] = image.ext
+        case .sendMessage(let sessionId, let text, let images):
+            payload["action"] = "send_message"
+            payload["sessionId"] = sessionId
+            payload["text"] = text
+            payload["images"] = images
         case .addProject(let path):
             payload["action"] = "add_project"
             payload["path"] = path

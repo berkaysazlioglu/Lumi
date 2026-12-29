@@ -277,9 +277,15 @@ public final class FakeTerminalService: TerminalServicing {
         remoteOutputBroadcaster.stream()
     }
 
-    public func writeInput(_ data: Data, to id: TerminalID) {}
+    /// Uzaktan gelen ham girişin kaydı.
+    public private(set) var inputs: [(id: TerminalID, data: Data)] = []
+
+    public func writeInput(_ data: Data, to id: TerminalID) { inputs.append((id, data)) }
+
+    /// Test ekranı: `read_screen`'in döneceği metin.
+    public var scrollbacks: [TerminalID: String] = [:]
 
     public func serializeScrollback(_ id: TerminalID) -> (data: Data, cols: Int, rows: Int) {
-        (Data(), 0, 0)
+        scrollbacks[id].map { (Data($0.utf8), 80, 24) } ?? (Data(), 0, 0)
     }
 }

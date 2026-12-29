@@ -67,6 +67,9 @@ public struct RemoteCheckoutNode: Sendable, Equatable, Identifiable {
     public var branch: String?
     public var agentIds: [String]
 
+    /// Projenin kendi kökü (workspace / worktree değil).
+    public var isOriginal: Bool { kind == ProjectCheckoutNode.Kind.original.rawValue }
+
     public init(path: String, title: String, kind: String, branch: String? = nil, agentIds: [String] = []) {
         self.path = path
         self.title = title
@@ -84,13 +87,26 @@ public struct RemoteProjectNode: Sendable, Equatable, Identifiable {
     /// Proje kimlik rengi (karar 120, `ProjectColor.rawValue`) ve ikonu (`sf:…` / `emoji:…`).
     public var color: String?
     public var icon: String?
+    /// Kök checkout'a verilen başlık (karar 120); verilmemişse `nil`.
+    public var rootTitle: String?
 
-    public init(path: String, name: String, checkouts: [RemoteCheckoutNode], color: String? = nil, icon: String? = nil) {
+    public init(
+        path: String, name: String, checkouts: [RemoteCheckoutNode],
+        color: String? = nil, icon: String? = nil, rootTitle: String? = nil
+    ) {
         self.path = path
         self.name = name
         self.checkouts = checkouts
         self.color = color
         self.icon = icon
+        self.rootTitle = rootTitle
+    }
+
+    /// Checkout'un gösterilecek başlığı. Hub kökün başlığını `appearance`'ta ayrı
+    /// yollar; ağaçtaki `title` kökte her zaman varsayılandır.
+    public func title(of checkout: RemoteCheckoutNode) -> String {
+        guard checkout.isOriginal, let rootTitle, !rootTitle.isEmpty else { return checkout.title }
+        return rootTitle
     }
 }
 
@@ -217,16 +233,7 @@ public enum RemoteControllerError: Error, Equatable, Sendable {
     case notConnected
     case timedOut
     case failed(String)
-}
-
-/// Uzak terminale yapıştırılan görsel — relay'in frame sınırına sığacak şekilde kodlanmış.
-public struct RemotePastedImage: Sendable, Equatable {
-    public let data: Data
-    /// `png` ya da `jpg`.
-    public let ext: String
-
-    public init(data: Data, ext: String) {
-        self.data = data
-        self.ext = ext
-    }
+    /// Metin yapıştırıldı ama Enter'dan önce ajan izin / soru menüsü açtı; Enter
+    /// menüyü cevaplardı, basılmadı (karar 221).
+    case decisionPending
 }

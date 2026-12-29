@@ -43,16 +43,19 @@ public final class RemoteControllerService: RemoteControllerServicing {
     var directBackoffs: [String: ReconnectBackoff] = [:]
     var networkTask: Task<Void, Never>?
     let network: any NetworkPathSignaling
+    private let scheduler: any KeystrokeScheduling
     /// Liste değişti — `remote.json`'a yazan bağlar.
     public var onDirectHubsChanged: @MainActor ([DirectHub]) -> Void = { _ in }
 
     public init(
         keychain: any KeychainAccessing,
         network: any NetworkPathSignaling = NetworkPathSignal.shared,
+        scheduler: any KeystrokeScheduling = LiveKeystrokeScheduler(),
         makeConnection: (@MainActor () -> any RelayConnecting)? = nil
     ) {
         self.keychain = keychain
         self.network = network
+        self.scheduler = scheduler
         self.makeConnection = makeConnection ?? { RelayConnection() }
     }
 
@@ -211,12 +214,27 @@ public final class RemoteControllerService: RemoteControllerServicing {
         }.sessionId
     }
 
+    /// Ajan TUI'si yapıştırmayı sindirmeden gelen Enter'ı yutar (karar 88).
+    static let submitSettle: Duration = .milliseconds(500)
+
     public func sendText(hubId: String, sessionId: String, text: String, submit: Bool) async throws {
-        guard let link = links[hubId] else { throw RemoteControllerError.notConnected }
-        guard submit else {
-            link.sendInput(sessionId: sessionId, data: Data(text.utf8))
-            return
+        guard let link = links[hubId], link.state.isConnected else { throw RemoteControllerError.notConnected }
+        guard link.snapshot.session(sessionId)?.provider != nil else {
+            // Shell: satır olduğu gibi yazılır; bracketed paste bilmeyen kabuk işaretleri basardı.
+            guard submit else { return link.sendInput(sessionId: sessionId, data: Data(text.utf8)) }
+            return try await sendLine(text, sessionId: sessionId, on: link)
         }
+        link.sendInput(sessionId: sessionId, data: Data(PromptInjection.encodePaste(text).utf8))
+        guard submit else { return }
+        try await scheduler.sleep(Self.submitSettle)
+        guard link.snapshot.session(sessionId)?.awaitingDecision != true else {
+            throw RemoteControllerError.decisionPending
+        }
+        // Boş metin yalnız Enter'dır: hub'ın hükmü gelir ve eski sürüm hub da anlar.
+        try await sendLine("", sessionId: sessionId, on: link)
+    }
+
+    private func sendLine(_ text: String, sessionId: String, on link: RemoteHubLink) async throws {
         _ = try await link.command {
             RemoteControllerWire.sendTextCommand(commandId: $0, sessionId: sessionId, text: text)
         }
@@ -241,18 +259,29 @@ public final class RemoteControllerService: RemoteControllerServicing {
            !messages.isEmpty {
             return .transcript(messages)
         }
+        return .screen(try await readScreen(hubId: hubId, sessionId: sessionId))
+    }
+
+    public func readScreen(hubId: String, sessionId: String) async throws -> String {
+        guard let link = links[hubId], link.state.isConnected else { throw RemoteControllerError.notConnected }
         do {
             let reply = try await link.command {
                 RemoteControllerWire.readScreenCommand(commandId: $0, sessionId: sessionId)
             }
-            return .screen(reply.data["text"] ?? "")
+            return Self.plainText(reply.data["text"] ?? "")
         } catch RemoteControllerError.failed("unknown_action") {
             // `read_screen`'i bilmeyen eski hub: düz scrollback snapshot'ı.
         }
         guard let chunk = await link.readScreen(sessionId: sessionId, timeout: Self.readTimeout) else {
             throw RemoteControllerError.timedOut
         }
-        return .screen(String(decoding: chunk.data, as: UTF8.self))
+        return Self.plainText(String(decoding: chunk.data, as: UTF8.self))
+    }
+
+    /// Hub'ın döktüğü ekranda hiç yazılmamış hücre NUL'dur (TUI kelime arasını imleç
+    /// atlayarak çizer); boşluğa çevrilmezse ekrandaki menü tanınmaz (karar 221).
+    private static func plainText(_ screen: String) -> String {
+        screen.replacingOccurrences(of: "\u{0}", with: " ")
     }
 
     static let readTimeout: Duration = .seconds(8)

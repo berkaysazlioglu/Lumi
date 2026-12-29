@@ -33,7 +33,7 @@ Lumi'de tek loopback MCP sunucusu vardır: `LumiToolsServer` (bu doküman) — h
 
 **Yerel Ollama** (karar 178'in formsuz hâli, karar 182) — `ollama_status` (durum + kullanılan kurulum, kurulum ilerlemesi, indirilmiş modeller + kayıtları, RAM, süren/başarısız indirmeler, bellek, Qwen kataloğu), `ollama_install` (karar 184: kurulu uygulama ya da CLI varsa onu söyler; yoksa resmi Ollama.app'i doğrulayarak kurar, hemen döner), `ollama_start` (uygulama ya da CLI `ollama serve`), `ollama_download(model)` (hemen döner; bitince kayıt doğar), `ollama_cancel_download(model)`, `ollama_unload(model)`, `ollama_delete(model)` (kayıtları da siler).
 
-**Remote** — karar 143'ün yedi `remote_*` aracı + `remote_add_hub(address, name?)` (karar 216), `remote_press_key(hub, terminal_id, key)` ve `remote_disconnect_hub(hub)`.
+**Remote** — karar 143'ün yedi `remote_*` aracı + `remote_add_hub(address, name?)` (karar 216), `remote_press_key(hub, terminal_id, key)`, `remote_disconnect_hub(hub)` ve `remote_wait_for_terminal(hub, terminal_id, timeout_seconds?)` (karar 221: ajanın turu bitene, karar isteyene ya da kapanana kadar bekler; varsayılan 300 sn, en çok 600 sn). `remote_send_to_terminal` meşgul ya da karar bekleyen ajana yazmaz (yerel araçla aynı kural).
 
 ## Kurallar
 
@@ -42,6 +42,7 @@ Lumi'de tek loopback MCP sunucusu vardır: `LumiToolsServer` (bu doküman) — h
 - **Token'lar tek yönlüdür.** `add_model` anahtarı kaydın env dosyasına (0600) yazar; hiçbir araç bir token'ı, şifreyi ya da anahtarı geri döndürmez.
 - **Ollama sorulunca başlamaz.** `ollama_status` ve diğer okumalar sunucuyu başlatmaz; başlatan yalnız `ollama_start` ve `ollama_download`'dır. `start_terminal` yerel Ollama kaydında da sunucuyu başlatmaz. Kurulum yalnız Ollama bulunamazsa yapılır; var olan kurulum (uygulama ya da CLI) her zaman tercih edilir (karar 184).
 - **Arka plan işi araçtan uzun yaşar.** `ollama_download` ve `ollama_install` store'da süren işi başlatıp döner; ilerleme ve hata `ollama_status`'tadır (`OllamaStore.failedDownloads`, `installFailure`).
+- **Uzun süren çağrı.** Claude Code yanıtı gelmeyen MCP çağrısını 60 sn'de, akış açık olsa da 300 sn sessizlikte keser (2.1.358 ile ölçüldü). Modun `.mcp.json`'ındaki `timeout` (660 sn) ikisini de uzatır ve en uzun bekleyişten (`RemoteMCPTools.maxWaitSeconds`) büyük kalmalıdır; `LumiToolsServerTests` kilitler.
 - **Tek tuş kümesi** (`TerminalKey`): `esc`, `enter`, `1`–`3`, `up`, `down`, `tab`, `ctrl_c` — turn'ü kesmek ve izin/soru menüsünü cevaplamak için; yerelde ve hub'da aynıdır.
 
 ## Kapsam dışı

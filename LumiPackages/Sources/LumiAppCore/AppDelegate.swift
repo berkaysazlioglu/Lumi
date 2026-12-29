@@ -355,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
-    /// Karar 222: SIGTERM onay sormaz ama kapanış adımları çalışır. Quit dialogu
+    /// Karar 223: SIGTERM onay sormaz ama kapanış adımları çalışır. Quit dialogu
     /// zaten açıksa AppKit yanıt bekliyordur — yeni `terminate` yerine o yanıtlanır.
     private func quitWithoutConfirmation() {
         Self.logger.log("SIGTERM → quit without confirmation")

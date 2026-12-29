@@ -26,9 +26,9 @@ struct DemoChatBuilder {
     }
 
     /// A user prompt; starts a new turn.
-    mutating func user(_ text: String) {
+    mutating func user(_ text: String, images: [String] = []) {
         turnId = "\(prefix)-turn-\(counter)"
-        add(.user, [.text(text, presentation: nil)])
+        add(.user, [.text(text, presentation: nil)] + images.map { .image(id: $0) })
     }
 
     /// Assistant prose (markdown).
@@ -37,9 +37,10 @@ struct DemoChatBuilder {
     }
 
     /// A tool call plus its result, like the Claude TUI's `Bash(swift test)` row.
-    mutating func tool(_ name: String, _ preview: String, output: String, isError: Bool = false) {
+    mutating func tool(_ name: String, _ preview: String, output: String, isError: Bool = false,
+                       images: [String] = []) {
         add(.assistant, [.toolCall(name: name, inputPreview: preview, state: "completed")])
-        add(.user, [.toolResult(output: output, isError: isError)])
+        add(.user, [.toolResult(output: output, isError: isError, images: images)])
     }
 
     /// A tool call that is still waiting (e.g. on a permission prompt).

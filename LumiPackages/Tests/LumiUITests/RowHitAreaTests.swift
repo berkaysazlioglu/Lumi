@@ -66,6 +66,80 @@ final class RowHitAreaTests: XCTestCase {
         assertSingleBand(panel, height: Theme.Spacing.xxl + Theme.Spacing.xxs * 2)
     }
 
+    // MARK: - Ortak sidebar satırları (yerel + uzak ağaç)
+
+    func testSharedAgentAndLocationRowsSelectFromTheirWholeHoverArea() async {
+        assertFullyClickable(await sweep(x: 4) {
+            SidebarAgentRow(state: .done, provider: .claude, title: "Agent", isSelected: true, lastActivityAt: nil) {
+                self.clicks += 1
+            }
+        })
+        assertFullyClickable(await sweep(x: 4) {
+            SidebarLocationRow(label: "~/Desktop", help: "", accessibilityLabel: "Desktop", action: { self.clicks += 1 })
+        })
+    }
+
+    /// Bölüm başlığı ile aksesuarı birbirinin tıkını yutmaz: düğmenin üstü
+    /// yalnız düğmeye, solu ve sağındaki ok yalnız başlığa gider.
+    func testSidebarSectionHeaderAndItsAccessoryKeepTheirOwnClicks() async {
+        var accessoryClicks = 0
+        func header() -> some View {
+            SidebarSectionHeader(systemImage: "tray", title: "Remote", isCollapsed: false, help: "",
+                                 accessibilityLabel: "Remote", onToggle: { self.clicks += 1 }) {
+                Button { accessoryClicks += 1 } label: { Color.red.frame(width: 20, height: 20) }.buttonStyle(.plain)
+            }
+        }
+        for x in [CGFloat(2), 150, Self.width - 4] {
+            assertFullyClickable(await sweep(x: x) { header() })
+        }
+        XCTAssertEqual(accessoryClicks, 0)
+
+        let overAccessory = await sweep(x: Self.width - 36) { header() }
+        XCTAssertEqual(overAccessory, String(repeating: ".", count: accessoryClicks))
+        XCTAssertGreaterThan(accessoryClicks, 0)
+    }
+
+    /// Birincil eylemi olmayan checkout satırında yalnız aksesuar tık alır.
+    func testCheckoutRowWithoutActionLeavesClicksToItsAccessory() async {
+        func row() -> some View {
+            SidebarCheckoutRow(systemImage: "house", title: "main", help: "", accessibilityLabel: "main", action: nil) { _ in
+                Button { self.clicks += 1 } label: { Color.red.frame(width: 20, height: 20) }.buttonStyle(.plain)
+            }
+        }
+        let title = await sweep(x: 60) { row() }
+        XCTAssertFalse(title.isEmpty)
+        XCTAssertFalse(title.contains("#"), title)
+        assertSingleBand(await sweep(x: Self.width - 16) { row() }, height: 20)
+    }
+
+    /// Hub satırı ok ve durum kolonları dahil tek düğmedir; yapacağı iş yokken tık almaz.
+    func testHubHeaderActsFromItsWholeRow() async {
+        let hub = RemoteSample.build
+        func header(action: (() -> Void)?) -> some View {
+            RemoteHubHeader(name: hub.name, isDirect: false, status: RemoteHubStatus(hub: hub, link: .connected),
+                            isCollapsed: false, help: "", action: action, showMenu: {})
+        }
+        for x in [CGFloat(2), 160, Self.width - 60, Self.width - 4] {
+            assertFullyClickable(await sweep(x: x) { header { self.clicks += 1 } })
+        }
+        let idle = await sweep(x: 160) { header(action: nil) }
+        XCTAssertFalse(idle.contains("#"), idle)
+    }
+
+    /// Hub'lar panelin en altındadır ve panelin içinde de tam satır yüksekliğinde tıklanır.
+    func testHubRowsLiveInTheProjectsPanel() async throws {
+        fixture.context.workspaces.updateSidebarProjects([Self.project.path])
+        let store = fixture.context.remoteController, layout = fixture.context.layout
+        fixture.remoteController.emit(.hubsChanged([RemoteSample.build]))
+        fixture.remoteController.emitConnected(RemoteSample.build.id, RemoteHubSnapshot())
+        while store.snapshots.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        let panel = await sweep(x: 100, height: 260, prepare: { layout.setRemoteHubCollapsed("build", false) },
+                                isHit: { layout.isRemoteHubCollapsed("build") }) {
+            ProjectsPanel()
+        }
+        assertSingleBand(panel, height: SidebarHeaderMetrics.rowHeight)
+    }
+
     // MARK: - Sağ panel
 
     func testSourceControlFileRowsHaveNoDeadStrips() async throws {

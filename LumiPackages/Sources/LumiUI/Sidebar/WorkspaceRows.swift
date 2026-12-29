@@ -9,123 +9,22 @@ import SwiftUI
 struct CheckoutRow: View {
     let checkout: Checkout
     @Shell private var shell
-    @State private var showsMenu = false
 
     var body: some View {
         // Ajan modeli bir kez kurulur: satırın özeti, "N agents" ve liste aynı
         // diziyi okur (eskiden her erişim süzüp yeniden sıralıyordu).
         let agents = agentModels
-        VStack(alignment: .leading, spacing: 0) {
-            row(agents)
+        SidebarCheckoutCard(isActive: isActive) {
+            CheckoutTitleRow(checkout: checkout, isActive: isActive, agentSummary: collapsedSummary(agents))
             agentList(agents)
         }
-        .padding(.vertical, Theme.Spacing.xxs)
-        .background {
-            RoundedRectangle(cornerRadius: Theme.Radius.lg)
-                .fill(isActive ? Theme.textPrimary.opacity(0.10) : .clear)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.Radius.lg)
-                .strokeBorder(isActive ? Theme.textSecondary.opacity(0.45) : .clear, lineWidth: Theme.Stroke.hairline)
-                .allowsHitTesting(false)
-        }
     }
 
-    // MARK: - Satır
-
-    private func row(_ agents: [AgentRow.Model]) -> some View {
-        HoverReader { isHovering in
-            HStack(spacing: 0) {
-                Button { shell.navigation.openTab(checkout.path) } label: {
-                    HStack(spacing: Theme.Spacing.sm) {
-                        icon
-                        Text(displayTitle)
-                            .font(Theme.Typography.labelMono)
-                            .foregroundStyle(isActive ? Theme.accentPrimary : Theme.textSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        trailing
-                        Spacer(minLength: 0)
-                        summary(agents)
-                    }
-                    .padding(.leading, Theme.Spacing.xl)
-                    .padding(.trailing, Theme.Spacing.sm)
-                    .padding(.vertical, Theme.Spacing.xs)
-                    .frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(isMissing)
-                .accessibilityLabel("Open \(checkout.actionTitle)")
-                // Karar 55: top bar tab şeridi kalktı; sekme kapatma satırın
-                // kendisinde yaşar (yalnız açık bir sekmede, hover/aktifken).
-                if isOpenTab {
-                    closeTabButton
-                        .opacity(isHovering || isActive ? 1 : 0)
-                        .padding(.trailing, Theme.Spacing.sm)
-                        .padding(.vertical, Theme.Spacing.xs)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            // Aktif checkout'un kartı zaten vurgulu; diğerleri ajan
-            // satırlarıyla aynı hover zeminini alır.
-            .background(isHovering && !isActive ? Theme.bgElevated : Color.clear)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-        .help(checkout.path)
-        // Proje satırıyla aynı: native `contextMenu` yerine Lumi `PopoverMenu`.
-        .onRightClick { showsMenu = true }
-        .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
-            PopoverMenu(items: menuItems, dismiss: { showsMenu = false })
-        }
-    }
-
-    private var closeTabButton: some View {
-        IconButton(
-            systemName: "xmark",
-            label: "Close \(checkout.actionTitle) tab",
-            size: .micro,
-            side: Theme.Spacing.xl,
-            role: .destructive
-        ) {
-            shell.requestCloseTab(checkout.path, repoName: checkout.actionTitle)
-        }
-    }
-
-    @ViewBuilder
-    private var icon: some View {
-        switch checkout {
-        case .original:
-            // Proje ikonu proje satırındadır (karar 120 eki); kök checkout sabit `house`.
-            Image(systemName: "house").foregroundStyle(Theme.textMuted).accessibilityHidden(true)
-        case .workspace:
-            Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.textMuted).accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder
-    private var trailing: some View {
-        if let branchLabel {
-            Text(branchLabel)
-                .font(Theme.Typography.captionMono)
-                .foregroundStyle(Theme.textMuted)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-    }
-
-    /// Sağ uç: eksik uyarısı ya da (liste daraltıldığında) toplu durum + sayı.
-    @ViewBuilder
-    private func summary(_ agents: [AgentRow.Model]) -> some View {
-        if isMissing {
-            Text("Missing").font(Theme.Typography.captionMono).foregroundStyle(Theme.warning)
-        } else if isAgentListCollapsed, agents.count > 1, let lead = Self.mostUrgent(agents) {
-            // Tek ajan daraltmaya rağmen listede görünür; özet onu tekrarlamaz.
-            HStack(spacing: Theme.Spacing.xs) {
-                AgentActivityIcon(state: lead.state, size: .caption)
-                Text("\(agents.count)").font(Theme.Typography.captionMono).foregroundStyle(Theme.textMuted)
-            }
-        }
+    /// Liste daraltıldığında satırda toplu durum + sayı. Tek ajan daraltmaya
+    /// rağmen listede görünür; özet onu tekrarlamaz.
+    private func collapsedSummary(_ agents: [AgentRow.Model]) -> SidebarAgentSummary? {
+        guard isAgentListCollapsed, agents.count > 1, let lead = Self.mostUrgent(agents) else { return nil }
+        return SidebarAgentSummary(state: lead.state, count: agents.count)
     }
 
     /// Daraltılmış listenin toplu durumu: en acil ajan (dikkat > çalışan >
@@ -140,33 +39,15 @@ struct CheckoutRow: View {
     @ViewBuilder
     private func agentList(_ agents: [AgentRow.Model]) -> some View {
         if agents.count > 1 {
-            agentSummaryToggle(count: agents.count)
+            SidebarAgentListToggle(count: agents.count, isCollapsed: isAgentListCollapsed) {
+                shell.layout.toggleSidebarAgentListCollapsed(checkout.path)
+            }
         }
         if !isAgentListCollapsed || agents.count == 1 {
             ForEach(agents, id: \.meta.id) { agent in
                 AgentRow(agent: agent) { shell.focusAgent(agent.meta) }
             }
         }
-    }
-
-    private func agentSummaryToggle(count: Int) -> some View {
-        Button { shell.layout.toggleSidebarAgentListCollapsed(checkout.path) } label: {
-            HStack(spacing: Theme.Spacing.xs) {
-                Text("\(count) agents")
-                    .font(Theme.Typography.captionMono)
-                    .foregroundStyle(Theme.textMuted)
-                Spacer(minLength: 0)
-                Image(systemName: isAgentListCollapsed ? "chevron.right" : "chevron.down")
-                    .font(Theme.Typography.captionMono)
-                    .foregroundStyle(Theme.textMuted)
-            }
-            .padding(.leading, Theme.Spacing.xxl + Theme.Spacing.md)
-            .padding(.trailing, Theme.Spacing.sm)
-            .padding(.vertical, Theme.Spacing.xxs)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isAgentListCollapsed ? "Show agents" : "Hide agents")
     }
 
     /// Karar 150: daraltma durumu `LayoutStore`'da tutulur ve `ui-state`'e iner.
@@ -180,6 +61,61 @@ struct CheckoutRow: View {
             terminals: shell.terminals,
             byStatus: shell.settings.current.sidebarAgentsSortedByStatus
         )
+    }
+
+    private var isActive: Bool { shell.navigation.activeRepoPath == checkout.path }
+}
+
+/// Yerel checkout'un satırı: `SidebarCheckoutRow`'u kabuğun durumuyla besler.
+/// Karttan ayrıdır ki dal, sekme ve görünüm ayarı değişimleri yalnız satırı
+/// uyandırsın, ajan listesi yeniden kurulmasın.
+private struct CheckoutTitleRow: View {
+    let checkout: Checkout
+    let isActive: Bool
+    let agentSummary: SidebarAgentSummary?
+    @Shell private var shell
+    @State private var showsMenu = false
+
+    var body: some View {
+        let identity = identity
+        SidebarCheckoutRow(
+            systemImage: systemImage,
+            title: identity.title,
+            branch: identity.branch,
+            isActive: isActive,
+            isMissing: isMissing,
+            agentSummary: agentSummary,
+            help: checkout.path,
+            accessibilityLabel: "Open \(checkout.actionTitle)",
+            action: { shell.navigation.openTab(checkout.path) },
+            menu: SidebarRowMenu(isPresented: $showsMenu) { menuItems }
+        ) { isHovering in
+            // Karar 55: top bar tab şeridi kalktı; sekme kapatma satırın
+            // kendisinde yaşar (yalnız açık bir sekmede, hover/aktifken).
+            if isOpenTab {
+                closeTabButton.opacity(isHovering || isActive ? 1 : 0)
+            }
+        }
+    }
+
+    /// Proje ikonu proje satırındadır (karar 120 eki); kök checkout sabit `house`.
+    private var systemImage: String {
+        switch checkout {
+        case .original: "house"
+        case .workspace: "arrow.triangle.branch"
+        }
+    }
+
+    private var closeTabButton: some View {
+        IconButton(
+            systemName: "xmark",
+            label: "Close \(checkout.actionTitle) tab",
+            size: .micro,
+            side: Theme.Spacing.xl,
+            role: .destructive
+        ) {
+            shell.requestCloseTab(checkout.path, repoName: checkout.actionTitle)
+        }
     }
 
     // MARK: - Menü
@@ -238,23 +174,13 @@ struct CheckoutRow: View {
             "Close All Sessions", icon: "xmark.square", isDestructive: true,
             isEnabled: !shell.terminals.terminals(in: checkout.path).isEmpty
         ) {
-            shell.requestCloseCheckoutSessions(path: checkout.path, name: displayTitle)
+            shell.requestCloseCheckoutSessions(path: checkout.path, name: identity.title)
         }
     }
 
     // MARK: - Türevler
 
-    private var displayTitle: String {
-        identity.title
-    }
-
-    private var branchLabel: String? {
-        identity.branch
-    }
-
     private var identity: CheckoutIdentity { checkout.identity(in: shell) }
-
-    private var isActive: Bool { shell.navigation.activeRepoPath == checkout.path }
 
     /// Checkout açık bir sekme mi (kapatma yalnız o zaman anlamlı).
     private var isOpenTab: Bool { shell.navigation.openTabs.contains(checkout.path) }
@@ -265,7 +191,8 @@ struct CheckoutRow: View {
     }
 }
 
-/// Tek ajan satırı: durum glifi · kimlik ikonu · başlık · kısa zaman.
+/// Yerel terminalin ajan satırı: `SidebarAgentRow` + terminalin menüsü, Custom
+/// View rozeti ve hesap ipucu.
 struct AgentRow: View {
     let agent: Model
     let onSelect: () -> Void
@@ -273,45 +200,17 @@ struct AgentRow: View {
     @State private var showsMenu = false
 
     var body: some View {
-        HoverReader { isHovering in
-            Button(action: onSelect) {
-                HStack(spacing: Theme.Spacing.sm) {
-                    AgentActivityIcon(state: agent.state, size: .caption)
-                    TerminalIdentityIcon(provider: agent.meta.provider, size: .caption)
-                    Text(agent.meta.displayTitle)
-                        .font(Theme.Typography.captionMono)
-                        .foregroundStyle(titleColor(isHovering: isHovering))
-                        .attentionPulse(agent.needsAttention)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    viewMembershipBadge
-                    Text(RelativeTimeFormatter.shortLabel(agent.meta.lastActivityAt))
-                        .font(Theme.Typography.captionMono)
-                        .foregroundStyle(Theme.textMuted)
-                        .monospacedDigit()
-                }
-                .padding(.leading, Theme.Spacing.xxl + Theme.Spacing.md)
-                .padding(.trailing, Theme.Spacing.sm)
-                .padding(.vertical, Theme.Spacing.xxs)
-                .background(isHovering ? Theme.bgElevated : .clear)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
-                .overlay(alignment: .leading) { attentionBar }
-                .contentShape(Rectangle())
-                // Karar 190: satırın tooltip'i terminalin Claude hesabını söyler.
-                .terminalAccountHelp(agent.meta.claudeConfigDir, store: shell.claudeAccounts)
-            }
-            .buttonStyle(.plain)
-        }
-        .accessibilityLabel(
-            agent.needsAttention
-                ? "\(agent.state.title): \(agent.meta.displayTitle), needs attention"
-                : "\(agent.state.title): \(agent.meta.displayTitle)"
-        )
-        // Checkout satırıyla aynı: native `contextMenu` yerine Lumi `PopoverMenu`.
-        .onRightClick { showsMenu = true }
-        .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
-            PopoverMenu(items: menuItems, dismiss: { showsMenu = false })
+        SidebarAgentRow(
+            state: agent.state,
+            provider: agent.meta.provider,
+            title: agent.meta.displayTitle,
+            needsAttention: agent.needsAttention,
+            lastActivityAt: agent.meta.lastActivityAt,
+            onSelect: onSelect,
+            menu: SidebarRowMenu(isPresented: $showsMenu) { menuItems },
+            labelModifier: AgentAccountHelp(configDirectory: agent.meta.claudeConfigDir)
+        ) {
+            viewMembershipBadge
         }
     }
 
@@ -346,29 +245,15 @@ struct AgentRow: View {
                 .accessibilityLabel("In views \(names.joined(separator: ", "))")
         }
     }
+}
 
-    /// Karar 77 vurgusunun asıl gücü: ajan grubunun girinti hizasında duran
-    /// dikey sarı çubuk. Zemini boyamak yerine boş bir kanal kullanır — satır
-    /// zemini bu listede "seçili / hover" demektir.
-    @ViewBuilder
-    private var attentionBar: some View {
-        if agent.needsAttention {
-            RoundedRectangle(cornerRadius: Theme.Radius.sm)
-                .fill(Theme.warning)
-                // 2pt: ölçek dışı ara değer — hairline görünmüyor, 3pt bağırıyor.
-                .frame(width: Theme.scaled(2))
-                .padding(.vertical, Theme.Spacing.xxs)
-                .padding(.leading, Theme.Spacing.xxl)
-                .attentionPulse(true)
-                .accessibilityHidden(true)
-        }
-    }
+/// Karar 190: satırın tooltip'i terminalin Claude hesabını söyler.
+private struct AgentAccountHelp: ViewModifier {
+    let configDirectory: String?
+    @Shell private var shell
 
-    /// Vurgu hover'ı EZER: sarı "ilgilenilmedi" bilgisidir, imleç oradan
-    /// geçtiği için kaybolmamalı.
-    private func titleColor(isHovering: Bool) -> Color {
-        if agent.needsAttention { return Theme.warning }
-        return isHovering ? Theme.textPrimary : Theme.textSecondary
+    func body(content: Content) -> some View {
+        content.terminalAccountHelp(configDirectory, store: shell.claudeAccounts)
     }
 }
 

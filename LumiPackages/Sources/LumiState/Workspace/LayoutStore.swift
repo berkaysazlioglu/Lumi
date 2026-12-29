@@ -36,6 +36,8 @@ public struct LayoutSnapshot: Equatable, Sendable {
     public var sourceControlSection: SourceControlSection?
     /// Source Control ▸ Changes listesi daraltılmış mı. Hiç dokunulmadıysa `nil`.
     public var sourceControlChangesCollapsed: Bool?
+    /// Projects ▸ `Remote` bölümünün daraltma durumu.
+    public var remoteSidebar: RemoteSidebarCollapse
 
     public init(
         panelLayout: PanelLayout,
@@ -50,7 +52,8 @@ public struct LayoutSnapshot: Equatable, Sendable {
         sidebarNavigationOrder: [String]? = nil,
         sidebarOtherCollapsed: Bool? = nil,
         sourceControlSection: SourceControlSection? = nil,
-        sourceControlChangesCollapsed: Bool? = nil
+        sourceControlChangesCollapsed: Bool? = nil,
+        remoteSidebar: RemoteSidebarCollapse = RemoteSidebarCollapse()
     ) {
         self.panelLayout = panelLayout
         self.projectGridLayouts = projectGridLayouts
@@ -65,6 +68,7 @@ public struct LayoutSnapshot: Equatable, Sendable {
         self.sidebarOtherCollapsed = sidebarOtherCollapsed
         self.sourceControlSection = sourceControlSection
         self.sourceControlChangesCollapsed = sourceControlChangesCollapsed
+        self.remoteSidebar = remoteSidebar
     }
 
     /// Karar 9 projeksiyonu — eski bool alanı.
@@ -92,7 +96,8 @@ public struct LayoutSnapshot: Equatable, Sendable {
 ///
 /// Dosyalar sorumluluğa göre bölünür: burada durum + yükleme + persist;
 /// `LayoutStore+Panels` focus mode, yuvalar, genişlik ve auto-reveal;
-/// `LayoutStore+Grid` grid yerleşimi, maximize ve Edit modu. Extension'ların
+/// `LayoutStore+Grid` grid yerleşimi, maximize ve Edit modu;
+/// `LayoutStore+RemoteSidebar` uzak hub'ların daraltması. Extension'ların
 /// yazdığı alanların setter'ı bu yüzden `internal`'dır — modül dışına açık
 /// değildir.
 @Observable
@@ -175,6 +180,9 @@ public final class LayoutStore {
     /// Aynı gerekçeyle `@State`'ten taşındı.
     public private(set) var isSidebarOtherCollapsed = false
     @ObservationIgnored private var hasSidebarOtherCollapsedKey = false
+
+    /// Projects ▸ `Remote` bölümünün daraltması; intent'ler `LayoutStore+RemoteSidebar`'dadır.
+    public internal(set) var remoteSidebar = RemoteSidebarCollapse()
 
     /// Source Control'ün Changes / History bölümü ve Changes listesinin
     /// daraltması. View `@State`'indeyken sekme değişince ve panel kapanıp açılınca sıfırlanıyordu
@@ -276,6 +284,7 @@ public final class LayoutStore {
         collapsedSidebarProjects = Set(state.collapsedSidebarProjects ?? [])
         collapsedSidebarAgentLists = Set(state.collapsedSidebarAgentLists ?? [])
         hasSidebarCollapseState = state.collapsedSidebarProjects != nil || state.collapsedSidebarAgentLists != nil
+        remoteSidebar = RemoteSidebarCollapse(state: state)
         sidebarNavigationOrder = state.sidebarNavigationOrder
         projectGridLayouts = state.projectGridLayouts
         allTerminalsGridLayout = state.allTerminalsGridLayout
@@ -352,7 +361,8 @@ public final class LayoutStore {
             sidebarOtherCollapsed: hasSidebarOtherCollapsedKey ? isSidebarOtherCollapsed : nil,
             sourceControlSection: hasSourceControlSectionKey || sourceControlSection != .changes
                 ? sourceControlSection : nil,
-            sourceControlChangesCollapsed: hasSourceControlChangesCollapsedKey ? isSourceControlChangesCollapsed : nil
+            sourceControlChangesCollapsed: hasSourceControlChangesCollapsedKey ? isSourceControlChangesCollapsed : nil,
+            remoteSidebar: remoteSidebar
         )
     }
 
@@ -515,6 +525,7 @@ public final class LayoutStore {
                 if let collapsed = snapshot.sourceControlChangesCollapsed {
                     state.sourceControlChangesCollapsed = collapsed
                 }
+                snapshot.remoteSidebar.write(to: &state)
             }
         }
     }

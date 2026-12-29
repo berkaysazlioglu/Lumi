@@ -8,7 +8,7 @@
 #                                             #  (--skip-build ile birlikte verilebilir)
 #   Scripts/install-on-quit.sh --cancel       # bekleyen izleyiciyi iptal et
 #
-# --now (karar 222): Lumi'yi izleyici kapatır, bu script değil — script Lumi'nin
+# --now (karar 223): Lumi'yi izleyici kapatır, bu script değil — script Lumi'nin
 # terminalinde koşuyorsa kapanışla birlikte ölür. SIGTERM gönderilir: Lumi onay
 # sormadan düzgün kapanır (bunu bilmeyen eski sürüm anında ölür, oturumlar yine
 # geri gelir). Açık terminallerde çalışan işler yarıda kesilir.
