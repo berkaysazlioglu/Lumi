@@ -77,12 +77,12 @@ enum ChatFrameBudget {
             return .text(truncate(text, limit), presentation: presentation)
         case let .toolCall(name, inputPreview, state):
             return .toolCall(name: name, inputPreview: truncate(inputPreview, limit), state: state)
-        case let .toolResult(output, isError):
-            return .toolResult(output: truncate(output, limit), isError: isError)
+        case let .toolResult(output, isError, images):
+            return .toolResult(output: truncate(output, limit), isError: isError, images: images)
         case let .imageRef(path, url, alt):
             // Satır içi `data:` URL'i telefonda zaten çözülmez; sınırı aşanı düşür.
             return .imageRef(path: path, url: (url?.count ?? 0) > limit ? nil : url, alt: alt)
-        case .subagentGroup, .unknown:
+        case .image, .subagentGroup, .unknown:
             return block
         }
     }

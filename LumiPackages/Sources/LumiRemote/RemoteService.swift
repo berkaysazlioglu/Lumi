@@ -61,6 +61,7 @@ public final class RemoteService: RemoteServicing {
     private let chatSessions: any ChatSessionServicing
     /// Controller'daki tam chat (karar 215); yoksa controller sade chat'e düşer.
     private let chatHost: RemoteChatHost?
+    private let chatImages: RemoteChatImages
     /// Session başına chat tail task'ı (mode=chat aboneliği).
     private var chatSubscriptions: [TerminalID: Task<Void, Never>] = [:]
     /// Chat köprüsü diff durumu — oturum başına son yayınlanan mesaj id'leri ve akış bilgisi.
@@ -154,6 +155,9 @@ public final class RemoteService: RemoteServicing {
         self.transcriptLocator = transcriptLocator
         self.locatorRetryDelay = locatorRetryDelay
         self.chatSessions = chatSessions
+        self.chatImages = RemoteChatImages(
+            terminal: terminal, chatSource: chatSource, locator: transcriptLocator,
+            scheduler: keystrokeScheduler, screens: chatHost?.screens)
         self.chatHost = chatHost.map {
             RemoteChatHost(terminal: terminal, services: $0, onBackgroundSpawn: onBackgroundSpawn)
         }
@@ -419,6 +423,8 @@ public final class RemoteService: RemoteServicing {
                 await chatHost.handle(payload, from: from) { [weak self] frame in
                     await self?.reply(type: "command_result", payload: frame.payload, to: from, on: channel)
                 }
+            case "command" where RemoteChatImages.Action(rawValue: payload["action"] as? String ?? "") != nil:
+                await handleChatImages(payload, from: from, on: channel)
             case "command":
                 let result = await commandHandler.handle(payload)
                 let createdChatSession = result.sessionId != nil
@@ -430,6 +436,22 @@ public final class RemoteService: RemoteServicing {
             default:
                 break
             }
+        }
+    }
+
+    /// Görsel okuması mesaj akışını bekletmez; yükleme ve gönderim sırayla işlenir.
+    private func handleChatImages(_ payload: [String: Any], from: String?, on channel: RemoteChannel) async {
+        guard let action = RemoteChatImages.Action(rawValue: payload["action"] as? String ?? "") else { return }
+        guard action == .readImage else {
+            let result = await chatImages.handle(action, payload)
+            await reply(type: "command_result", payload: result.payload, to: from, on: channel)
+            return
+        }
+        let request = ["commandId", "sessionId", "imageId"].reduce(into: [String: String]()) { $0[$1] = payload[$1] as? String }
+        Task { [weak self] in
+            guard let self else { return }
+            let result = await self.chatImages.handle(action, request)
+            await self.reply(type: "command_result", payload: result.payload, to: from, on: channel)
         }
     }
 

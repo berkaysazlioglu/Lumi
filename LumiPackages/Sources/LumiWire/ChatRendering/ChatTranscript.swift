@@ -45,8 +45,12 @@ public struct ChatPending: Identifiable, Sendable, Equatable {
     public let expectedOccurrence: Int
     /// The transcript tail message id at send time (the echo is drawn after this row).
     public let baselineTailMessageId: String?
+    /// Attached images (decision 222), drawn from the phone's own copy.
+    public let imageIDs: [String]
 
-    public init(id: String, text: String, expectedOccurrence: Int, baselineTailMessageId: String?) {
+    public init(id: String, text: String, expectedOccurrence: Int, baselineTailMessageId: String?,
+                imageIDs: [String] = []) {
+        self.imageIDs = imageIDs
         self.id = id
         self.text = text
         self.expectedOccurrence = expectedOccurrence
@@ -58,11 +62,13 @@ public struct ChatPending: Identifiable, Sendable, Equatable {
 /// row: outstanding same-text echoes + 1 (decision 130 — relative to the baseline so
 /// a snapshot that drops old rows can neither retire it early nor keep it forever).
 public func chatPendingAppend(current: [ChatPending], id: String, text: String,
-                              baselineTailMessageId: String?) -> [ChatPending] {
+                              baselineTailMessageId: String?, imageIDs: [String] = []) -> [ChatPending] {
     let normalized = normalizeChatUserText(text)
-    let earlierOutstanding = current.filter { normalizeChatUserText($0.text) == normalized }.count
+    let earlierOutstanding = current.filter {
+        normalizeChatUserText($0.text) == normalized && $0.imageIDs.isEmpty == imageIDs.isEmpty
+    }.count
     return current + [ChatPending(id: id, text: text, expectedOccurrence: earlierOutstanding + 1,
-                                  baselineTailMessageId: baselineTailMessageId)]
+                                  baselineTailMessageId: baselineTailMessageId, imageIDs: imageIDs)]
 }
 
 /// Retires a pending once its text appeared `expectedOccurrence` times after its baseline
@@ -76,11 +82,23 @@ public func chatRetireLandedPending(messages: [ChatMessage], current: [ChatPendi
     }
     return current.filter { p in
         let n = normalizeChatUserText(p.text)
-        if n.isEmpty { return true }
+        if n.isEmpty, p.imageIDs.isEmpty { return true }
         let start = p.baselineTailMessageId.flatMap { indexById[$0] }.map { $0 + 1 } ?? 0
-        let landed = messages[start...].reduce(0) { normalizedChatUserText($1) == n ? $0 + 1 : $0 }
+        let landed = messages[start...].reduce(0) { count, message in
+            let text = p.imageIDs.isEmpty ? normalizedChatUserText(message) : textBesideImages(message)
+            return text == n ? count + 1 : count
+        }
         return landed < p.expectedOccurrence
     }
+}
+
+/// Text of a user message that carries images, without Claude's `[Image #N]` marks
+/// (decision 222: the phone never typed them). nil = no image in the message.
+private func textBesideImages(_ message: ChatMessage) -> String? {
+    guard message.role == .user,
+          message.blocks.contains(where: { if case .image = $0 { true } else { false } }) else { return nil }
+    let text = message.blocks.compactMap { if case .text(let t, _) = $0 { t } else { nil } }.joined(separator: " ")
+    return normalizeChatUserText(ChatImagePlaceholders.removingAll(text))
 }
 
 // MARK: - Streaming gate (orca deriveMobileNativeChatStreaming + hold adaptation)
@@ -148,7 +166,7 @@ public func chatAssembleRenderMessages(messages: [ChatMessage], pending: [ChatPe
     var anchored: [String: [ChatMessage]] = [:]
     for p in pending {
         let bubble = ChatMessage(id: p.id, role: .user,
-                                 blocks: [.text(p.text, presentation: nil)],
+                                 blocks: [.text(p.text, presentation: nil)] + p.imageIDs.map { .image(id: $0) },
                                  timestampMs: nil, turnId: nil)
         if let base = p.baselineTailMessageId {
             if ids.contains(base) { anchored[base, default: []].append(bubble) }

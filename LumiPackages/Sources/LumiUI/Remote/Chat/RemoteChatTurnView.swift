@@ -57,6 +57,9 @@ struct RemoteChatTurnView: View {
             .padding(.vertical, Theme.Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.sm))
+        case .image:
+            // The plain chat of older hubs has no image channel (decision 215 replaced it).
+            Text("[Image]").font(style.font()).foregroundStyle(Theme.textSecondary)
         case let .assistant(markdown):
             RemoteChatMarkdown(markdown: markdown, style: style)
         case let .tool(name, preview, result):

@@ -17,7 +17,7 @@ import LumiWire
         if case let .toolCall(name, preview, state) = blocks[1] {
             #expect(name == "Bash"); #expect(preview == "ls"); #expect(state == "completed")
         } else { Issue.record("tool_use bekleniyordu") }
-        if case let .toolResult(output, isError) = blocks[2] {
+        if case let .toolResult(output, isError, _) = blocks[2] {
             #expect(output == "ok"); #expect(isError == false)
         } else { Issue.record("tool_result bekleniyordu") }
     }

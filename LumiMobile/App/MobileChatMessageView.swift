@@ -37,6 +37,8 @@ struct MobileChatMessageView: View {
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(TUIColors.userBand), in: RoundedRectangle(cornerRadius: 4))
+        case let .image(id):
+            ChatImageView(id: id)
         case let .assistant(markdown):
             ForEach(Array(renderer.assistant(markdown).enumerated()), id: \.offset) { _, piece in
                 pieceView(piece)
@@ -96,7 +98,11 @@ private struct TUIToolView: View {
             if !name.isEmpty {
                 SelectableText(text: renderer.toolCall(name: name, preview: preview, result: result))
             }
-            if let result { output(result) }
+            if let result {
+                // An image result carries no text: "(No output)" would be wrong.
+                if !result.output.isEmpty || result.images.isEmpty { output(result) }
+                ForEach(result.images, id: \.self) { ChatImageView(id: $0) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

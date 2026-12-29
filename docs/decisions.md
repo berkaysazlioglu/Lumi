@@ -2613,3 +2613,17 @@ Kullanıcı isteği: telefondan bu Mac'teki Claude'a yazıp ona hub'daki işi ya
 - **Sınırlar.** Beklerken bu Mac'teki Claude meşguldür; o sırada yazılan mesaj araç dönünce işlenir. Yerel terminaller için bekleme aracı yoktur. Hub'da Codex açılamaz (`remote_start_terminal` yalnız Claude ve shell).
 - **Doğrulanmadı.** Kurulu uygulamada, telefondan ve iki Mac arasında gerçek Claude'la denenmedi.
 - Testler: `RemoteTurnWaitTests`, `RemoteWaitToolTests`, `RemoteWaitToolEndToEndTests` (gerçek hub + controller servisleri, süreç içi relay), `RemoteMCPToolboxTests`, `RemoteControllerServiceTests`, `RemoteCommandHandlerTests`, `LumiToolsServerTests`.
+
+### 222. Telefon chat'inde görseller — Claude'un okudukları ve mesaja eklenenler (2026-12-29)
+
+Kullanıcı isteği: "lumi mobile için image gönderme ve claude'un read'lediği image'ları görme özelliği". **Karar 192'nin "Telefon değişmez" maddesi bu kararla değişti:** telefonun payload'ı artık görsel KİMLİKLERİNİ taşır; base64 yine taşımaz (`TranscriptChatPayloadLockTests` yeni biçimi kilitler).
+
+- **Tel.** Araç sonucuna additive `images: [kimlik]`, kullanıcı mesajına `{type: "image", id}` bloğu eklendi. Araç görselleri ayrı blok değildir: eski telefon tanımadığı blok taşıyan sonucu önceki tura katlayamazdı. Relay değişmedi; yeni komutlar `command` / `command_result` olarak geçer.
+- **Görme.** Görsel satırı ekrana gelince telefon `read_image` ister (aynı anda en çok 2), gelen dosya `Caches/chat-images/<oturum>/` altında kalır. Yükseklik sabittir, geç gelen görsel okunan yeri kaydırmaz; dokununca tam ekran (yakınlaştırma, kopyalama). Okunamayan görsel dokununca ya da Mac geri gelince yeniden istenir.
+- **Kaynak yalnız transkripttir.** Kimlik `<kayıt uuid>#<blok>[.<iç blok>]`'tur, yol taşımaz: telefon Mac'ten dosya okutamaz ve silinmiş dosyanın görseli de görünür (`TranscriptImageID`). Mac görseli relay'in 1 MB sınırına sığdırır (`RemoteImageEncoder`, LumiWire'a taşındı; uzun kenar 1568 px, ≤ 700 KB).
+- **Gönderme.** Mesaj kutusunda `+` ▸ `Photos` / `Paste Image`, mesaj başına en çok 5. Görseller önce `upload_image` ile Mac'e gider, sonra `send_message` hepsini metinle birlikte yazar: yollar, metin ve Enter ayrı yazımlardır, aralarında 500 ms. Her yazımdan önce ekrana bakılır; izin menüsü açıksa hiçbir şey yazılmaz (`screen_busy`), arada açılırsa Enter basılmaz (`not_submitted`). Başarısız mesajın taslağı geri gelir; metin zaten Claude'un kutusundaysa gelmez, yoksa iki kez yazılırdı.
+- **Bekleyen balon.** Claude metne `[Image #N]` eklediği için görselli mesaj bu işaretler atılarak eşleşir; balonda baştaki ve sondaki işaretler gösterilmez.
+- **Sürümler.** İki taraf da güncellenmelidir. Eski Mac'e görsel gönderilemez (`Update Lumi on your Mac to send images.`), eski telefon görselleri göstermez. Telefonun chat önbelleği bir kez baştan istenir (biçim 3).
+- **Sınırlar.** Kamera, görsel dışı dosya ve terminal aynasındaki oturumlar kapsam dışı. Görselsiz mesaj eski `chat_send` yolundan gider. Claude çalışırken gönderilen mesaj transkripte `queued_command` olarak düşerse bekleyen balon kalır (önceden de böyleydi). Aynı eşleşmedeki öbür telefonlar da görsel cevabını alır (relay yayını).
+- **Doğrulanmadı.** Akış simülatörde demo verisiyle denendi; gerçek telefon, relay ve gerçek Claude ile denenmedi.
+- Testler: `RemoteChatImagesTests`, `TranscriptImageTests`, `ChatImageBlockTests`, `AppModelChatImagesTests`, `ChatImagesUITests`.

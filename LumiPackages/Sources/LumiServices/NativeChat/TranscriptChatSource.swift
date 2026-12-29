@@ -26,6 +26,17 @@ public struct TranscriptChatSource: ChatTranscriptSourcing {
         }
     }
 
+    /// Büyük transkriptte arama dosya kuyruğunda koşar, havuzu tutmaz (karar 86).
+    public func image(sessionID: String, repoPath: String, imageID: String) async -> Data? {
+        guard let id = TranscriptImageID(imageID) else { return nil }
+        let file = TranscriptFile(claudeSession: sessionID, cwd: repoPath, home: home)
+        return await withCheckedContinuation { continuation in
+            Self.imageQueue.async { continuation.resume(returning: id.data(in: file.located())) }
+        }
+    }
+
+    private static let imageQueue = DispatchQueue(label: "com.lumi.transcript-image", qos: .userInitiated)
+
     /// Kuyruk okuması: büyük transkriptin yalnız son `maxBytes`'ı çözülür
     /// (ortadan başlayan ilk yarım satır JSON olmadığı için kendiliğinden atlanır).
     public func tailMessages(sessionID: String, repoPath: String, maxBytes: Int = Self.tailBytes) -> [ChatMessage] {
