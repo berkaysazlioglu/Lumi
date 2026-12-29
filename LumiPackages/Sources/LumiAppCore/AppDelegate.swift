@@ -1,6 +1,7 @@
 import AppKit
 import LumiKit
 import LumiState
+import LumiTerminal
 import LumiUI
 import os
 
@@ -21,7 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let mouseNavigation = MouseNavigationMonitor()
     private let terminalSwitcher = TerminalSwitcherMonitor()
     private var harness: P1Harness?
+    private var isShuttingDown = false
     private var isShutdownComplete = false
+    private var terminationSignal: TerminationSignalMonitor?
     /// Menüde KURULU olan indeksli kısayol düzeni (karar 62). Config yan
     /// etkisi bununla karşılaştırılır — menü yalnız düzen değişince kurulur.
     private var installedShortcutStyle = IndexShortcutStyle.default
@@ -48,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             directory: composition.registry.paths.configDir.appendingPathComponent("logs"),
             filename: "mac.log")
         windowController = MainWindowController(config: composition.registry.config)
+        terminationSignal = TerminationSignalMonitor { [weak self] in self?.quitWithoutConfirmation() }
         unPresenter?.onClick = { [weak self] terminalID in
             Self.logger.log("notification clicked \(LumiLog.short(terminalID), privacy: .public)")
             // Terminalin yüzeyine gidilir (başka checkout / Remote'tayken yalnız
@@ -321,7 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.applicationIconImage = image
     }
 
-    // MARK: - Quit akışı (Cmd+Q, Dock, logout ve çarpı — HER yol onaydan geçer)
+    // MARK: - Quit akışı (Cmd+Q, Dock, logout ve çarpı onaydan geçer; SIGTERM geçmez)
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let liveCount = shared.terminals.totalCount
@@ -351,7 +355,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    /// Karar 223: SIGTERM onay sormaz ama kapanış adımları çalışır. Quit dialogu
+    /// zaten açıksa AppKit yanıt bekliyordur — yeni `terminate` yerine o yanıtlanır.
+    private func quitWithoutConfirmation() {
+        Self.logger.log("SIGTERM → quit without confirmation")
+        guard !isShuttingDown else { return }
+        if shared.dialogs.quitDialogTerminalCount != nil {
+            shared.dialogs.resolveQuit(true)
+            return
+        }
+        shared.dialogs.preconfirmQuit()
+        // Main queue işinin içinden değil run loop'tan (karar 118 saha hatası).
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+    }
+
     private func shutdownAndReply() async {
+        isShuttingDown = true
         Self.logger.log("shutdownAndReply begin")
         windowController.stop()
         bridges.stop()

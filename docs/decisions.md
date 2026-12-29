@@ -2627,3 +2627,14 @@ Kullanıcı isteği: "lumi mobile için image gönderme ve claude'un read'lediğ
 - **Sınırlar.** Kamera, görsel dışı dosya ve terminal aynasındaki oturumlar kapsam dışı. Görselsiz mesaj eski `chat_send` yolundan gider. Claude çalışırken gönderilen mesaj transkripte `queued_command` olarak düşerse bekleyen balon kalır (önceden de böyleydi). Aynı eşleşmedeki öbür telefonlar da görsel cevabını alır (relay yayını).
 - **Doğrulanmadı.** Akış simülatörde demo verisiyle denendi; gerçek telefon, relay ve gerçek Claude ile denenmedi.
 - Testler: `RemoteChatImagesTests`, `TranscriptImageTests`, `ChatImageBlockTests`, `AppModelChatImagesTests`, `ChatImagesUITests`.
+
+### 223. Onaysız kapat, kur, yeniden aç — `install-on-quit.sh --now` (2026-12-29)
+
+Kullanıcı isteği: Lumi'nin içindeki Claude, kurulum hazırken Lumi'yi kendisi kapatabilsin; "Quit Lumi?" sorusunda takılıyordu. "Agent'lar kapanırsa kapansın, tek istediğim Lumi'nin yeni sürümle açılabilmesi."
+
+- **`--now`.** İzleyici (karar 64) kurulur, 3 sn sonra Lumi'ye SIGTERM gönderir, kapanınca kurar ve yeniden açar. Sinyali script değil izleyici gönderir: script Lumi'nin terminalinde koşuyorsa kapanışla birlikte ölür. Çalışan ajanlar sorulmaz, işleri yarıda kesilir; sohbetler açılışta resume edilir.
+- **SIGTERM düzgün kapanıştır.** Lumi onay sormaz ama kapanış adımlarını çalıştırır (ayarlar diske iner). Quit dialogu açıkken gelirse dialog onaylanmış sayılır. ⌘Q, Dock, çarpı ve logout onay sormaya devam eder.
+- **Takılma sınırı.** Kapanış 10 sn'de bitmezse Lumi terminalleri süpürüp ölür (`TerminationSignalMonitor`; süre main thread'de sayılmaz). İzleyici 20 sn sonunda SIGKILL gönderir.
+- **Eski sürüm.** Bunu bilmeyen Lumi SIGTERM'de anında ölür; oturum listesi zaten diskte olduğu için (karar 90) sohbetler yine gelir.
+- **Yalnız hedef kopya.** Script artık `/Applications/Lumi.app`'in süreçlerine tam yolla bakar; `dist/`ten açılmış bir kopya kurulumu bekletmez. `LUMI_INSTALL_TARGET` / `LUMI_INSTALL_SOURCE` bir slot kopyasını hedefler; etiketi ve sahnesi ayrıdır.
+- Test: `TerminationSignalMonitorTests`.

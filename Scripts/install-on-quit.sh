@@ -4,7 +4,18 @@
 # Kullanım:
 #   Scripts/install-on-quit.sh                # build al + izleyiciyi kur
 #   Scripts/install-on-quit.sh --skip-build   # dist/Lumi.app hazırsa build'i atla
+#   Scripts/install-on-quit.sh --now          # Lumi'yi ONAYSIZ kapat, kur, yeniden aç
+#                                             #  (--skip-build ile birlikte verilebilir)
 #   Scripts/install-on-quit.sh --cancel       # bekleyen izleyiciyi iptal et
+#
+# --now (karar 223): Lumi'yi izleyici kapatır, bu script değil — script Lumi'nin
+# terminalinde koşuyorsa kapanışla birlikte ölür. SIGTERM gönderilir: Lumi onay
+# sormadan düzgün kapanır (bunu bilmeyen eski sürüm anında ölür, oturumlar yine
+# geri gelir). Açık terminallerde çalışan işler yarıda kesilir.
+#
+# Test: LUMI_INSTALL_TARGET / LUMI_INSTALL_SOURCE başka bir kopyayı hedefler
+# (ör. `make-app.sh --slot N` çıktısı); etiketi ve sahnesi ayrıdır, gerçek
+# Lumi'ye ve onun bekleyen izleyicisine dokunmaz.
 #
 # NEDEN VAR: `make-app.sh --install` Lumi çalışırken bilerek reddeder (çalışan
 # uygulamanın bundle'ını silmek, süreç eski inode'u tuttuğu için sessizce "eski
@@ -31,14 +42,23 @@ if [ -z "${HOME:-}" ]; then
   export HOME
 fi
 
-LABEL="com.lumi.install-once"
-STATE_DIR="$HOME/.lumi-installer"
+DEFAULT_TARGET="/Applications/Lumi.app"
+TARGET="${LUMI_INSTALL_TARGET:-$DEFAULT_TARGET}"
+SUFFIX=""
+if [ "$TARGET" != "$DEFAULT_TARGET" ]; then
+  SUFFIX="-$(basename "$TARGET" .app | tr -c 'A-Za-z0-9\n' '-')"
+fi
+LABEL="com.lumi.install-once$SUFFIX"
+STATE_DIR="$HOME/.lumi-installer$SUFFIX"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$STATE_DIR/install.log"
-TARGET="/Applications/Lumi.app"
 # Beklemenin üst sınırı: 12 saat. Dolarsa izleyici kurulum YAPMADAN temizlenir —
 # günler sonra beklenmedik bir anda uygulamayı değiştirmesindense iptal olsun.
 MAX_WAIT_SECONDS=43200
+# --now: SIGTERM'den önce komutu veren oturumun son çıktısını yazması için pay,
+# ve kapanmazsa SIGKILL'e geçiş süresi (Lumi kendi sınırını 10 sn'de uygular).
+QUIT_DELAY_SECONDS=3
+QUIT_KILL_AFTER_SECONDS=20
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SELF="$ROOT/Scripts/$(basename "${BASH_SOURCE[0]}")"
@@ -55,26 +75,47 @@ SELF="$ROOT/Scripts/$(basename "${BASH_SOURCE[0]}")"
 #     çıktısı ~150 KB, pipe buffer 64 KB olduğu için bu kaçınılmaz.
 #
 # Bu yüzden pipe hiç kurulmaz: çıktı tamamen okunur, eşleşme kabukta yapılır.
-lumi_running() {
-  local procs
-  procs="$(ps -eo args= 2>/dev/null || true)"
-  case "$procs" in
-    *"Lumi.app/Contents/MacOS/Lumi"*) return 0 ;;
-    *) return 1 ;;
-  esac
+#
+# Yalnız HEDEF kopyanın süreçleri sayılır (tam yol): dist/'ten açılmış bir
+# geliştirme kopyası kurulumu bekletmez ve --now onu kapatmaz.
+lumi_pids() {
+  local procs pid args bin="$TARGET/Contents/MacOS/Lumi"
+  procs="$(ps -axo pid=,args= 2>/dev/null || true)"
+  while read -r pid args; do
+    case "$args" in
+      "$bin"|"$bin "*) echo "$pid" ;;
+    esac
+  done <<<"$procs"
+}
+
+lumi_running() { [ -n "$(lumi_pids)" ]; }
+
+signal_lumi() {
+  local pid
+  for pid in $(lumi_pids); do kill "-$1" "$pid" 2>/dev/null || true; done
 }
 
 unload_agent() {
-  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  # Plist ÖNCE silinir: izleyici kendini kaldırırken `bootout` bu script'i de
+  # öldürür, sonrasındaki satır koşmaz — plist kalır ve sonraki login'de
+  # izleyici (--now ise Lumi'yi kapatarak) yeniden koşardı.
   rm -f "$PLIST"
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 }
 
 # --- izleyici modu: LaunchAgent buradan çağırır -----------------------------
 if [ "${1:-}" = "--watch" ]; then
   SRC="${2:?--watch bir kaynak .app yolu ister}"
+  QUIT_NOW="${3:-}"
   mkdir -p "$STATE_DIR"
   exec >>"$LOG" 2>&1
   echo "=== $(date) izleyici başladı (PID=$$ PPID=$PPID) kaynak=$SRC"
+
+  if [ "$QUIT_NOW" = "--now" ]; then
+    sleep "$QUIT_DELAY_SECONDS"
+    echo "$(date) --now: SIGTERM gönderiliyor"
+    signal_lumi TERM
+  fi
 
   waited=0
   while lumi_running; do
@@ -82,6 +123,10 @@ if [ "${1:-}" = "--watch" ]; then
       echo "$(date) $MAX_WAIT_SECONDS sn doldu, Lumi hâlâ açık — kurulum YAPILMADI"
       unload_agent
       exit 0
+    fi
+    if [ "$QUIT_NOW" = "--now" ] && [ "$waited" -eq "$QUIT_KILL_AFTER_SECONDS" ]; then
+      echo "$(date) --now: $waited sn'de kapanmadı, SIGKILL gönderiliyor"
+      signal_lumi KILL
     fi
     sleep 1
     waited=$((waited + 1))
@@ -112,20 +157,22 @@ fi
 
 # --- kurulum modu ----------------------------------------------------------
 SKIP_BUILD=0
+WATCH_MODE="wait"
 for arg in "$@"; do
   case "$arg" in
     --skip-build) SKIP_BUILD=1 ;;
+    --now) WATCH_MODE="--now" ;;
     --cancel)
       unload_agent
       rm -rf "$STATE_DIR/pending"
       echo "✓ Bekleyen izleyici iptal edildi (kurulum yapılmadı)."
       exit 0
       ;;
-    *) echo "Bilinmeyen parametre: $arg (desteklenen: --skip-build, --cancel)" >&2; exit 1 ;;
+    *) echo "Bilinmeyen parametre: $arg (desteklenen: --skip-build, --now, --cancel)" >&2; exit 1 ;;
   esac
 done
 
-SRC="$ROOT/dist/Lumi.app"
+SRC="${LUMI_INSTALL_SOURCE:-$ROOT/dist/Lumi.app}"
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
   # Applications'a gidecek build: make-app.sh'ın "dev" rozeti yalnız kurulmayan build'ler içindir.
@@ -177,6 +224,7 @@ cat > "$PLIST" <<PLIST_EOF
     <string>$WATCHER</string>
     <string>--watch</string>
     <string>$STAGED</string>
+    <string>$WATCH_MODE</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
@@ -186,6 +234,8 @@ cat > "$PLIST" <<PLIST_EOF
   <dict>
     <key>HOME</key>
     <string>$HOME</string>
+    <key>LUMI_INSTALL_TARGET</key>
+    <string>$TARGET</string>
     <key>PATH</key>
     <string>/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
@@ -226,7 +276,11 @@ done
 
 case "$AGENT_OK" in
   1)
-    echo "✓ İzleyici hazır — Lumi'den ⌘Q ile çık, kurulum kendiliğinden yapılıp uygulama yeniden açılacak."
+    if [ "$WATCH_MODE" = "--now" ]; then
+      echo "✓ Lumi $QUIT_DELAY_SECONDS sn içinde onaysız kapanacak, yeni sürüm kurulup yeniden açılacak."
+    else
+      echo "✓ İzleyici hazır — Lumi'den ⌘Q ile çık, kurulum kendiliğinden yapılıp uygulama yeniden açılacak."
+    fi
     echo "  Günlük: $LOG"
     echo "  İptal : Scripts/install-on-quit.sh --cancel"
     ;;
