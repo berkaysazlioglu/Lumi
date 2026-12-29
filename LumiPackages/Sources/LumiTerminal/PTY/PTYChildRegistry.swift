@@ -17,6 +17,10 @@ nonisolated(unsafe) private let sweepSlots: UnsafeMutablePointer<pid_t> = {
     return pointer
 }()
 
+/// Karar 222: açıkken ilk SIGTERM süreci öldürmez, `TerminationSignalMonitor`'a
+/// bırakılır; ikincisi eskisi gibi süpürüp öldürür. Signal handler'dan okunur.
+nonisolated(unsafe) private var defersNextTermination: Int32 = 0
+
 private func sweepRegisteredChildren() {
     for index in 0..<sweepCapacity {
         let pid = sweepSlots[index]
@@ -36,11 +40,20 @@ final class PTYChildRegistry: @unchecked Sendable {
             sweepRegisteredChildren()
         }
         let handler: @convention(c) (Int32) -> Void = { signalNumber in
+            if defersNextTermination != 0 {
+                defersNextTermination = 0
+                return
+            }
             sweepRegisteredChildren()
             signal(signalNumber, SIG_DFL)
             raise(signalNumber)
         }
         signal(SIGTERM, handler)
+    }
+
+    /// Sıradaki SIGTERM'i düzgün kapanışa bırakır (`TerminationSignalMonitor`).
+    func deferNextTermination() {
+        defersNextTermination = 1
     }
 
     /// `PTYProcess.init`'ten (normal Swift bağlamı — signal handler DEĞİL) çağrılır,
