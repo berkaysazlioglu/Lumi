@@ -52,7 +52,7 @@ enum RemoteControllerWire {
             return RemoteProjectNode(
                 path: path, name: name,
                 checkouts: (raw["checkouts"] as? [[String: Any]] ?? []).compactMap(checkout),
-                color: appearance?["color"], icon: appearance?["icon"])
+                color: appearance?["color"], icon: appearance?["icon"], rootTitle: appearance?["rootTitle"])
         }
         let others = (payload["others"] as? [[String: Any]] ?? []).compactMap { raw -> RemoteOtherGroup? in
             guard let path = raw["path"] as? String else { return nil }
@@ -68,7 +68,7 @@ enum RemoteControllerWire {
         return RemoteCheckoutNode(
             path: path,
             title: raw["title"] as? String ?? (path as NSString).lastPathComponent,
-            kind: raw["kind"] as? String ?? "root",
+            kind: raw["kind"] as? String ?? ProjectCheckoutNode.Kind.original.rawValue,
             branch: raw["branch"] as? String,
             agentIds: raw["agentIds"] as? [String] ?? [])
     }

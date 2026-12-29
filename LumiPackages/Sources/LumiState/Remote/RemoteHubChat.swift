@@ -248,6 +248,7 @@ public final class RemoteHubChat {
         new.provider = session.provider
         let provider = session.chat?.provider
         if provider != .codex { new.claudeSessionID = session.chat?.sessionID }
+        new.isClaudeSessionAdopted = Self.isAdopted(session.chat)
         if provider == .codex { new.codexSessionID = session.chat?.sessionID ?? old.codexSessionID }
         service.terminals[index] = new
         if new.provider != old.provider { terminals.apply(.providerChanged(id, new.provider)) }
@@ -260,6 +261,14 @@ public final class RemoteHubChat {
         if new.status != old.status { terminals.apply(.statusChanged(id, new.status)) }
     }
 
+    /// Hub bunu ayrıca söylemez ama tanım yeter: kimlik, claude'u doğrudan açmayan bir
+    /// terminalde yalnız hook'tan öğrenilir (karar 140); sarmalanmış launch (DeepSeek)
+    /// hiç öğrenmez. Taşınmadığında model ve effort seçici çizilmiyordu.
+    private static func isAdopted(_ chat: RemoteChatDescriptor?) -> Bool {
+        guard let chat else { return false }
+        return chat.provider == .claude && chat.sessionID != nil && !chat.launchedClaudeDirectly
+    }
+
     /// `codexHome` / `claudeConfigDir` hub'ın dizinleridir ve buraya gelmez; yerlerinde
     /// terminalin kimliği durur (`RemoteCodexCatalog`, `RemoteSubmitKey`).
     private static func meta(_ id: TerminalID, _ session: RemoteSessionInfo, _ chat: RemoteChatDescriptor) -> TerminalMeta {
@@ -267,6 +276,7 @@ public final class RemoteHubChat {
             id: id, name: chat.name, repoPath: chat.repoPath, createdAt: chat.createdAt, oscTitle: session.title,
             status: TerminalStatus(rawValue: session.status) ?? .idle,
             claudeSessionID: chat.provider == .claude ? chat.sessionID : nil,
+            isClaudeSessionAdopted: isAdopted(chat),
             codexSessionID: chat.provider == .codex ? chat.sessionID : nil,
             codexHome: id.description, claudeConfigDir: id.description,
             launchedClaudeDirectly: chat.launchedClaudeDirectly, provider: session.provider)

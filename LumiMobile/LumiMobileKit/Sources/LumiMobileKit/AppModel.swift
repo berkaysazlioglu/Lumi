@@ -98,8 +98,14 @@ public final class AppModel {
     var chatBySession: [String: [ChatMessage]] = [:]
     /// Optimistic user message echoes (orca pending echo — client-side, immediate).
     /// Retired via count-based dedup when the transcript echoes them; kept otherwise.
-    private var pendingBySession: [String: [ChatPending]] = [:]
+    var pendingBySession: [String: [ChatPending]] = [:]
     private var pendingCounter = 0
+    /// Decision 222: requests waiting for their own `command_result`, by command id.
+    @ObservationIgnored var pendingRequests: [String: CheckedContinuation<CommandResult?, Never>] = [:]
+    /// Decision 222: images the chats show.
+    @ObservationIgnored let chatImages: ChatImageStore
+    public var imageReadTimeout: Duration = .seconds(20)
+    public var imageUploadTimeout: Duration = .seconds(60)
     /// Per-session streaming gate (port of orca deriveMobileNativeChatStreaming).
     private var streamingGates: [String: ChatStreamGate] = [:]
     /// Visible streaming text that passed through the gate (read by the view;
@@ -151,8 +157,10 @@ public final class AppModel {
 
     public init(client: any RelayClienting, store: any SecureStore,
                 prefs: any PreferenceStore = UserDefaultsPreferenceStore(),
-                chatCache: any ChatCaching = NoChatCache()) {
+                chatCache: any ChatCaching = NoChatCache(),
+                chatImages: ChatImageStore? = nil) {
         self.client = client
+        self.chatImages = chatImages ?? ChatImageStore(directory: nil)
         self.chatCache = chatCache
         self.store = store
         self.prefs = prefs
@@ -173,7 +181,10 @@ public final class AppModel {
                     self.connection = state
                     if state == .disconnected { self.macOnline = false }
                     // Appends sent while the socket was down are lost: no list is live anymore.
-                    if state != .connected { self.liveChats = [] }
+                    if state != .connected {
+                        self.liveChats = []
+                        self.failPendingRequests()
+                    }
                     // Task 11: Reconnect subscription replay.
                     // When the connection is re-established and there is an active session,
                     // send a re-subscribe to the Mac; the Mac restarts fresh scrollback + live data stream.
@@ -252,6 +263,8 @@ public final class AppModel {
         for task in cacheSaves.values { task.cancel() }
         cacheSaves = [:]
         chatCache.clear()
+        failPendingRequests()
+        chatImages.clear()
         syncGaveUp = []
         prompts = [:]
         models = [:]
@@ -299,6 +312,7 @@ public final class AppModel {
             applySessions(metas)
             // Mac-authored list only — the relay's welcome copy can be empty after a restart.
             chatCache.prune(keeping: Set(metas.map(\.id)))
+            chatImages.prune(keeping: Set(metas.map(\.id)))
             // Decision 130: the Mac is back — retry a chat whose sync gave up meanwhile.
             if let sid = activeSessionId, activeChatMode, syncGaveUp.contains(sid) {
                 sendChatSubscribe(sid)
@@ -314,6 +328,7 @@ public final class AppModel {
             route(chunk)
 
         case .commandResult(let result):
+            if resolveRequest(result.commandId, with: result) { return }
             if addProjectCommandIds.remove(result.commandId) != nil {
                 if !result.ok { addProjectError = result.error ?? "couldn't add project" }
                 return
@@ -363,8 +378,7 @@ public final class AppModel {
             chatBySession[sessionId] = messages
             if hasEarlier { chatHasEarlier.insert(sessionId) } else { chatHasEarlier.remove(sessionId) }
             scheduleChatCacheSave(sessionId)
-            pendingBySession[sessionId] = chatRetireLandedPending(
-                messages: messages, current: pendingBySession[sessionId] ?? [])
+            retireLandedPending(sessionId, messages: messages)
             recomputeStreaming(sessionId)
 
         case .chatAppend(let sessionId, let messages, let afterId):
@@ -373,8 +387,7 @@ public final class AppModel {
                 ?? liveAppendList(sessionId, messages: messages)
             guard let current = updated else { return }
             chatBySession[sessionId] = current
-            pendingBySession[sessionId] = chatRetireLandedPending(
-                messages: current, current: pendingBySession[sessionId] ?? [])
+            retireLandedPending(sessionId, messages: current)
             recomputeStreaming(sessionId)
             scheduleChatCacheSave(sessionId)
 
@@ -671,13 +684,15 @@ public final class AppModel {
     }
 
     /// Appends an optimistic user echo (orca pending-echo append).
-    private func appendChatPending(_ sessionId: String, text: String) {
+    @discardableResult
+    func appendChatPending(_ sessionId: String, text: String, imageIDs: [String] = []) -> String {
         let baselineTailId = chatBySession[sessionId]?.last?.id
         pendingCounter += 1
+        let id = "pending-\(pendingCounter)"
         pendingBySession[sessionId] = chatPendingAppend(
-            current: pendingBySession[sessionId] ?? [],
-            id: "pending-\(pendingCounter)", text: text,
-            baselineTailMessageId: baselineTailId)
+            current: pendingBySession[sessionId] ?? [], id: id, text: text,
+            baselineTailMessageId: baselineTailId, imageIDs: imageIDs)
+        return id
     }
 
     /// Advances the streaming gate by one tick and writes the result to `gatedStreaming`.
@@ -750,6 +765,7 @@ public final class AppModel {
         cacheSaves[id]?.cancel()
         cacheSaves[id] = nil
         chatCache.remove(id)
+        chatImages.remove(id)
         pendingBySession[id] = nil
         streamingGates[id] = nil
         gatedStreaming[id] = nil

@@ -470,8 +470,12 @@ public struct CommandResult: Decodable, Sendable, Equatable {
     public let sessionId: String?
     /// Branch list returned by the Mac in response to the list_branches command.
     public let branches: [String]?
+    /// Command-specific plain fields (decision 222: `read_image`, `upload_image`).
+    public let data: [String: String]?
 
-    public init(commandId: String, ok: Bool, error: String?, sessionId: String? = nil, branches: [String]? = nil) {
+    public init(commandId: String, ok: Bool, error: String?, sessionId: String? = nil, branches: [String]? = nil,
+                data: [String: String]? = nil) {
+        self.data = data
         self.commandId = commandId
         self.ok = ok
         self.error = error

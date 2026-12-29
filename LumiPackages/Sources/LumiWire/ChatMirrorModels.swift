@@ -33,7 +33,13 @@ public struct ChatSubagentEntry: Sendable, Equatable {
 public enum ChatBlock: Sendable, Equatable {
     case text(String, presentation: String?)
     case toolCall(name: String, inputPreview: String, state: String?)
-    case toolResult(output: String, isError: Bool)
+    /// `images`: aracın döndürdüğü görsellerin kimlikleri (karar 222, additive).
+    /// Ayrı blok DEĞİLDİR: eski telefon tanımadığı blok taşıyan araç sonucunu
+    /// önceki tura katlayamazdı.
+    case toolResult(output: String, isError: Bool, images: [String] = [])
+    /// Kullanıcının eklediği görsel (karar 222). Pikseli değil kimliği taşır;
+    /// telefon görseli `read_image` ile ister.
+    case image(id: String)
     case imageRef(path: String?, url: String?, alt: String?)
     case subagentGroup(groupId: String, agents: [ChatSubagentEntry])
     case unknown
@@ -48,8 +54,12 @@ public enum ChatBlock: Sendable, Equatable {
             var d: [String: Any] = ["type": "tool-call", "name": name, "inputPreview": inputPreview]
             if let state { d["state"] = state }
             return d
-        case let .toolResult(output, isError):
-            return ["type": "tool-result", "output": output, "isError": isError]
+        case let .toolResult(output, isError, images):
+            var d: [String: Any] = ["type": "tool-result", "output": output, "isError": isError]
+            if !images.isEmpty { d["images"] = images }
+            return d
+        case let .image(id):
+            return ["type": "image", "id": id]
         case let .imageRef(path, url, alt):
             var d: [String: Any] = ["type": "image-ref"]
             if let path { d["path"] = path }
@@ -73,7 +83,11 @@ public enum ChatBlock: Sendable, Equatable {
                              state: dict["state"] as? String)
         case "tool-result":
             return .toolResult(output: dict["output"] as? String ?? "",
-                               isError: dict["isError"] as? Bool ?? false)
+                               isError: dict["isError"] as? Bool ?? false,
+                               images: dict["images"] as? [String] ?? [])
+        case "image":
+            guard let id = dict["id"] as? String else { return .unknown }
+            return .image(id: id)
         case "image-ref":
             return .imageRef(path: dict["path"] as? String, url: dict["url"] as? String,
                              alt: dict["alt"] as? String)

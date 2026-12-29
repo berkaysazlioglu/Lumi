@@ -64,5 +64,8 @@ final class LumiToolsServerTests: XCTestCase {
         let auth = (server["headers"] as? [String: String])?["Authorization"]
         XCTAssertTrue(auth?.contains("${\(LumiToolsEndpoint.tokenVariable):-") == true)
         XCTAssertNotNil(mod.files[".claude-plugin/plugin.json"])
+        // Karar 221: istemci çağrıyı en uzun bekleyişten önce kesmemeli.
+        let timeout = try XCTUnwrap(server["timeout"] as? Int)
+        XCTAssertGreaterThan(timeout, RemoteMCPTools.maxWaitSeconds * 1_000)
     }
 }

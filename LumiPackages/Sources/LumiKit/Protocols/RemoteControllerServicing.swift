@@ -33,10 +33,13 @@ public protocol RemoteControllerServicing: AnyObject {
     /// boş olmayan `prompt` ilk mesaj olarak gider.
     func startSession(hubId: String, checkoutPath: String, kind: RemoteSessionKind, prompt: String) async throws -> String?
     func closeSession(hubId: String, sessionId: String) async throws
-    /// Metni terminale yazar; `submit` ise Enter da basılır.
+    /// Metni terminale yazar; `submit` ise Enter da basılır. Ajana bracketed paste
+    /// ile gider ve Enter ayrı yazılır (karar 221).
     func sendText(hubId: String, sessionId: String, text: String, submit: Bool) async throws
     /// Terminalin içeriğini bir kez okur (aynayı etkilemez).
     func readTerminal(hubId: String, sessionId: String) async throws -> RemoteTerminalReading
+    /// Ekranın düz metni, Claude terminalinde de: izin / soru menüsü transcript'te yoktur.
+    func readScreen(hubId: String, sessionId: String) async throws -> String
     /// Yapıştırılan görsel: hub diske yazar ve yolunu terminale yazar (Claude `[Image #N]` yapar).
     func pasteImage(hubId: String, sessionId: String, image: RemotePastedImage) async throws
 

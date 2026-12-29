@@ -21,7 +21,8 @@ struct LumiMobileApp: App {
         DiagLog.shared.log("app", "started")
         // A demo build starts in demo mode until the user turns it off.
         UserDefaults.standard.register(defaults: [DemoMode.storageKey: DemoMode.buildDefault])
-        let model = AppModel(client: RelayClient(), store: KeychainStore(), chatCache: FileChatCache.standard())
+        let model = AppModel(client: RelayClient(), store: KeychainStore(), chatCache: FileChatCache.standard(),
+                             chatImages: ChatImageStore.standard())
         let coordinator = PushCoordinator(
             model: model,
             authorizer: SystemNotificationAuthorizer(),

@@ -64,6 +64,8 @@ enum DemoTranscripts {
                  15 +                  }
             """)
         b.user("Looks better but bottom-row tiles bounce through the board frame.")
+        b.tool("Read", "/Users/demo/wkspaces/word-puzzle/Screenshots/bottom-row.png", output: "",
+               images: [DemoImages.boardID])
         b.tool("Grep", "\"bounce\" in Sources/App/Board", output: """
             Sources/App/Board/TileView.swift:13:  withAnimation(.spring(duration: 0.18, bounce: 0.2)) {
             Sources/App/Board/BoardView.swift:57:  // tiles may overshoot by bounce * cellSize

@@ -81,10 +81,10 @@ enum LumiToolFormat {
                 lines.append("[\(message.role.rawValue)] \(truncated(trimmed, to: maxTextLength))")
             case let .toolCall(name, preview, _):
                 lines.append("  · tool \(name) \(truncated(singleLine(preview), to: maxToolLineLength))")
-            case let .toolResult(output, isError):
+            case let .toolResult(output, isError, _):
                 let label = isError ? "error" : "result"
                 lines.append("  · \(label): \(truncated(singleLine(output), to: maxToolLineLength))")
-            case .imageRef, .subagentGroup, .unknown:
+            case .image, .imageRef, .subagentGroup, .unknown:
                 continue
             }
         }

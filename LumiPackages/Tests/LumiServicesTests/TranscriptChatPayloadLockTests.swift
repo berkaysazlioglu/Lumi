@@ -21,8 +21,8 @@ import Testing
         #"{"type":"assistant","uuid":"a2","timestamp":"2026-12-01T10:00:04.000Z","message":{"content":[{"type":"text","text":"Bu bir **görsel**."}]}}"#,
     ]
 
-    /// Refactor'dan ÖNCEKİ kodun çıktısı — değişmemeli.
-    static let golden = #"[{"blocks":[{"text":"[Image #1] bu ne?","type":"text"}],"id":"u1","role":"user","timestamp":1796119200000,"turnId":"u1"},{"blocks":[{"inputPreview":"\/tmp\/x\/1.png","name":"Read","state":"completed","type":"tool-call"}],"id":"a1","role":"assistant","timestamp":1796119201000,"turnId":"a1"},{"blocks":[{"isError":false,"output":"","type":"tool-result"}],"id":"u2","role":"user","timestamp":1796119202000,"turnId":"u2"},{"blocks":[{"text":"Bu bir **görsel**.","type":"text"}],"id":"a2","role":"assistant","timestamp":1796119204000,"turnId":"a2"}]"#
+    /// Karar 192'den önceki kodun çıktısı + karar 222'nin görsel kimlikleri.
+    static let golden = #"[{"blocks":[{"text":"[Image #1] bu ne?","type":"text"},{"id":"u1#1","type":"image"}],"id":"u1","role":"user","timestamp":1796119200000,"turnId":"u1"},{"blocks":[{"inputPreview":"\/tmp\/x\/1.png","name":"Read","state":"completed","type":"tool-call"}],"id":"a1","role":"assistant","timestamp":1796119201000,"turnId":"a1"},{"blocks":[{"images":["u2#0.0"],"isError":false,"output":"","type":"tool-result"}],"id":"u2","role":"user","timestamp":1796119202000,"turnId":"u2"},{"blocks":[{"text":"Bu bir **görsel**.","type":"text"}],"id":"a2","role":"assistant","timestamp":1796119204000,"turnId":"a2"}]"#
 
     private func makeHome() throws -> URL {
         let home = FileManager.default.temporaryDirectory

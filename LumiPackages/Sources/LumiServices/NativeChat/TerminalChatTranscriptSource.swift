@@ -73,7 +73,7 @@ public struct TerminalChatTranscriptSource: TerminalChatTranscriptSourcing {
         guard let file = claudeTranscript(transcript) else { return AsyncStream { $0.finish() } }
         let isSubagent = transcript.subagentID != nil
         let start = cursor.map { TranscriptTail.Position(offset: $0.offset, index: $0.lineIndex) }
-        return TranscriptTail.stream(file: file, pollInterval: pollInterval, resumingAt: start) { lines, isSnapshot, position in
+        return TranscriptTail.stream(file: file, pollInterval: pollInterval, resumingAt: start) { lines, isSnapshot, position, file in
             let records = Self.decode(
                 lines, file: file, sessionID: sessionID, repoPath: repoPath, includesSidechain: isSubagent
             )
@@ -85,13 +85,13 @@ public struct TerminalChatTranscriptSource: TerminalChatTranscriptSourcing {
     }
 
     /// Alt ajanınki oturum klasöründedir: `<oturum>/subagents/agent-<kimlik>.jsonl`.
-    private func claudeTranscript(_ transcript: TerminalChatTranscriptReference) -> URL? {
-        let session = TranscriptChatSource.transcriptURL(
-            home: home, sessionID: transcript.sessionID, repoPath: transcript.repoPath
+    private func claudeTranscript(_ transcript: TerminalChatTranscriptReference) -> TranscriptFile? {
+        let agentID = transcript.subagentID
+        if let agentID, !TerminalChatImageService.isSafeComponent(agentID) { return nil }
+        return TranscriptFile(
+            claudeSession: transcript.sessionID, cwd: transcript.repoPath, home: home,
+            suffix: agentID.map { "subagents/agent-\($0).jsonl" }
         )
-        guard let agentID = transcript.subagentID else { return session }
-        guard TerminalChatImageService.isSafeComponent(agentID) else { return nil }
-        return session.deletingPathExtension().appendingPathComponent("subagents/agent-\(agentID).jsonl")
     }
 
     static func decode(

@@ -194,6 +194,8 @@ final class ComposerNSTextView: NSTextView {
     var onImages: (([PasteboardImages.Item]) -> Void)?
     var onFiles: (([URL]) -> Void)?
     var onReturn: ((TerminalChatReturnKey) -> Bool)?
+    /// Testte kullanıcının panosuna dokunulmasın diye değiştirilebilir.
+    var pasteboard = NSPasteboard.general
 
     private static let returnKeyCodes: Set<UInt16> = [36, 76]
 
@@ -225,20 +227,34 @@ final class ComposerNSTextView: NSTextView {
         return onReturn(key)
     }
 
+    private static let fileURLsOnly: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
     /// Dosya taşıyan pano `onFiles`'a gider; `true` = tüketildi.
     private func takeFiles(from pasteboard: NSPasteboard) -> Bool {
         guard let onFiles else { return false }
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: Self.fileURLsOnly) as? [URL] ?? []
         guard !urls.isEmpty else { return false }
         onFiles(urls)
         return true
     }
 
+    /// Panoda metin değil, bu kutunun eke çevireceği bir şey var.
+    var hasPastableAttachment: Bool {
+        let hasFiles = pasteboard.canReadObject(forClasses: [NSURL.self], options: Self.fileURLsOnly)
+        return hasFiles && (onFiles != nil || onImages != nil) || onImages != nil && PasteboardImages.hasImageData(pasteboard)
+    }
+
+    /// ⌘V menüden geçer ve düz metin alanı yalnız görsel taşıyan panoda (ekran
+    /// görüntüsü) Paste'i pasif sayar: `paste` hiç çağrılmıyordu.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard item.action == #selector(NSText.paste(_:)) else { return super.validateUserInterfaceItem(item) }
+        return isEditable && (hasPastableAttachment || pasteboard.availableType(from: readablePasteboardTypes) != nil)
+    }
+
     override func paste(_ sender: Any?) {
-        if takeFiles(from: .general) { return }
+        if takeFiles(from: pasteboard) { return }
         if let onImages {
-            let items = PasteboardImages.items(from: .general)
+            let items = PasteboardImages.items(from: pasteboard)
             if !items.isEmpty {
                 onImages(items)
                 return

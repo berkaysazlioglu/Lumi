@@ -134,6 +134,7 @@ final class ShellNavigationIntentTests: XCTestCase {
             fileViewer: context.fileViewer,
             settings: context.settings,
             remote: context.remote,
+            remoteController: context.remoteController,
             sessionSchedule: context.sessionSchedule,
             looseTerminals: context.looseTerminals,
             toasts: context.toasts,

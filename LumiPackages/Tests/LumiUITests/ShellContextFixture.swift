@@ -28,6 +28,8 @@ struct ShellContextFixture {
     let terminalService: FakeTerminalService
     let viewProvider: FakeTerminalViewProvider
     let ollama: FakeOllamaService
+    /// `context.remoteController`'ın servisi: hub'lar ve terminalleri `emit` ile gelir.
+    let remoteController: FakeRemoteControllerService
 
     /// Terminal event stream'i tüketen store başlatılır: fixture gerçek
     /// `spawn` yolundan terminal üretebilsin diye (`apply` LumiState-internal).
@@ -37,6 +39,7 @@ struct ShellContextFixture {
         let terminalService = FakeTerminalService()
         let viewProvider = FakeTerminalViewProvider()
         let ollama = FakeOllamaService()
+        let remoteController = FakeRemoteControllerService()
         let shared = SharedStores.make(
             config: config,
             terminal: terminalService,
@@ -61,6 +64,7 @@ struct ShellContextFixture {
             fileViewer: FileViewerStore(git: git, toasts: toasts),
             settings: shared.settings,
             remote: RemoteStore(service: FakeRemoteService()),
+            remoteController: RemoteControllerStore(service: remoteController, toasts: toasts),
             sessionSchedule: SessionScheduleStore(starter: FakeSessionStarterService()),
             looseTerminals: LooseTerminalStore(config: config, toasts: toasts),
             toasts: toasts,
@@ -100,6 +104,7 @@ struct ShellContextFixture {
             )
         )
         await shared.terminals.start()
+        context.remoteController.start()
         context.terminalLinks.onIntent = { [weak context] intent in
             context?.performTerminalLinkIntent(intent)
         }
@@ -110,11 +115,13 @@ struct ShellContextFixture {
             config: config,
             terminalService: terminalService,
             viewProvider: viewProvider,
-            ollama: ollama
+            ollama: ollama,
+            remoteController: remoteController
         )
     }
 
     func stop() {
+        context.remoteController.stop()
         shared.stop()
     }
 

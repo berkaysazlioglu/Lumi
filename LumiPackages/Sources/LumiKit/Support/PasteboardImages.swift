@@ -20,13 +20,21 @@ public enum PasteboardImages {
         if !urls.isEmpty {
             return urls.filter(isImageFile).prefix(maxFilesPerPaste).map(Item.file)
         }
-        if pasteboard.string(forType: .string) != nil { return [] }
-        let types: [NSPasteboard.PasteboardType] = [.png, .tiff, .init(UTType.jpeg.identifier), .init(UTType.heic.identifier)]
-        for type in types {
+        guard hasImageData(pasteboard) else { return [] }
+        for type in dataTypes {
             if let data = pasteboard.data(forType: type) { return [.data(data)] }
         }
         return []
     }
+
+    /// Panoda metinsiz görsel verisi var mı; veriyi okumaz (menü doğrulaması sık sorar).
+    public static func hasImageData(_ pasteboard: NSPasteboard) -> Bool {
+        pasteboard.availableType(from: [.string]) == nil && pasteboard.availableType(from: dataTypes) != nil
+    }
+
+    private static let dataTypes: [NSPasteboard.PasteboardType] = [
+        .png, .tiff, .init(UTType.jpeg.identifier), .init(UTType.heic.identifier),
+    ]
 
     public static func isImageFile(_ url: URL) -> Bool {
         UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true

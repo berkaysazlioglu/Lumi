@@ -29,7 +29,6 @@ struct MobileChatView: View {
 
     @StateObject private var keyboard = KeyboardObserver()
     @Environment(\.tuiStyle) private var style
-    @State private var draft = ""
     @FocusState private var composerFocused: Bool
     /// Decision 131: auto-follow — the chat stays on the latest output until the user
     /// scrolls up past `followPolicy.threshold`.
@@ -46,6 +45,8 @@ struct MobileChatView: View {
     @State private var countWhenLeft: Int?
     /// Decision 131: the first turn before "Load earlier messages" — kept in view.
     @State private var earlierAnchorId: String?
+    /// Decision 222: the image opened full size.
+    @State private var viewedImage: ChatViewedImage?
 
     /// Height the sticky header covers; a prompt under it counts as scrolled above.
     private static let stickyHeaderHeight: CGFloat = 32
@@ -199,12 +200,18 @@ struct MobileChatView: View {
                     // AppModel.promptDrafts, keyed by itemId, so it survives this reset).
                     .id(pending.itemId)
                 }
-                composer
+                ChatComposer(model: model, sessionId: sessionId, isFocused: $composerFocused)
             }
         }
         .padding(.bottom, keyboard.height)
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .animation(.easeOut(duration: 0.25), value: keyboard.height)
+        .environment(\.chatImages, ChatImageContext(
+            sessionId: sessionId,
+            isOnline: model.connection == .connected && model.macOnline,
+            load: { [model, sessionId] id in await model.chatImage(sessionId, imageId: id) },
+            open: { viewedImage = ChatViewedImage($0) }))
+        .fullScreenCover(item: $viewedImage) { ChatImageViewer(image: $0.image) }
         .task(id: sessionId) { model.subscribeChat(sessionId) }
         // No auto-focus on open (not even for an empty chat): the keyboard only
         // appears when the user taps the composer, like WhatsApp.
@@ -280,31 +287,5 @@ struct MobileChatView: View {
         .padding(.top, 6)
         .transition(.opacity)
         .accessibilityLabel("Syncing chat")
-    }
-
-    private var composer: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 8) {
-                TextField("Message…", text: $draft, axis: .vertical)
-                    .font(style.swiftUIFont)
-                    .lumiField()
-                    .lineLimit(1...5)
-                    .focused($composerFocused)
-                Button {
-                    guard !draft.isEmpty else { return }
-                    // Write text → settle → send Enter via a SEPARATE path (submitText).
-                    // A combined `text\r` in a single write does not submit in the Claude TUI.
-                    model.submitText(sessionId, draft)
-                    draft = ""
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill").imageScale(.large)
-                }
-                .disabled(draft.isEmpty)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(LumiPalette.background)
-        }
     }
 }
