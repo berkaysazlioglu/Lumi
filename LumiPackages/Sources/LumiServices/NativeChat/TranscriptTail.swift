@@ -70,11 +70,11 @@ enum TranscriptTail {
     /// İlk okuma `isSnapshot == true` ile (dosya yoksa boş) çağrılır, sonra her
     /// `pollInterval`'da eklenen satırlarla. `event` `nil` dönerse yayılmaz.
     static func stream<Event: Sendable>(
-        file: URL,
+        file: TranscriptFile,
         pollInterval: Duration,
         event: @escaping @Sendable (_ lines: [TranscriptLine], _ isSnapshot: Bool) -> Event?
     ) -> AsyncStream<Event> {
-        stream(file: file, pollInterval: pollInterval, resumingAt: nil) { lines, isSnapshot, _ in
+        stream(file: file, pollInterval: pollInterval, resumingAt: nil) { lines, isSnapshot, _, _ in
             event(lines, isSnapshot)
         }
     }
@@ -83,19 +83,29 @@ enum TranscriptTail {
     /// değil, o noktadan sonra eklenen satırlardır. Dosya o noktadan kısaysa
     /// (yeniden yazılmış / silinmiş) baştan okunur ve yeniden anlık görüntü
     /// yayılır. Dosya büyümediyse hiç açılmaz. `event`'e okuma sonrası kalınan
-    /// yer de verilir.
+    /// yer ve okunan dosya da verilir.
     static func stream<Event: Sendable>(
-        file: URL,
+        file: TranscriptFile,
         pollInterval: Duration,
         resumingAt start: Position?,
-        event: @escaping @Sendable (_ lines: [TranscriptLine], _ isSnapshot: Bool, _ position: Position) -> Event?
+        event: @escaping @Sendable (
+            _ lines: [TranscriptLine], _ isSnapshot: Bool, _ position: Position, _ file: URL
+        ) -> Event?
     ) -> AsyncStream<Event> {
         AsyncStream { continuation in
             let task = Task {
                 var position = start ?? Position()
                 var isSnapshot = start == nil
+                var located: URL?
+                var attempt = 0
                 while !Task.isCancelled {
-                    let step = await poll(file, from: position, isSnapshot: isSnapshot, event: event)
+                    // Hiç mesaj almamış sohbetin dosyası yoktur ve chat açık durabilir:
+                    // öteki klasörler her yoklamada taranmaz.
+                    let searches = attempt % searchStride == 0
+                    let url = await locate(file, known: located, searches: searches)
+                    located = url
+                    attempt += 1
+                    let step = await poll(url ?? file.expected, from: position, isSnapshot: isSnapshot, event: event)
                     position = step.position
                     if let value = step.event { continuation.yield(value) }
                     isSnapshot = false
@@ -107,12 +117,25 @@ enum TranscriptTail {
         }
     }
 
+    /// Bulunamayan dosya kaç yoklamada bir bütün proje klasörlerinde aranır.
+    private static let searchStride = 4
+
+    /// Bulunan yer durdukça bırakılmaz; `nil` = dosya (henüz) yok.
+    private static func locate(_ file: TranscriptFile, known: URL?, searches: Bool) async -> URL? {
+        await withCheckedContinuation { continuation in
+            ioQueue.async {
+                let found = [known, file.expected].lazy.compactMap { $0 }.first(where: TranscriptFile.exists)
+                continuation.resume(returning: found ?? (searches ? file.search() : nil))
+            }
+        }
+    }
+
     /// Tek yoklama adımı, `ioQueue`'da.
     private static func poll<Event: Sendable>(
         _ file: URL,
         from position: Position,
         isSnapshot: Bool,
-        event: @escaping @Sendable ([TranscriptLine], Bool, Position) -> Event?
+        event: @escaping @Sendable ([TranscriptLine], Bool, Position, URL) -> Event?
     ) async -> (position: Position, event: Event?) {
         await withCheckedContinuation { continuation in
             ioQueue.async {
@@ -130,7 +153,7 @@ enum TranscriptTail {
                 }
                 let read = readLines(file, from: position.offset, index: position.index)
                 position = Position(offset: read.offset, index: read.index)
-                continuation.resume(returning: (position, event(read.lines, isSnapshot, position)))
+                continuation.resume(returning: (position, event(read.lines, isSnapshot, position, file)))
             }
         }
     }

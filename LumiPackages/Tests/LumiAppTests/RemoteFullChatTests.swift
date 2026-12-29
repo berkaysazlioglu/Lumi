@@ -135,6 +135,16 @@ final class RemoteFullChatTests: XCTestCase {
         }
     }
 
+    /// Hub'da elle başlatılan claude (kimliği hook'tan öğrenilen): model ve effort
+    /// yerel chat'teki gibi seçilir. Buradaki ajan `claude` komutuyla açılmaz.
+    func testModelCanBeChosenForAClaudeStartedByHandOnTheHub() async throws {
+        try await start(.claude)
+        let meta = try XCTUnwrap(full.terminals.meta(for: id))
+        XCTAssertFalse(meta.launchedClaudeDirectly)
+        let state = try XCTUnwrap(full.chat.modelState(for: id), "model seçici çizilmez")
+        XCTAssertTrue(state.isEnabled)
+    }
+
     /// Mesaj, uzak bir ağın gecikmesiyle de tek parça ve bir kez gider.
     func testMessageReachesTheHubsAgentOnce() async throws {
         for (provider, latency) in [(AgentProvider.claude, Duration.zero), (.codex, .milliseconds(120))] {
