@@ -90,6 +90,17 @@ public struct UIState: Sendable, Equatable {
     /// Additive: Source Control ▸ Changes listesi daraltılmış mı. nil =
     /// anahtar dosyada yok (açık); bir kez dokunulduktan sonra `false` da yazılır.
     public var sourceControlChangesCollapsed: Bool?
+    /// Additive: Projects ▸ `Remote` bölümünün tamamı daraltılmış mı.
+    /// `sidebarOtherCollapsed` ile aynı nil/`false` kuralı.
+    public var sidebarRemoteCollapsed: Bool?
+    /// Additive: ağacı kapatılmış hub'ların kimlikleri. Bu ve sonraki iki liste
+    /// `collapsedSidebarProjects` ile aynı nil/boş kuralındadır.
+    public var collapsedRemoteHubs: [String]?
+    /// Additive: daraltılmış uzak projeler ve hub'ların `Other` grupları
+    /// (`RemoteSidebarKey` — hub kimliği ön ekli).
+    public var collapsedRemoteProjects: [String]?
+    /// Additive: "N agents" listesi daraltılmış uzak checkout'lar (`RemoteSidebarKey`).
+    public var collapsedRemoteAgentLists: [String]?
 
     public static let defaults = UIState(
         openTabs: [],
@@ -127,7 +138,11 @@ public struct UIState: Sendable, Equatable {
         sidebarNavigationOrder: [String]? = nil,
         sidebarOtherCollapsed: Bool? = nil,
         sourceControlSection: String? = nil,
-        sourceControlChangesCollapsed: Bool? = nil
+        sourceControlChangesCollapsed: Bool? = nil,
+        sidebarRemoteCollapsed: Bool? = nil,
+        collapsedRemoteHubs: [String]? = nil,
+        collapsedRemoteProjects: [String]? = nil,
+        collapsedRemoteAgentLists: [String]? = nil
     ) {
         self.openTabs = openTabs
         self.activeTab = activeTab
@@ -155,6 +170,10 @@ public struct UIState: Sendable, Equatable {
         self.sidebarOtherCollapsed = sidebarOtherCollapsed
         self.sourceControlSection = sourceControlSection
         self.sourceControlChangesCollapsed = sourceControlChangesCollapsed
+        self.sidebarRemoteCollapsed = sidebarRemoteCollapsed
+        self.collapsedRemoteHubs = collapsedRemoteHubs
+        self.collapsedRemoteProjects = collapsedRemoteProjects
+        self.collapsedRemoteAgentLists = collapsedRemoteAgentLists
     }
 }
 

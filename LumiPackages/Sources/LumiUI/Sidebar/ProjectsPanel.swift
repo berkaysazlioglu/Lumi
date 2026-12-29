@@ -13,7 +13,6 @@ public struct ProjectsPanel: View {
     @Shell private var shell
     @State private var searchText = ""
     @State private var isSearchVisible = false
-    @FocusState private var focusedProjectAction: String?
     /// Sağ tık menüsü açık olan projenin yolu (karar 53 deseni).
     @State private var menuProjectPath: String?
     /// Proje seçici popover'ının hangi butona tutunduğu: ikisi aynı dialog
@@ -62,7 +61,7 @@ public struct ProjectsPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                     if projects.isEmpty, !searchText.isEmpty {
-                        emptyState
+                        NoMatchingProjects(searchText: searchText)
                     }
                     ForEach(projects) { project in
                         projectGroup(project)
@@ -70,6 +69,7 @@ public struct ProjectsPanel: View {
                     // Karar 108: projesiz terminaller en altta; proje değildir,
                     // ⌃1–9 indekslemesine girmez.
                     OtherTerminalsSection(searchText: searchText)
+                    RemoteTerminalsSection(searchText: searchText)
                 }
                 // Sıra değişince (telefondan, `Move ▸` menüsünden) gruplar kayarak
                 // yer değiştirir; sürükle-bırakta satır bırakıldığı yerde belirir.
@@ -109,16 +109,6 @@ public struct ProjectsPanel: View {
     /// gizler, bırakılan yer kullanıcının gördüğü yer olmazdı.
     private var isReorderEnabled: Bool {
         searchQuery.isEmpty && shell.workspaces.addedProjects.count > 1
-    }
-
-    private func dragPreview(_ project: Repo) -> some View {
-        let appearance = shell.settings.current.appearance(ofProject: project.path)
-        return SidebarDragPreview(title: project.name) {
-            ProjectIconView(icon: appearance.resolvedIcon, size: .body, color: Theme.accentPrimary)
-            if let color = appearance.color {
-                ProjectColorDot(color: Theme.projectColor(color))
-            }
-        }
     }
 
     // MARK: - Üst şerit
@@ -217,20 +207,6 @@ public struct ProjectsPanel: View {
         }
     }
 
-    private var emptyState: some View {
-        // Arama dışındaki boş hâli `startButton` karşılar (karar 119).
-        VStack(spacing: Theme.Spacing.sm) {
-            Image(systemName: "magnifyingglass")
-                .font(Theme.Typography.title)
-                .foregroundStyle(Theme.textMuted)
-            Text("No matching projects")
-                .font(Theme.Typography.labelMono)
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Theme.Spacing.xxl)
-    }
-
     private func isExpanded(_ project: Repo) -> Bool {
         !shell.layout.isSidebarProjectCollapsed(project.path) || !searchText.isEmpty || operationBelongs(to: project)
     }
@@ -242,100 +218,89 @@ public struct ProjectsPanel: View {
     // MARK: - Proje satırı
 
     private func projectRow(_ project: Repo) -> some View {
-        HoverReader { isHovering in
-            projectRowContent(project, isHovering: isHovering)
-        }
-        // Native `contextMenu` koyu panelde sistem görünümüyle çıkıyordu;
-        // menü Lumi'nin kendi `PopoverMenu`suyla çizilir (karar 53 deseni).
-        .onRightClick { menuProjectPath = project.path }
-        .popover(
-            isPresented: Binding(
+        ProjectTitleRow(
+            project: project,
+            isReorderEnabled: isReorderEnabled,
+            menu: SidebarRowMenu(isPresented: Binding(
                 get: { menuProjectPath == project.path },
-                set: { if !$0 { menuProjectPath = nil } }
-            ),
-            arrowEdge: .bottom
-        ) {
-            PopoverMenu(items: menuItems(project), dismiss: { menuProjectPath = nil })
+                set: { menuProjectPath = $0 ? project.path : nil }
+            )) {
+                Self.projectMenuItems(project, shell: shell, isOperationRunning: operationBelongs(to: project))
+            }
+        )
+    }
+}
+
+/// Aramanın boş hâli; arama dışındakini `startButton` karşılar (karar 119). Uzak ağaçta
+/// eşleşme varsa çizilmez — hub'ları panel değil bu görünüm okur, panelin gövdesi
+/// onların akışıyla uyanmaz.
+struct NoMatchingProjects: View {
+    let searchText: String
+    @Shell private var shell
+
+    var body: some View {
+        if shell.remoteController.hubs(matching: RemoteTreeSearch(searchText)).isEmpty {
+            VStack(spacing: Theme.Spacing.sm) {
+                Image(systemName: "magnifyingglass")
+                    .font(Theme.Typography.title)
+                    .foregroundStyle(Theme.textMuted)
+                Text("No matching projects")
+                    .font(Theme.Typography.labelMono)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Theme.Spacing.xxl)
         }
     }
+}
 
-    private func menuItems(_ project: Repo) -> [PopoverMenu.Item] {
-        Self.projectMenuItems(project, shell: shell, isOperationRunning: operationBelongs(to: project))
-    }
+/// Yerel projenin başlığı: `SidebarProjectHeader`'ı kabuğun durumuyla besler.
+/// Ayrı bir görünümdür ki görünüm ayarı ya da daraltma değişince panelin
+/// tamamı değil yalnız başlıklar yeniden hesaplansın.
+private struct ProjectTitleRow: View {
+    let project: Repo
+    let isReorderEnabled: Bool
+    let menu: SidebarRowMenu
+    @Shell private var shell
 
-    /// Eylem düğmesinin kenarı + üstte ve altta nefes payı.
-    private static var projectRowHeight: CGFloat { Theme.Spacing.xxl + Theme.Spacing.xxs * 2 }
-
-    private func projectRowContent(_ project: Repo, isHovering: Bool) -> some View {
-        let actionFocusPrefix = project.path + "#"
-        let showsActions = isHovering || focusedProjectAction?.hasPrefix(actionFocusPrefix) == true
-        return HStack(spacing: 0) {
-            // Düğme değil: `Button` fareyi izleyip başlığın sürüklenmesini
-            // engelliyordu (`sidebarRowAction`).
-            HStack(spacing: Theme.Spacing.sm) {
-                ProjectIconView(
-                    icon: shell.settings.current.appearance(ofProject: project.path).resolvedIcon,
-                    size: .body, color: Theme.accentPrimary
-                )
-                Text(project.name)
-                    .font(Theme.Typography.mono(.body, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let color = shell.settings.current.appearance(ofProject: project.path).color {
-                    ProjectColorDot(color: Theme.projectColor(color))
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, Theme.Spacing.xs)
-            .padding(.trailing, Theme.Spacing.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: Self.projectRowHeight)
-            .sidebarRowAction { toggleProject(project) }
-            .accessibilityLabel("Toggle workspaces for \(project.name)")
-            HStack(spacing: Theme.Spacing.xxs) {
-                IconButton(
-                    systemName: "ellipsis", label: "Project actions for \(project.name)",
-                    size: .label, side: Theme.Spacing.xxl
-                ) {
-                    menuProjectPath = project.path
-                }
-                .focused($focusedProjectAction, equals: actionFocusPrefix + "menu")
-                IconButton(
+    var body: some View {
+        let appearance = shell.settings.current.appearance(ofProject: project.path)
+        SidebarProjectHeader(
+            icon: appearance.resolvedIcon,
+            name: project.name,
+            color: appearance.color,
+            isCollapsed: shell.layout.isSidebarProjectCollapsed(project.path),
+            // Karar 150: daraltma durumu `LayoutStore`'da tutulur ve `ui-state`'e iner.
+            onToggle: { shell.layout.toggleSidebarProjectCollapsed(project.path) },
+            actions: [
+                SidebarHeaderAction(
                     systemName: "plus", label: "Create workspace for \(project.name)",
-                    size: .label, side: Theme.Spacing.xxl
+                    isEnabled: !shell.workspaces.isCreating
                 ) {
                     shell.dialogs.present(.createWorkspace(projectPath: project.path))
-                }
-                .disabled(shell.workspaces.isCreating)
-                .focused($focusedProjectAction, equals: actionFocusPrefix + "create")
-            }
-            .opacity(showsActions ? 1 : 0)
-            .animation(Theme.Motion.quickEase, value: showsActions)
-            Button { toggleProject(project) } label: {
-                Image(systemName: shell.layout.isSidebarProjectCollapsed(project.path) ? "chevron.right" : "chevron.down")
-                    .font(Theme.Typography.captionMono)
-                    .foregroundStyle(Theme.textMuted)
-                    .frame(width: Theme.Spacing.xl)
-                    .padding(.leading, Theme.Spacing.sm)
-                    .padding(.trailing, Theme.Spacing.xs)
-                    .frame(height: Self.projectRowHeight)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHidden(true)
-        }
-        // Ajan satırlarıyla aynı hover zemini: satırın tıklanabilir (ve
-        // sürüklenebilir) olduğu imleç gelince belli olur.
-        .background(isHovering ? Theme.bgElevated : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-        // Karar 163: başlık tutulup sürüklenince proje yeniden sıralanır.
-        .sidebarReorderHandle(project.path, isEnabled: isReorderEnabled) { dragPreview(project) }
+                },
+            ],
+            menu: menu,
+            handle: ProjectReorderHandle(project: project, appearance: appearance, isEnabled: isReorderEnabled)
+        )
     }
+}
 
-    /// Karar 150: daraltma durumu `LayoutStore`'da tutulur ve `ui-state`'e iner.
-    private func toggleProject(_ project: Repo) {
-        shell.layout.toggleSidebarProjectCollapsed(project.path)
+/// Karar 163: başlık tutulup sürüklenince proje yeniden sıralanır.
+private struct ProjectReorderHandle: ViewModifier {
+    let project: Repo
+    let appearance: ProjectAppearance
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        content.sidebarReorderHandle(project.path, isEnabled: isEnabled) {
+            SidebarDragPreview(title: project.name) {
+                ProjectIconView(icon: appearance.resolvedIcon, size: .body, color: Theme.accentPrimary)
+                if let color = appearance.color {
+                    ProjectColorDot(color: Theme.projectColor(color))
+                }
+            }
+        }
     }
 }
 

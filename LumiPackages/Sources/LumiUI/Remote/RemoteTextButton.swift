@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Remote route'unun satır içi küçük metin butonu: uyarı bandında `Dismiss`,
-/// chat'in turn şeridinde `Stop`, listenin başında `Load earlier messages`.
+/// Remote chat'inin satır içi küçük metin butonu: turn şeridinde `Stop`, listenin
+/// başında `Load earlier messages`.
 ///
 /// Sistem `.borderless` / `.plain` butonları hover, basılı ve pasif durumu
 /// göstermiyor, `.borderless` metni sistem vurgusuyla çiziyordu. Bu buton
@@ -10,8 +10,6 @@ import SwiftUI
 /// modal ölçüsündedir — ince şeritleri büyütürdü.
 struct RemoteTextButton: View {
     enum Kind {
-        /// Sessiz eylem; hover'da aydınlanır.
-        case standard
         /// Öne çıkan eylem: accent metin.
         case primary
         /// Kesen / durduran eylem: kırmızı metin, hover'da kırmızı zemin.
@@ -19,7 +17,7 @@ struct RemoteTextButton: View {
     }
 
     let title: String
-    var kind: Kind = .standard
+    let kind: Kind
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
@@ -46,7 +44,6 @@ struct RemoteTextButton: View {
 
     private var foreground: Color {
         switch kind {
-        case .standard: Theme.textSecondary
         case .primary: Theme.accentPrimary
         case .destructive: Theme.error
         }
@@ -64,7 +61,6 @@ struct RemoteTextButton: View {
 #if DEBUG
 #Preview("RemoteTextButton") {
     HStack(spacing: Theme.Spacing.md) {
-        RemoteTextButton(title: "Dismiss") {}
         RemoteTextButton(title: "Load earlier messages", kind: .primary) {}
         RemoteTextButton(title: "Stop", kind: .destructive) {}
         RemoteTextButton(title: "Stopping…", kind: .destructive) {}.disabled(true)

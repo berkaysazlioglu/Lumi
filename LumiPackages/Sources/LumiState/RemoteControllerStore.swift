@@ -20,8 +20,20 @@ public enum RemoteSessionViewMode: Sendable, Hashable {
     case terminal
 }
 
+/// Remote route'unda gösterilen sayfa (karar 143).
+public enum RemotePage: Sendable, Hashable {
+    /// Telefon eşleştirmesi (Settings ▸ Remote ile aynı görünüm).
+    case mobile
+    /// Mac'ten Mac'e ağ + bu Mac'in hub olarak paylaşılması.
+    case thisMac
+    /// Seçili uzak terminal; seçim düşünce boş durum.
+    case terminal
+}
+
 /// Mac'ten Mac'e remote'un controller tarafının UI köprüsü (docs/design/08):
 /// hub listesi, bağlantı durumları, hub anlık görüntüleri ve Remote route'undaki seçim.
+/// Birden çok hub aynı anda bağlı kalabilir; hangisinin ağacının açık olduğu yerleşim
+/// durumudur (`LayoutStore+RemoteSidebar`).
 @Observable @MainActor
 public final class RemoteControllerStore {
     public private(set) var directoryState: RemoteConnectionState
@@ -30,16 +42,17 @@ public final class RemoteControllerStore {
     public private(set) var directoryIssue: RemoteServerIssue?
     public private(set) var links: [String: RemoteHubLinkState] = [:]
     public private(set) var snapshots: [String: RemoteHubSnapshot] = [:]
-    /// Ağaçta açık olan hub.
-    public var selectedHubId: String?
-    /// Sağ sütunda aynası gösterilen terminal.
-    public var selectedSession: RemoteSessionRef?
+    /// Remote route'unun açık sayfası; route'tan çıkıp dönünce korunur.
+    public var page: RemotePage = .thisMac
+    /// Terminal sayfasında gösterilen terminal. Yalnız `select` seçer (sayfayı da o açar).
+    public internal(set) var selectedSession: RemoteSessionRef?
     /// Kullanıcının terminal başına seçtiği görünüm; seçilmemişse Claude → chat.
     public private(set) var viewModes: [RemoteSessionRef: RemoteSessionViewMode] = [:]
-    /// Son başarısız eylemin kullanıcıya gösterilecek açıklaması.
+    /// Son başarısız eylemin açıklaması; kullanıcıya toast olarak gösterilir (`report`).
     public private(set) var lastError: String?
 
     let service: any RemoteControllerServicing
+    @ObservationIgnored private let toasts: ToastStore?
     private var consumeTask: Task<Void, Never>?
     @ObservationIgnored private var chatSessions: [RemoteSessionRef: RemoteChatSession] = [:]
 
@@ -48,8 +61,11 @@ public final class RemoteControllerStore {
     @ObservationIgnored private let chatEnvironment: RemoteChatEnvironment?
     @ObservationIgnored private var chatPreferences = TerminalChatPreferences()
 
-    public init(service: any RemoteControllerServicing, chat: RemoteChatEnvironment? = nil) {
+    public init(
+        service: any RemoteControllerServicing, chat: RemoteChatEnvironment? = nil, toasts: ToastStore? = nil
+    ) {
         self.service = service
+        self.toasts = toasts
         chatEnvironment = chat
         directoryState = service.directoryState
         hubs = service.hubs
@@ -81,16 +97,11 @@ public final class RemoteControllerStore {
         hubs.first { $0.id == hubId }
     }
 
-    public var selectedSnapshot: RemoteHubSnapshot? {
-        selectedHubId.flatMap { snapshots[$0] }
-    }
-
     // MARK: - Eylemler
 
     /// `password` nil ise hatırlanan şifre denenir (yoksa durum `password_required` olur).
     public func connect(hubId: String, password: String?, remember: Bool) async {
         lastError = nil
-        selectedHubId = hubId
         await service.connect(hubId: hubId, password: password, remember: remember)
     }
 
@@ -103,20 +114,29 @@ public final class RemoteControllerStore {
         await service.hasRememberedPassword(hubId: hubId)
     }
 
+    /// Terminal sayfasını her çağrıda açar: zaten seçili terminale yeniden tıklamak da
+    /// `This Mac` / `Mobile` sayfasından ona döner.
     public func select(_ ref: RemoteSessionRef) {
-        selectedHubId = ref.hubId
         selectedSession = ref
+        page = .terminal
     }
 
-    /// Yeni terminal açar ve (kimliği dönerse) onu seçer.
-    public func startSession(hubId: String, checkoutPath: String, kind: RemoteSessionKind) async {
+    /// Yeni terminal açar ve (kimliği dönerse) onu seçer. Dönüş: seçilen terminal.
+    @discardableResult
+    public func startSession(
+        hubId: String, checkoutPath: String, kind: RemoteSessionKind
+    ) async -> RemoteSessionRef? {
         lastError = nil
         do {
-            if let sessionId = try await service.startSession(hubId: hubId, checkoutPath: checkoutPath, kind: kind, prompt: "") {
-                select(RemoteSessionRef(hubId: hubId, sessionId: sessionId))
-            }
+            guard let sessionId = try await service.startSession(
+                hubId: hubId, checkoutPath: checkoutPath, kind: kind, prompt: ""
+            ) else { return nil }
+            let ref = RemoteSessionRef(hubId: hubId, sessionId: sessionId)
+            select(ref)
+            return ref
         } catch {
-            lastError = Self.describe(error)
+            report(Self.describe(error), hubId: hubId)
+            return nil
         }
     }
 
@@ -143,7 +163,7 @@ public final class RemoteControllerStore {
             try await service.closeSession(hubId: ref.hubId, sessionId: ref.sessionId)
             if selectedSession == ref { selectedSession = nil }
         } catch {
-            lastError = Self.describe(error)
+            report(Self.describe(error), hubId: ref.hubId)
         }
     }
 
@@ -165,15 +185,15 @@ public final class RemoteControllerStore {
         Task {
             let image = await Task.detached { RemoteImageEncoder.encode(rawImage) }.value
             guard let image else {
-                lastError = "This image couldn't be sent to the hub."
+                report("This image couldn't be sent to the hub.", hubId: ref.hubId)
                 return
             }
             do {
                 try await service.pasteImage(hubId: ref.hubId, sessionId: ref.sessionId, image: image)
             } catch RemoteControllerError.failed("unknown_action") {
-                lastError = "Update Lumi on the hub to paste images."
+                report("Update Lumi on the hub to paste images.", hubId: ref.hubId)
             } catch {
-                lastError = Self.describe(error)
+                report(Self.describe(error), hubId: ref.hubId)
             }
         }
     }
@@ -231,7 +251,7 @@ public final class RemoteControllerStore {
             let forked = try await full.hub.fork(full.id)
             select(RemoteSessionRef(hubId: ref.hubId, sessionId: forked))
         } catch {
-            lastError = Self.describe(error)
+            report(Self.describe(error), hubId: ref.hubId)
         }
     }
 
@@ -250,8 +270,11 @@ public final class RemoteControllerStore {
         chatHubs[hubId]?.sync(snapshot)
     }
 
-    public func dismissError() {
-        lastError = nil
+    /// Hataların tek kanalı: eylem Projects panelinden de gelir, Remote route'u ekranda
+    /// olmayabilir. Aynı toast ekrandayken tekrarı `ToastStore` eler.
+    private func report(_ message: String, hubId: String) {
+        lastError = message
+        toasts?.show(.error, title: hub(hubId)?.name ?? "Remote", message: message)
     }
 
     // MARK: - Olaylar

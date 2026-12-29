@@ -149,7 +149,7 @@ struct RemoteThisMacSection: View {
     }
 }
 
-/// Remote sütununun bölüm başlığı.
+/// Remote sayfalarının bölüm başlığı.
 struct RemoteSectionHeader: View {
     let title: String
     var trailing: String?

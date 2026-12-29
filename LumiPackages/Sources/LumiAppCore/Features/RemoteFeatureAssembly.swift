@@ -71,7 +71,8 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
             mirrors: RemoteTerminalMirrorFactory(),
             images: services.terminalChatImages,
             toasts: shared.toasts,
-            cacheDirectory: caches.appendingPathComponent("com.lumi.app/remote-chat-images", isDirectory: true)))
+            cacheDirectory: caches.appendingPathComponent("com.lumi.app/remote-chat-images", isDirectory: true)
+        ), toasts: shared.toasts)
         // Karar 216: adresle eklenen hub'ların kaydı `remote.json`'dadır; yazımlar sırayla gider.
         let (changes, changed) = AsyncStream.makeStream(of: [DirectHub].self)
         controllerService.onDirectHubsChanged = { changed.yield($0) }
@@ -105,7 +106,8 @@ final class RemoteFeatureAssembly: FeatureAssembly, ShellContributing {
         usageBridge.start { report in await service.publishUsage(report) }
     }
 
-    /// Remote route'u (docs/design/08): bu Mac'in ağ/hub ayarları + ağdaki hub'lar.
+    /// Remote route'u (docs/design/08): seçili uzak terminal, bu Mac'in ağ/hub ayarları,
+    /// telefon eşleştirmesi. Hub'lar Projects ▸ `Remote` bölümündedir.
     func registerShellItems(into registries: ShellRegistries) {
         let section = TasksPanelSection.remote
         let mirrors = RemoteTerminalMirrorFactory()

@@ -51,6 +51,7 @@ public extension ShellContext {
             fileViewer: FileViewerStore(git: git, toasts: shared.toasts),
             settings: shared.settings,
             remote: RemoteStore(service: PreviewRemoteService()),
+            remoteController: RemoteControllerStore(service: PreviewRemoteControllerService()),
             sessionSchedule: SessionScheduleStore(starter: PreviewSessionStarterService()),
             looseTerminals: LooseTerminalStore(config: config, toasts: shared.toasts),
             toasts: shared.toasts,
@@ -660,6 +661,29 @@ private final class PreviewRemoteService: RemoteServicing {
     func start() async {}
     func stop() {}
     func events() -> AsyncStream<RemoteEvent> { AsyncStream { _ in } }
+}
+
+@MainActor
+private final class PreviewRemoteControllerService: RemoteControllerServicing {
+    var directoryState: RemoteConnectionState { .disconnected }
+    var hubs: [RemoteHubInfo] { [] }
+    func linkState(_ hubId: String) -> RemoteHubLinkState { .disconnected }
+    func snapshot(_ hubId: String) -> RemoteHubSnapshot? { nil }
+    func configure(endpoint: RelayEndpoint?, identity: RemoteControllerIdentity) {}
+    func stop() {}
+    func connect(hubId: String, password: String?, remember: Bool) async {}
+    func disconnect(hubId: String) {}
+    func hasRememberedPassword(hubId: String) async -> Bool { false }
+    func terminalOutput(hubId: String, sessionId: String) -> AsyncStream<RemoteTerminalChunk> { AsyncStream { _ in } }
+    func sendInput(hubId: String, sessionId: String, data: Data) {}
+    func startSession(hubId: String, checkoutPath: String, kind: RemoteSessionKind, prompt: String) async throws -> String? { nil }
+    func closeSession(hubId: String, sessionId: String) async throws {}
+    func sendText(hubId: String, sessionId: String, text: String, submit: Bool) async throws {}
+    func readTerminal(hubId: String, sessionId: String) async throws -> RemoteTerminalReading { .screen("") }
+    func chatEvents(hubId: String, sessionId: String, afterId: String?) -> AsyncStream<RemoteChatEvent> { AsyncStream { _ in } }
+    func sendChat(hubId: String, sessionId: String, text: String) {}
+    func respondPrompt(hubId: String, sessionId: String, itemId: String, revision: Int, answer: RemotePromptAnswer) {}
+    func events() -> AsyncStream<RemoteControllerEvent> { AsyncStream { _ in } }
 }
 
 public extension AppUpdateStore {

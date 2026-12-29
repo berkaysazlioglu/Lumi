@@ -42,31 +42,15 @@ struct OtherTerminalsSection: View {
     }
 
     private func header(count: Int) -> some View {
-        Button { shell.layout.toggleSidebarOtherCollapsed() } label: {
-            HStack(spacing: Theme.Spacing.sm) {
-                Image(systemName: "tray")
-                    .foregroundStyle(Theme.textMuted)
-                    .accessibilityHidden(true)
-                Text(ProjectTree.otherTitle)
-                    .font(Theme.Typography.mono(.body, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                Text("\(count)")
-                    .font(Theme.Typography.captionMono)
-                    .foregroundStyle(Theme.textMuted)
-                Spacer(minLength: 0)
-                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(Theme.Typography.captionMono)
-                    .foregroundStyle(Theme.textMuted)
-                    .frame(width: Theme.Spacing.xl, height: Theme.Spacing.xl)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, Theme.Spacing.xs)
-            .padding(.vertical, Theme.Spacing.xxs)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Terminals opened outside any project")
-        .accessibilityLabel(isCollapsed ? "Show terminals outside projects" : "Hide terminals outside projects")
+        SidebarSectionHeader(
+            systemImage: "tray",
+            title: ProjectTree.otherTitle,
+            count: count,
+            isCollapsed: isCollapsed,
+            help: "Terminals opened outside any project",
+            accessibilityLabel: isCollapsed ? "Show terminals outside projects" : "Hide terminals outside projects",
+            onToggle: { shell.layout.toggleSidebarOtherCollapsed() }
+        )
     }
 }
 
@@ -96,34 +80,13 @@ private struct LooseLocationRow: View {
     }
 
     private var row: some View {
-        HoverReader { isHovering in
-            Button { shell.navigation.setRoute(AllTerminalsRoute.route) } label: {
-                HStack(spacing: Theme.Spacing.sm) {
-                    Image(systemName: "folder")
-                        .foregroundStyle(Theme.textMuted)
-                        .accessibilityHidden(true)
-                    Text(group.label)
-                        .font(Theme.Typography.labelMono)
-                        .foregroundStyle(isHovering ? Theme.textPrimary : Theme.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, Theme.Spacing.xl)
-                .padding(.trailing, Theme.Spacing.sm)
-                .padding(.vertical, Theme.Spacing.xs)
-                .background(isHovering ? Theme.bgElevated : Color.clear)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Show terminals in \(group.label)")
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-        .help(group.path)
-        .onRightClick { showsMenu = true }
-        .popover(isPresented: $showsMenu, arrowEdge: .bottom) {
-            PopoverMenu(items: menuItems, dismiss: { showsMenu = false })
-        }
+        SidebarLocationRow(
+            label: group.label,
+            help: group.path,
+            accessibilityLabel: "Show terminals in \(group.label)",
+            action: { shell.navigation.setRoute(AllTerminalsRoute.route) },
+            menu: SidebarRowMenu(isPresented: $showsMenu) { menuItems }
+        )
     }
 
     private var menuItems: [PopoverMenu.Item] {

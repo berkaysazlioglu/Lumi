@@ -62,6 +62,7 @@ struct ShellComposition {
             fileViewer: repo.fileViewer,
             settings: shared.settings,
             remote: remote.remoteStore,
+            remoteController: remote.controllerStore,
             sessionSchedule: sessionSchedule.sessionSchedule,
             looseTerminals: terminal.looseTerminals,
             toasts: shared.toasts,

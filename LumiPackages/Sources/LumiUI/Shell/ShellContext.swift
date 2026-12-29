@@ -21,6 +21,7 @@ import SwiftUI
 /// - `ShellContext+NavTerminals` — terminal açma / terminale gitme / Edit modu
 /// - `ShellContext+NavProjects` — proje ekleme, projeye gitme, kaldırma, hızlı komutlar
 /// - `ShellContext+NavCheckouts` — tab kapatma guard'ı, Close All Sessions, workspace silme
+/// - `ShellContext+Remote` — uzak hub terminalleri ve Remote route'unun sayfaları
 /// - `ShellContext+CoreFiles` — sağ panel dosya intent'leri, favoriler, link niyetleri
 /// - `ShellContext+CoreDialogs` — güncelleme ve Agent History silme onayları
 /// - `ShellContext+CoreSettingsDialogs` — proje yolu kaldırma ve token yenileme onayları
@@ -48,6 +49,8 @@ public final class ShellContext {
     public let fileViewer: FileViewerStore
     public let settings: SettingsStore
     public let remote: RemoteStore
+    /// Mac'ten Mac'e remote'un controller tarafı: hub'lar ve terminalleri (karar 143).
+    public let remoteController: RemoteControllerStore
     public let sessionSchedule: SessionScheduleStore
     /// Serbest terminallerin konumu (karar 108).
     public let looseTerminals: LooseTerminalStore
@@ -110,6 +113,7 @@ public final class ShellContext {
         fileViewer: FileViewerStore,
         settings: SettingsStore,
         remote: RemoteStore,
+        remoteController: RemoteControllerStore,
         sessionSchedule: SessionScheduleStore,
         looseTerminals: LooseTerminalStore,
         toasts: ToastStore,
@@ -147,6 +151,7 @@ public final class ShellContext {
         self.fileViewer = fileViewer
         self.settings = settings
         self.remote = remote
+        self.remoteController = remoteController
         self.sessionSchedule = sessionSchedule
         self.looseTerminals = looseTerminals
         self.toasts = toasts

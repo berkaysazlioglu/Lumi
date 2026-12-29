@@ -21,7 +21,7 @@ struct RemoteControllerWireTests {
                 "name": "Lumi", "path": "/p/lumi",
                 "appearance": ["color": "blue", "icon": "emoji:🚀"],
                 "checkouts": [
-                    ["kind": "root", "title": "main", "scm": "git", "path": "/p/lumi", "branch": "main", "agentIds": ["s1"]],
+                    ["kind": "original", "title": "main", "scm": "git", "path": "/p/lumi", "branch": "main", "agentIds": ["s1"]],
                     ["title": "bozuk — yolu yok"],
                 ],
             ], ["path": "/eksik-ad"]],
@@ -30,9 +30,39 @@ struct RemoteControllerWireTests {
         let tree = RemoteControllerWire.tree(payload)
         #expect(tree.projects == [RemoteProjectNode(
             path: "/p/lumi", name: "Lumi",
-            checkouts: [RemoteCheckoutNode(path: "/p/lumi", title: "main", kind: "root", branch: "main", agentIds: ["s1"])],
+            checkouts: [RemoteCheckoutNode(path: "/p/lumi", title: "main", kind: "original", branch: "main", agentIds: ["s1"])],
             color: "blue", icon: "emoji:🚀")])
         #expect(tree.others == [RemoteOtherGroup(path: "/tmp/x", label: "x", agentIds: ["s2"])])
+    }
+
+    /// Hub'ın kendi kodlayıcısından: kökün türü `original`'dır ve kullanıcının verdiği
+    /// başlık `appearance` ile gelir (karar 120).
+    @Test func rootCheckoutKindAndTitleSurviveTheWire() throws {
+        func checkout(_ kind: ProjectCheckoutNode.Kind, title: String, path: String) -> [String: Any] {
+            ["kind": kind.rawValue, "title": title, "scm": "git", "path": path, "agentIds": [String]()]
+        }
+        let appearance = try #require(RemoteProtocol.appearancePayload(ProjectAppearance(color: .teal, rootTitle: "dev")))
+        let tree = RemoteControllerWire.tree(RemoteProtocol.projectsPayload(
+            projects: [
+                ["name": "Lumi", "path": "/p/lumi", "appearance": appearance, "checkouts": [
+                    checkout(.original, title: ProjectTree.originalTitle, path: "/p/lumi"),
+                    checkout(.workspace, title: "fix", path: "/w/fix"),
+                ]],
+                ["name": "Plain", "path": "/p/plain", "checkouts": [
+                    checkout(.original, title: ProjectTree.originalTitle, path: "/p/plain"),
+                    ["title": "türü yok", "path": "/p/old"],
+                ]],
+            ], addable: []))
+
+        let named = try #require(tree.projects.first)
+        #expect(named.rootTitle == "dev" && named.color == "teal")
+        #expect(named.checkouts.map(\.isOriginal) == [true, false])
+        #expect(named.checkouts.map(named.title(of:)) == ["dev", "fix"])
+
+        let plain = try #require(tree.projects.last)
+        #expect(plain.rootTitle == nil)
+        #expect(plain.checkouts.map(plain.title(of:)) == [ProjectTree.originalTitle, "türü yok"])
+        #expect(plain.checkouts.last?.isOriginal == true)
     }
 
     @Test func terminalFramesRoundTrip() throws {

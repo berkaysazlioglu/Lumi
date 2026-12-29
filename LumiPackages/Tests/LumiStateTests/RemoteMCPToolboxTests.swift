@@ -20,7 +20,7 @@ private final class ScriptedController: RemoteControllerServicing {
                 RemoteSessionInfo(id: "bbbbbbbb-2222", repoName: "game", status: "idle"),
             ],
             projects: [RemoteProjectNode(path: "/w/game", name: "Game", checkouts: [
-                RemoteCheckoutNode(path: "/w/game", title: "main", kind: "root", branch: "main", agentIds: ["aaaaaaaa-1111", "bbbbbbbb-2222"]),
+                RemoteCheckoutNode(path: "/w/game", title: "main", kind: "original", branch: "main", agentIds: ["aaaaaaaa-1111", "bbbbbbbb-2222"]),
             ])]),
     ]
     var reading: RemoteTerminalReading = .screen("")

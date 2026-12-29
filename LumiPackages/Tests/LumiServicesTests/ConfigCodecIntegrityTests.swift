@@ -125,6 +125,27 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         XCTAssertEqual(decoded, state)
     }
 
+    /// Projects ▸ `Remote` anahtarları olmayan dosya aynen okunur ve yazımda onları
+    /// kazanmaz; bozuk girdi düşer, boş liste ve `false` yazılır.
+    func testRemoteSidebarKeysAreAdditive() {
+        let old = ConfigCodec.decodeUIState(from: ["openTabs": ["/r/alpha"]])
+        XCTAssertNil(old.sidebarRemoteCollapsed)
+        XCTAssertNil(old.collapsedRemoteHubs)
+        XCTAssertNil(old.collapsedRemoteProjects)
+        XCTAssertNil(old.collapsedRemoteAgentLists)
+        let keys = ["sidebarRemoteCollapsed", "collapsedRemoteHubs", "collapsedRemoteProjects", "collapsedRemoteAgentLists"]
+        XCTAssertTrue(Set(ConfigCodec.uiStateOverlay(old).keys).isDisjoint(with: keys))
+
+        let touched = ConfigCodec.decodeUIState(from: [
+            "sidebarRemoteCollapsed": false, "collapsedRemoteHubs": ["hub-1", 3], "collapsedRemoteProjects": [String](),
+        ])
+        XCTAssertEqual(touched.collapsedRemoteHubs, ["hub-1"])
+        let overlay = ConfigCodec.uiStateOverlay(touched)
+        XCTAssertEqual(overlay["sidebarRemoteCollapsed"] as? Bool, false)
+        XCTAssertEqual(overlay["collapsedRemoteProjects"] as? [String], [])
+        XCTAssertNil(overlay["collapsedRemoteAgentLists"])
+    }
+
     /// Overlay doğrudan (JSONSerialization'dan geçmeden) decode edilince de
     /// aynı sonucu vermeli — `boolValue`/`intValue` köprüsü Swift tiplerinde de çalışır.
     func testAppConfigRoundTripsWithoutJSONSerialization() {
@@ -284,7 +305,13 @@ final class ConfigCodecIntegrityTests: XCTestCase {
         sidebarNavigationOrder: ["view:v-1", "allTerminals", "remote"],
         sidebarOtherCollapsed: true,
         sourceControlSection: "history",
-        sourceControlChangesCollapsed: true
+        sourceControlChangesCollapsed: true,
+        sidebarRemoteCollapsed: true,
+        collapsedRemoteHubs: ["hub-1"],
+        collapsedRemoteProjects: [
+            RemoteSidebarKey.project(hubId: "hub-1", path: "/r/alpha"), RemoteSidebarKey.other(hubId: "hub-1"),
+        ],
+        collapsedRemoteAgentLists: [RemoteSidebarKey.agentList(hubId: "hub-1", checkoutPath: "/r/alpha")]
     )
 }
 
