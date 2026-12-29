@@ -92,6 +92,8 @@ public final class FakeRemoteControllerService: RemoteControllerServicing {
     public private(set) var chatSent: [String] = []
     public private(set) var answers: [(itemId: String, revision: Int, answer: RemotePromptAnswer)] = []
 
+    public var reading: RemoteTerminalReading = .screen("")
+    public var screen = ""
     private let broadcaster = EventBroadcaster<RemoteControllerEvent>()
     private var chatContinuation: AsyncStream<RemoteChatEvent>.Continuation?
 
@@ -169,7 +171,8 @@ public final class FakeRemoteControllerService: RemoteControllerServicing {
 
     public func sendInput(hubId: String, sessionId: String, data: Data) { inputs.append(data) }
     public func sendText(hubId: String, sessionId: String, text: String, submit: Bool) async throws {}
-    public func readTerminal(hubId: String, sessionId: String) async throws -> RemoteTerminalReading { .screen("") }
+    public func readTerminal(hubId: String, sessionId: String) async throws -> RemoteTerminalReading { reading }
+    public func readScreen(hubId: String, sessionId: String) async throws -> String { screen }
 
     // MARK: - Chat (karar 143 ek)
 

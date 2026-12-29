@@ -680,6 +680,7 @@ private final class PreviewRemoteControllerService: RemoteControllerServicing {
     func closeSession(hubId: String, sessionId: String) async throws {}
     func sendText(hubId: String, sessionId: String, text: String, submit: Bool) async throws {}
     func readTerminal(hubId: String, sessionId: String) async throws -> RemoteTerminalReading { .screen("") }
+    func readScreen(hubId: String, sessionId: String) async throws -> String { "" }
     func chatEvents(hubId: String, sessionId: String, afterId: String?) -> AsyncStream<RemoteChatEvent> { AsyncStream { _ in } }
     func sendChat(hubId: String, sessionId: String, text: String) {}
     func respondPrompt(hubId: String, sessionId: String, itemId: String, revision: Int, answer: RemotePromptAnswer) {}

@@ -233,6 +233,9 @@ public enum RemoteControllerError: Error, Equatable, Sendable {
     case notConnected
     case timedOut
     case failed(String)
+    /// Metin yapıştırıldı ama Enter'dan önce ajan izin / soru menüsü açtı; Enter
+    /// menüyü cevaplardı, basılmadı (karar 221).
+    case decisionPending
 }
 
 /// Uzak terminale yapıştırılan görsel — relay'in frame sınırına sığacak şekilde kodlanmış.

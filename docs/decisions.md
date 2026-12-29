@@ -2597,3 +2597,19 @@ Kullanıcı bildirimi: "normal chat view'a ya da hub chat view'una image yapış
 - **Sınırlar.** Terminalin klasöründen başka yerde koşan claude'da `/btw`, `Fork` ve açılıştaki resume claude'u hâlâ terminalin klasöründe başlatır; oturumu orada bulamayabilir. Sade hub chat'i (v0.9.14'ten eski hub) görsel yapıştırmayı ve model seçimini desteklemez.
 - **Doğrulanmadı.** Hub'daki teşhis uzaktan, terminalin ekranından yapıldı; düzeltme gerçek hub'da denenmedi.
 - Testler: `TranscriptFileLocationTests`, `ComposerPasteTests`, `RemoteFullChatTests.testModelCanBeChosenForAClaudeStartedByHandOnTheHub`, `TranscriptTailResumeTests`.
+
+### 221. Hub'daki ajana güvenilir yazma ve bekleme — `remote_wait_for_terminal` (2026-12-29)
+
+Kullanıcı isteği: telefondan bu Mac'teki Claude'a yazıp ona hub'daki işi yaptırmak ("mobile'den bu lumiye bir istekte bulunurum o da huba istek atar"). Araçlar vardı (kararlar 143, 155, 216); zincirin iki halkası eksikti.
+
+- **Yazma.** `remote_send_to_terminal` metni ve Enter'ı tek yazımda gönderiyordu; ajan TUI'si yapıştırmayı sindirmeden gelen Enter'ı yutabildiği için (karar 88) mesaj kutuda kalabiliyordu. Artık metin bracketed paste ile, Enter ayrı gider; Enter boş metinli `send_text`'tir, böylece hub'ın hükmü gelir. Tel ve hub kodu değişmedi: eski sürüm hub'da da geçerlidir. Shell'e satır eskisi gibi tek parça gider.
+- **Kapı.** Çalışan ya da karar bekleyen ajana hiçbir şey yazılmaz (karar 198'in yerel kuralı). Yapıştırmayla Enter arasında menü açılırsa Enter basılmaz (`RemoteControllerError.decisionPending`).
+- **`remote_wait_for_terminal(hub, terminal_id, timeout_seconds?)`.** Ajanın turu bitene, karar isteyene, kapanana ya da süre dolana kadar bekler (varsayılan 300 sn, en çok 600). Biten turda son mesajları, karar gerekince ekrandaki menüyü döner. Hub'a yoklama gitmez; durum zaten gelen `sessions` yayınından okunur. Kopan bağlantı beklenir, kapatılan bağlantı hatadır. Shell'de tur yoktur, araç reddeder.
+- **Bayat "bitti".** Prompt'tan hemen sonra hub'ın durumu hâlâ önceki turundur. Bu araçlarla verilen prompt 30 sn hatırlanır ve ajan başlayana kadar "bitti" sayılmaz. Kısa turun bekleyişten önce bittiği, son etkinlik damgasının değişmesinden anlaşılır (yalnız eşitliğe bakılır; iki Mac'in saati karşılaştırılmaz). Durum 1,5 sn sabit kalmadan sonuç sayılmaz.
+- **Cevaplanmış karar.** Hub'ın "karar bekliyor" bayrağı izin verilince değil, izin verilen araç bitince düşer. Bayrak kalkıkken ekrana bakılır (`TerminalScreenMenu`, `ClaudePromptScreen`, `CodexScreen`); diyalog yoksa beklenir, 5 sn'de bir yeniden bakılır. Diyaloğu tanınmayan bir sürümde bekleyiş süre dolunca döner.
+- **NUL hücreler.** Hub'ın döktüğü ekranda yazılmamış hücre NUL'dur; controller boşluğa çevirir. `remote_read_terminal`'ın ekran çıktısı da böyle düzeldi.
+- **İstemci süresi.** Claude Code yanıtsız MCP çağrısını 60 sn'de, akış açık olsa da 300 sn sessizlikte kesiyor (2.1.358 ile ölçüldü). `lumi` modu 1.0.2, `.mcp.json`'ına `timeout: 660000` ekler; ikisini de uzatır (plugin olarak yüklenen modla 320 sn'lik çağrı tamamlandı). Mod yalnız sonraki Claude oturumlarına uygulanır.
+- **Hangi Mac güncellenir.** Yalnız isteği yapan (controller) Mac.
+- **Sınırlar.** Beklerken bu Mac'teki Claude meşguldür; o sırada yazılan mesaj araç dönünce işlenir. Yerel terminaller için bekleme aracı yoktur. Hub'da Codex açılamaz (`remote_start_terminal` yalnız Claude ve shell).
+- **Doğrulanmadı.** Kurulu uygulamada, telefondan ve iki Mac arasında gerçek Claude'la denenmedi.
+- Testler: `RemoteTurnWaitTests`, `RemoteWaitToolTests`, `RemoteWaitToolEndToEndTests` (gerçek hub + controller servisleri, süreç içi relay), `RemoteMCPToolboxTests`, `RemoteControllerServiceTests`, `RemoteCommandHandlerTests`, `LumiToolsServerTests`.

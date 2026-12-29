@@ -24,18 +24,20 @@ enum BundledClaudeMods {
 
     /// Lumi araçları (karar 155): Lumi'nin loopback MCP sunucusunu tanıtır —
     /// projeler, terminaller, ayarlar, modeller ve Mac'ten Mac'e remote (1.0.1:
-    /// karar 198'de task araçları kalktı, açıklama güncellendi). Adres ve
+    /// karar 198'de task araçları kalktı, açıklama güncellendi; 1.0.2: karar 221,
+    /// `timeout` — Claude Code yanıtsız çağrıyı yoksa 60 sn'de keser, hub'daki ajanı
+    /// bekleyen araç `RemoteMCPTools.maxWaitSeconds` kadar sürebilir). Adres ve
     /// token terminalin ortamından açılır (`LumiToolsEndpoint.environment`); yoksa
     /// (Lumi dışında açılan claude) varsayılan kapalı porta düşer ve Claude Code
     /// sunucuyu yalnız "bağlanamadı" gösterir.
     static let lumi = BundledClaudeMod(
         id: "lumi",
-        version: "1.0.1",
+        version: "1.0.2",
         files: [
             ".claude-plugin/plugin.json": #"""
             {
               "name": "lumi",
-              "version": "1.0.1",
+              "version": "1.0.2",
               "description": "Drive Lumi from Claude: projects, terminals, settings, models and your other Macs (Lumi hubs)."
             }
 
@@ -46,7 +48,8 @@ enum BundledClaudeMods {
                 "lumi": {
                   "type": "http",
                   "url": "${LUMI_MCP_URL:-http://127.0.0.1:9/mcp}",
-                  "headers": { "Authorization": "Bearer ${LUMI_MCP_TOKEN:-unset}" }
+                  "headers": { "Authorization": "Bearer ${LUMI_MCP_TOKEN:-unset}" },
+                  "timeout": 660000
                 }
               }
             }

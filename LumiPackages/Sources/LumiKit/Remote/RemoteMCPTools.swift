@@ -11,10 +11,16 @@ public enum RemoteMCPTools {
     public static let listTerminals = "remote_list_terminals"
     public static let readTerminal = "remote_read_terminal"
     public static let sendToTerminal = "remote_send_to_terminal"
+    public static let waitForTerminal = "remote_wait_for_terminal"
     public static let startTerminal = "remote_start_terminal"
     public static let closeTerminal = "remote_close_terminal"
     public static let pressKey = "remote_press_key"
     public static let disconnectHub = "remote_disconnect_hub"
+
+    /// Claude Code yanıtı gelmeyen MCP çağrısını 60 sn'de keser; daha uzun bekleyişe
+    /// `lumi` modunun `.mcp.json`'ındaki `timeout` izin verir ve bu sınırı aşmalıdır.
+    public static let defaultWaitSeconds = 300
+    public static let maxWaitSeconds = 600
 
     private static let hubArgument = #""hub":{"type":"string","description":"Hub name or id from remote_list_hubs."}"#
     private static let terminalArgument = #""terminal_id":{"type":"string","description":"Terminal id from remote_list_terminals (a unique prefix of 6+ characters is enough)."}"#
@@ -65,10 +71,21 @@ public enum RemoteMCPTools {
             name: sendToTerminal,
             description: """
             Type text into a terminal on a hub. With `submit` (default true) Enter is pressed too — for a \
-            Claude terminal this sends a prompt, for a shell it runs a command. Check the terminal with \
-            remote_read_terminal before and after.
+            Claude terminal this sends a prompt, for a shell it runs a command. Nothing is sent to an agent \
+            that is still working or waiting for a decision. To get the answer, call remote_wait_for_terminal next.
             """,
             inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + #","text":{"type":"string"},"submit":{"type":"boolean"}},"required":["hub","terminal_id","text"],"additionalProperties":false}"#
+        ),
+        MCPToolSpec(
+            name: waitForTerminal,
+            description: """
+            Wait until an agent (Claude / Codex) in a terminal on a hub stops working: its turn finished, it \
+            needs a decision, it failed or it closed. Returns the status with its last messages, or with the \
+            screen when it needs a decision. Use it after remote_send_to_terminal or remote_start_terminal \
+            instead of reading repeatedly. If the agent is still working after `timeout_seconds` the result \
+            says so; call it again to keep waiting.
+            """,
+            inputSchema: #"{"type":"object","properties":{"# + hubArgument + "," + terminalArgument + #","timeout_seconds":{"type":"integer","minimum":1,"maximum":"# + "\(maxWaitSeconds)" + #","description":"Default "# + "\(defaultWaitSeconds)" + #"."}},"required":["hub","terminal_id"],"additionalProperties":false}"#
         ),
         MCPToolSpec(
             name: startTerminal,

@@ -321,6 +321,8 @@ public final class RemoteControllerStore {
         case .notConnected: return "Not connected to this hub."
         case .timedOut: return "The hub did not answer in time."
         case .failed(let detail): return "The hub refused: \(detail)"
+        case .decisionPending:
+            return "The agent asked for a decision before Enter was pressed. The text is in its input but was not sent."
         case nil: return "\(error)"
         }
     }
